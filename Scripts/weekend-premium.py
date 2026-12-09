@@ -1,9 +1,13 @@
 import json, time, urllib.request, datetime as dt
+import subprocess
 def get(u):
     for i in range(4):
+        r=subprocess.run(["curl","-s","-A","Mozilla/5.0","-H","accept: application/json",u],capture_output=True,text=True,timeout=40)
         try:
-            with urllib.request.urlopen(urllib.request.Request(u, headers={"accept":"application/json","user-agent":"Mozilla/5.0"}), timeout=20) as r: return json.load(r)
-        except Exception as e:
+            d=json.loads(r.stdout)
+            if isinstance(d,dict) and d.get("status",{}).get("error_code")==429: raise ValueError("429")
+            return d
+        except Exception:
             time.sleep(20)
     return None
 pairs=[("nvidia-xstock","NVDA"),("wrapped-nvidia-xstock","NVDA"),("tesla-xstock","TSLA"),("apple-xstock","AAPL"),("sp500-xstock","SPY"),("coinbase-xstock","COIN"),("microstrategy-xstock","MSTR"),("alphabet-xstock","GOOGL"),("amazon-xstock","AMZN"),("meta-xstock","META"),("robinhood-xstock","HOOD")]
