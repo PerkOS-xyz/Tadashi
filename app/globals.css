@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+:root {
+  --ink: #0b0a12;
+  --paper: #f2eff8;
+  --mute: #a7a2b8;
+  --sol-purple: #9945ff;
+  --sol-green: #14f195;
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+  --color-mute: var(--mute);
+  --color-sol-purple: var(--sol-purple);
+  --color-sol-green: var(--sol-green);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.seal { background: linear-gradient(135deg, var(--sol-purple), var(--sol-green)); color: var(--ink); }
