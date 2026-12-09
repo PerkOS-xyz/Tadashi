@@ -1,0 +1,55 @@
+// CoinGecko adapter for TokenizedStockSource. Server-only: reads COINGECKO_API_KEY.
+// Replaceable: nothing outside lib/adapters imports this file's response shapes.
+import { cacheLife } from "next/cache";
+import type { StockVersion, TokenizedStockSource } from "@/lib/core/types";
+
+const BASE = "https://pro-api.coingecko.com/api/v3";
+
+async function cg<T>(path: string): Promise<T> {
+  const key = process.env.COINGECKO_API_KEY;
+  if (!key) throw new Error("COINGECKO_API_KEY is not set");
+  const res = await fetch(`${BASE}/${path}`, { headers: { "x-cg-pro-api-key": key, accept: "application/json" } });
+  if (!res.ok) throw new Error(`CoinGecko ${res.status} on ${path.split("?")[0]}`);
+  return res.json() as Promise<T>;
+}
+
+interface CgRwa {
+  name: string;
+  symbol: string;
+  tokens?: { id: string; symbol: string; platforms?: Record<string, string>; issuer_details?: { name?: string } }[];
+}
+interface CgMarket { id: string; current_price: number | null; total_volume: number | null }
+
+async function listVersions(rwaId: string) {
+  "use cache";
+  cacheLife("minutes");
+  const rwa = await cg<CgRwa>(`rwas/${encodeURIComponent(rwaId)}?tokens=true`);
+  const tokens = rwa.tokens ?? [];
+  const ids = tokens.map((t) => t.id).join(",");
+  const markets = ids ? await cg<CgMarket[]>(`coins/markets?vs_currency=usd&ids=${ids}&per_page=250`) : [];
+  const byId = new Map(markets.map((m) => [m.id, m]));
+  const versions: StockVersion[] = tokens.map((t) => ({
+    coinId: t.id,
+    symbol: t.symbol.toUpperCase(),
+    issuer: t.issuer_details?.name ?? "Unknown issuer",
+    mint: t.platforms?.solana || null,
+    priceUsd: byId.get(t.id)?.current_price ?? null,
+    volume24hUsd: byId.get(t.id)?.total_volume ?? null,
+  }));
+  return { name: rwa.name, symbol: rwa.symbol.toUpperCase(), versions };
+}
+
+/** Token price at (or just before) a past instant. Past prices don't change, so cache long. */
+async function priceAt(coinId: string, atUnix: number): Promise<number | null> {
+  "use cache";
+  cacheLife("max");
+  const data = await cg<{ prices: [number, number][] }>(
+    `coins/${encodeURIComponent(coinId)}/market_chart/range?vs_currency=usd&from=${atUnix - 1800}&to=${atUnix + 1800}`,
+  );
+  // Nearest sample to the instant, within 15 minutes.
+  let best: [number, number] | null = null;
+  for (const p of data.prices) if (!best || Math.abs(p[0] - atUnix * 1000) < Math.abs(best[0] - atUnix * 1000)) best = p;
+  return best && Math.abs(best[0] - atUnix * 1000) <= 900_000 ? best[1] : null;
+}
+
+export const coingecko: TokenizedStockSource = { listVersions, priceAt };
