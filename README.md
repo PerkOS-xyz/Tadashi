@@ -30,9 +30,19 @@ English and Spanish. Simple mode by default.
 
 Every number shows where it came from and when. If a number is missing, Tadashi says so instead of guessing.
 
+## Repository
+
+| Folder | What's in it |
+|---|---|
+| `App/` | The web app (Next.js) |
+| `Contracts/` | Solana programs (receipts use the Memo program today) |
+| `Docs/` | Mockups and notes |
+| `Scripts/` | Research and data scripts |
+
 ## Run it
 
 ```bash
+cd App
 npm install
 npm run dev
 ```
