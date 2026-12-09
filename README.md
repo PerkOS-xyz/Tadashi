@@ -2,6 +2,8 @@
 
 **Built by PerkOS** · Before you buy a tokenized stock on Solana, Tadashi tells you which version to buy and what it really costs, and leaves a receipt you can verify.
 
+**Live:** https://www.tadashi.app
+
 > Tadashi calculates costs; it does not give financial advice. Buying through the app is not available to US persons.
 
 ## The problem
