@@ -1,0 +1,5 @@
+{
+  "crons": [
+    { "path": "/api/cron/close-snapshot", "schedule": "*/5 19-21 * * 1-5" }
+  ]
+}

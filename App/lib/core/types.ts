@@ -38,3 +38,26 @@ export interface TokenizedStockSource {
   listVersions(rwaId: string): Promise<{ name: string; symbol: string; versions: StockVersion[] }>;
   priceAt(coinId: string, atUnix: number): Promise<number | null>;
 }
+
+/** One price sample of one Solana version, taken by Tadashi itself. */
+export interface PriceSample {
+  ticker: string;
+  mint: string;
+  usdPrice: number | null; // price per token as shown in wallets
+  usdPricePrescaled: number | null; // price before the issuer's scaled-UI multiplier, if any
+  multiplier: number | null;
+  liquidityUsd: number | null;
+}
+
+/** Port: a live price for many Solana mints at once. */
+export interface SolanaPriceSource {
+  name: string;
+  prices(mints: string[]): Promise<Map<string, Omit<PriceSample, "ticker" | "mint">>>;
+}
+
+/** Port: append-only storage for our own close history. */
+export interface SnapshotStore {
+  name: string;
+  append(day: string, record: object): Promise<void>;
+  read(day: string): Promise<object[]>;
+}
