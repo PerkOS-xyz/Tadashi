@@ -53,7 +53,7 @@ export async function POST(req: Request) {
   let intentInfo: { amountDefaulted: boolean; amountClamped: boolean } | undefined;
   if (typeof input.text === "string" && input.text.trim()) {
     const parsed = parseIntent(input.text.slice(0, 500), langHint);
-    if (!parsed.ok) return Response.json({ error: parsed.error, hint: parsed.hint }, { status: 422 });
+    if (!parsed.ok) return Response.json({ error: parsed.error, hint: parsed.hint, ...(parsed.covered ? { covered: parsed.covered } : {}) }, { status: 422 });
     ({ ticker, amount, lang } = parsed.intent);
     intentInfo = { amountDefaulted: parsed.intent.amountDefaulted, amountClamped: parsed.intent.amountClamped };
   }

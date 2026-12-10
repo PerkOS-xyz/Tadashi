@@ -27,6 +27,8 @@ const SUFFIX = /^(?:W)?([A-Z]{1,5})(?:X|ON)$/;
 const NOT_TICKERS = new Set(["CHECK", "USD", "USDC", "THE", "FOR", "CON", "COMO", "CUANTO", "CUESTA", "ME", "MI", "DE", "LA", "EL", "AND", "WITH", "HOW", "MUCH", "IS", "A", "I", "NFA", "X", "PRICE", "PRECIO", "REVISA", "REVISAR", "TADASHI", "AUN", "PERKOS"]);
 
 export type IntentError = "no-stock" | "unknown-stock";
+/** Words after which the next word is the stock the person means. */
+const COMMAND_VERBS = new Set(["CHECK", "REVISA", "REVISAR", "PRICE", "PRECIO"]);
 
 export interface Intent {
   ticker: string;
@@ -60,7 +62,7 @@ function parseAmount(text: string): number | null {
 }
 
 /** Parses a free-text check request. Returns the intent, or why it could not. */
-export function parseIntent(input: string, langHint?: "en" | "es"): { ok: true; intent: Intent } | { ok: false; error: IntentError; hint: string } {
+export function parseIntent(input: string, langHint?: "en" | "es"): { ok: true; intent: Intent } | { ok: false; error: IntentError; hint: string; covered?: string[] } {
   const lang = langHint ?? guessLang(input);
   let rest = ` ${input.toLowerCase()} `;
   let ticker: string | null = null;
@@ -75,12 +77,16 @@ export function parseIntent(input: string, langHint?: "en" | "es"): { ok: true; 
   }
   if (!ticker) {
     // $NVDA cashtags, bare tickers, and token symbols like NVDAx / NVDAon.
-    const words = input.match(/\$?[A-Za-z]{1,7}/g) ?? [];
+    const words = input.match(/\$?[A-Za-z]{1,12}/g) ?? [];
     let unknown: string | null = null;
+    let prev = "";
     for (const raw of words) {
       const w = raw.replace("$", "");
       const up = w.toUpperCase();
-      if (NOT_TICKERS.has(up)) continue;
+      if (NOT_TICKERS.has(up)) {
+        prev = up;
+        continue;
+      }
       const base = TICKERS.includes(up) ? up : (SUFFIX.exec(up)?.[1] ?? null);
       if (base && TICKERS.includes(base)) {
         ticker = CANON[base] ?? base;
@@ -88,12 +94,21 @@ export function parseIntent(input: string, langHint?: "en" | "es"): { ok: true; 
         break;
       }
       // An all-caps word or a cashtag that we don't track: say so instead of guessing.
-      if (!unknown && (raw.startsWith("$") || (w === up && w.length >= 2 && w.length <= 5))) unknown = up;
+      // A cashtag, an all-caps word, or the word right after "check" / "revisa" that we don't track:
+      // say so instead of guessing.
+      const afterVerb = COMMAND_VERBS.has(prev) && w.length >= 2;
+      if (!unknown && (raw.startsWith("$") || (w === up && w.length >= 2 && w.length <= 7) || afterVerb)) unknown = up;
+      prev = up;
     }
     if (!ticker) {
-      const covered = ["NVDA", "TSLA", "AAPL", "SPY", "COIN", "MSTR", "GOOGL", "AMZN", "META", "HOOD"].join(", ");
+      const covered = ["NVDA", "TSLA", "AAPL", "SPY", "COIN", "MSTR", "GOOGL", "AMZN", "META", "HOOD"];
       if (unknown) {
-        return { ok: false, error: "unknown-stock", hint: lang === "es" ? `Tadashi todavía no cubre ${unknown}. Cubre ${covered}.` : `Tadashi doesn't cover ${unknown} yet. It covers ${covered}.` };
+        return {
+          ok: false,
+          error: "unknown-stock",
+          hint: lang === "es" ? `No conozco ${unknown}. Prueba NVDA, TSLA o AAPL.` : `I don't know ${unknown}. Try NVDA, TSLA or AAPL.`,
+          covered,
+        };
       }
       return { ok: false, error: "no-stock", hint: lang === "es" ? 'Nombra una acción, por ejemplo "check NVDA $500".' : 'Name a stock, e.g. "check NVDA $500".' };
     }
