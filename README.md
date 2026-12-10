@@ -6,7 +6,7 @@
 
 > Tadashi measures costs; it does not give financial advice. Buying through the app is not available to US persons.
 
-![Compare screen](Docs/screens/2026-12-10-compare-nvda-es.jpg)
+![Landing](Docs/screens/2026-12-10b-landing-market-en.jpg)
 
 ## The problem
 
