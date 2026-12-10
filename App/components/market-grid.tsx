@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import NumberFlow from "@number-flow/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Move } from "@/components/move";
 import { Sparkline } from "@/components/sparkline";
 import type { Lang } from "@/lib/i18n";
@@ -11,8 +12,9 @@ import type { BoardRow } from "@/lib/market-board";
  * A dense market grid. Each card is a link to check that stock; a spotlight follows the pointer in the color of
  * the stock's 24h move, and prices roll digit by digit when they change.
  */
-export function MarketGrid({ lang, rows }: { lang: Lang; rows: BoardRow[] }) {
+export function MarketGrid({ lang, rows, flash = {}, tick = 0 }: { lang: Lang; rows: BoardRow[]; flash?: Record<string, "up" | "down">; tick?: number }) {
   const t = dict(lang);
+  const reduce = useReducedMotion();
   const onMove = (e: React.PointerEvent<HTMLAnchorElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
@@ -20,10 +22,20 @@ export function MarketGrid({ lang, rows }: { lang: Lang; rows: BoardRow[] }) {
   };
   return (
     <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3 lg:grid-cols-5">
+      <AnimatePresence initial={false} mode="popLayout">
       {rows.map((r) => {
         const up = (r.change24hPct ?? 0) >= 0;
         return (
-          <li key={r.ticker} className="reveal bg-ink">
+          <motion.li
+            key={r.ticker}
+            layout={!reduce}
+            initial={reduce ? false : { opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={reduce ? undefined : { opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.28, ease: [0.2, 0.7, 0.2, 1] }}
+            className="reveal relative bg-ink"
+          >
+            {flash[r.ticker] && <span key={`${r.ticker}-${tick}`} className={`pointer-events-none absolute inset-0 ${flash[r.ticker] === "up" ? "flash-up" : "flash-down"}`} aria-hidden />}
             <Link
               href={`/${lang}/s/${r.ticker}`}
               onPointerMove={onMove}
@@ -56,9 +68,10 @@ export function MarketGrid({ lang, rows }: { lang: Lang; rows: BoardRow[] }) {
               </div>
               <span className="text-[11px] text-mute">{t.versionsOnSolana(r.versions)}</span>
             </Link>
-          </li>
+          </motion.li>
         );
       })}
+      </AnimatePresence>
     </ul>
   );
 }

@@ -36,7 +36,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
   return (
     <html lang={lang} className={`${display.variable} ${body.variable} ${num.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
-        <header className="border-b border-line">
+        <header className="sticky top-0 z-40 border-b border-line bg-ink/70 backdrop-blur-xl">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-4">
             <Link href={`/${lang}`} className="flex min-w-0 items-center gap-2 sm:gap-3" aria-label="Tadashi">
               {/* eslint-disable-next-line @next/next/no-img-element */}

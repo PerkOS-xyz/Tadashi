@@ -84,11 +84,18 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
 
       <section className="mt-16">
         <h2 className="font-display text-2xl font-bold">{t.howTitle}</h2>
-        <ol className="mt-6 grid gap-8 sm:grid-cols-[1.2fr_1fr_1fr]">
+        <ol className="relative mt-8 grid gap-8 sm:grid-cols-3">
+          {/* A beam of light travelling along the steps: compare → see → keep. */}
+          <span className="how-beam pointer-events-none absolute left-[6%] right-[6%] top-5 hidden h-px sm:block" aria-hidden />
           {t.howSteps.map((step, i) => (
-            <li key={step.title}>
-              <p className="num text-sm text-mute">0{i + 1}</p>
-              <p className="mt-1 font-medium">{step.title}</p>
+            <li key={step.title} className="reveal relative">
+              <span
+                className="num relative z-10 grid h-10 w-10 place-items-center rounded-full border border-line bg-panel text-sm text-paper"
+                style={{ boxShadow: `0 0 24px -6px ${["var(--sol-purple)", "var(--sol-green)", "var(--sol-magenta)"][i]}` }}
+              >
+                0{i + 1}
+              </span>
+              <p className="mt-4 font-medium">{step.title}</p>
               <p className="mt-1 text-sm text-mute">{step.body}</p>
             </li>
           ))}

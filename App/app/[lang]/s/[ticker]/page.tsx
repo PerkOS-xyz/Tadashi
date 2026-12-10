@@ -40,7 +40,7 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
       <p className="mt-3 max-w-2xl text-mute">{t.compareBody}</p>
       <AmountPicker lang={lang} ticker={stock.ticker} amount={amount} />
       {adjusted && <p className="mt-2 text-sm text-mute">{t.amountAdjusted(usd(lang, amount, 0))}</p>}
-      <Suspense key={amount} fallback={<CompareSkeleton />}>
+      <Suspense key={amount} fallback={<AskingJupiter lang={lang} />}>
         <CheckBody lang={lang} ticker={stock.ticker} amount={amount} />
       </Suspense>
     </>
@@ -239,6 +239,28 @@ function Details({ lang, r }: { lang: Lang; r: CheckData["rows"][number] }) {
         </dd>
       </dl>
     </details>
+  );
+}
+
+/** While the real quotes are on their way: says what is being asked, and to whom. */
+function AskingJupiter({ lang }: { lang: Lang }) {
+  const t = dict(lang);
+  return (
+    <div className="mt-8 max-w-2xl space-y-3" aria-busy>
+      <div className="beam rounded-xl border border-sol-purple/40 bg-sol-purple/10 px-5 py-4 shadow-[0_0_60px_-24px_var(--sol-purple)]">
+        <p className="flex items-center gap-3 text-sm">
+          <span className="relative flex h-2.5 w-2.5" aria-hidden>
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sol-purple opacity-70" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-sol-purple" />
+          </span>
+          {t.askingJupiter}
+        </p>
+        <p className="mt-1 pl-5 text-xs text-mute">{t.readingChain}</p>
+      </div>
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="skeleton h-14" style={{ animationDelay: `${i * 120}ms` }} />
+      ))}
+    </div>
   );
 }
 

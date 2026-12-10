@@ -136,6 +136,16 @@ body {
 .waves path:nth-child(3n) { animation-duration: 22s; }
 @keyframes wave { from { transform: translateY(-10px) scaleY(0.92); } to { transform: translateY(12px) scaleY(1.08); } }
 
+/* "How it works": a light pulse travelling across the line that joins the steps. */
+.how-beam { background: linear-gradient(90deg, var(--line), var(--line)); overflow: hidden; }
+.how-beam::after {
+  content: ""; position: absolute; top: -1px; height: 3px; width: 22%; border-radius: 9999px;
+  background: linear-gradient(90deg, transparent, var(--sol-purple), var(--sol-green), var(--sol-magenta), transparent);
+  filter: blur(1px); animation: how-beam 4.5s ease-in-out infinite;
+}
+@keyframes how-beam { from { left: -22%; } to { left: 100%; } }
+
 @media (prefers-reduced-motion: reduce) {
+  .how-beam::after { animation: none; display: none; }
   .beam::before, .btn-shine::after, .text-shine, .waves path, .reveal { animation: none; }
 }
