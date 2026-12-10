@@ -113,7 +113,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
 
   return (
     <>
-      <section className="mt-8 max-w-2xl rounded-lg border border-sol-purple/50 bg-sol-purple/10 px-5 py-4">
+      <section className="rise mt-8 max-w-2xl rounded-xl border border-sol-purple/50 bg-sol-purple/10 px-5 py-4 shadow-[0_0_60px_-24px_var(--sol-purple)]">
         <p className="text-lg leading-relaxed">
           {best && best.quote.shares && best.quote.costPerShareUsd
             ? t.verdictBuy(usd(lang, amount, 0), best.symbol, best.issuer, shares(lang, best.quote.shares), usd(lang, best.quote.costPerShareUsd))
@@ -151,12 +151,16 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
             const isBest = best?.mint === r.mint;
             const extra = extraFor.get(r.mint);
             return (
-              <li key={r.mint} className="border-b border-line py-4">
+              <li
+                key={r.mint}
+                className={isBest ? "beam my-2 rounded-lg border border-sol-green/30 bg-sol-green/[0.04] px-3 py-4 shadow-[0_0_40px_-18px_var(--sol-green)]" : "border-b border-line py-4"}
+                style={isBest ? { ["--beam-color" as string]: "var(--sol-green)" } : undefined}
+              >
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-[1.5fr_1fr_1.1fr_1fr] sm:items-center">
                   <div>
                     <p className="flex flex-wrap items-center gap-2">
                       <span className="num font-medium">{r.symbol}</span>
-                      {isBest && <span className="rounded bg-sol-green/15 px-1.5 py-0.5 text-xs text-sol-green">{t.cheapest}</span>}
+                      {isBest && <span className="rounded bg-sol-green/15 px-1.5 py-0.5 text-xs text-sol-green shadow-[0_0_14px_-4px_var(--sol-green)]">{t.cheapest}</span>}
                     </p>
                     <p className="text-sm text-mute">{r.issuer}</p>
                   </div>

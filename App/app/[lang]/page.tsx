@@ -2,6 +2,9 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { FeaturedChart } from "@/components/featured-chart";
 import { FilteredGrid } from "@/components/filtered-grid";
+import { Waves } from "@/components/fx/waves";
+import { OrderFlow } from "@/components/order-flow";
+import { getOrderFlow } from "@/lib/order-flow";
 import { StockSearch } from "@/components/stock-search";
 import { TickerTape } from "@/components/ticker-tape";
 import { getCompare } from "@/lib/compare";
@@ -27,15 +30,21 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         </Suspense>
       </div>
 
-      <section className="mt-10 grid items-start gap-10 lg:grid-cols-[1fr_1.15fr]">
+      <section className="relative mt-10 grid items-start gap-10 lg:grid-cols-[1fr_1.15fr]">
+        {/* Light waves and a soft brand glow behind the hero (decor under the content, not over data). */}
+        <div className="pointer-events-none absolute left-1/2 top-[-80px] -z-10 h-[620px] w-screen -translate-x-1/2 overflow-hidden" aria-hidden>
+          <div className="absolute left-[8%] top-10 h-80 w-80 rounded-full bg-sol-purple/25 blur-[120px]" />
+          <div className="absolute right-[12%] top-40 h-72 w-72 rounded-full bg-sol-green/10 blur-[120px]" />
+          <Waves className="absolute inset-x-0 bottom-0 h-[460px] w-full opacity-90" />
+        </div>
         <div className="lg:pt-6">
-          <p className="num flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-purple-light">
-            <span className="h-1.5 w-1.5 rounded-full bg-sol-purple" aria-hidden />
+          <p className="num inline-flex items-center gap-2 rounded-full border border-sol-purple/40 bg-sol-purple/10 px-3 py-1 text-[11px] uppercase tracking-[0.2em] text-purple-light">
+            <span className="live-dot h-1.5 w-1.5 rounded-full bg-sol-purple" aria-hidden />
             {t.kicker}
           </p>
           <h1 className="mt-4 font-display text-4xl font-bold leading-[1.12] sm:text-6xl">
             {t.heroTitleA}
-            <span className="text-purple-light">{t.heroTitleB}</span>
+            <span className="text-shine italic">{t.heroTitleB}</span>
           </h1>
           <p className="mt-5 text-lg text-mute">{t.heroBody}</p>
           <div className="mt-8">
@@ -57,6 +66,12 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
           <Featured lang={lang} />
         </Suspense>
       </section>
+
+      <div className="mt-10">
+        <Suspense fallback={<div className="skeleton h-14 rounded-xl" />}>
+          <Flow lang={lang} />
+        </Suspense>
+      </div>
 
       <section className="mt-14">
         <h2 className="font-display text-2xl font-bold">{t.liveTitle}</h2>
@@ -88,6 +103,13 @@ async function Tape({ lang }: { lang: Lang }) {
   const board = await getBoard(new Date()).catch(() => null);
   if (!board) return <div className="h-[38px] border-b border-line" />;
   return <TickerTape lang={lang} label={dict(lang).marketFeed} initial={board.rows.map((r) => ({ ticker: r.ticker, price: r.price, change24hPct: r.change24hPct }))} />;
+}
+
+async function Flow({ lang }: { lang: Lang }) {
+  await connection();
+  const t = dict(lang);
+  const trades = await getOrderFlow().catch(() => []);
+  return <OrderFlow lang={lang} initial={trades} labels={{ title: t.flowTitle, source: t.flowSource, buy: t.flowBuy, sell: t.flowSell }} />;
 }
 
 async function Grid({ lang }: { lang: Lang }) {

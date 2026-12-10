@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Area, AreaChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import NumberFlow from "@number-flow/react";
+import { Area, AreaChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 type Range = "1d" | "1w" | "1m" | "3m";
 const RANGES: Range[] = ["1d", "1w", "1m", "3m"];
@@ -50,7 +51,7 @@ export function FeaturedChart(props: {
     new Intl.DateTimeFormat(locale, range === "1d" ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" }).format(t);
 
   return (
-    <div className="rounded-xl border border-line bg-panel p-5">
+    <div className="beam rounded-xl border border-line bg-panel/85 p-5 shadow-[0_0_60px_-20px_rgba(153,69,255,0.45)] backdrop-blur" style={{ ["--beam-color" as string]: color }}>
       <p className="num flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-purple-light">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden><path d="M3 12h4l3-8 4 16 3-8h4" /></svg>
         {copy.kicker}
@@ -77,7 +78,7 @@ export function FeaturedChart(props: {
             </span>
           </p>
           <p className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="num text-3xl font-medium">{last != null ? "$" + last.toFixed(2) : "—"}</span>
+            <span className="num text-3xl font-medium">{last != null ? <NumberFlow value={last} format={{ style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }} /> : "—"}</span>
             {last != null && estClose != null && (
               <span className={`num rounded px-1.5 py-0.5 text-xs ${last >= estClose ? "bg-sol-green/15 text-sol-green" : "bg-down/15 text-down"}`}>
                 {(last >= estClose ? "▲ +" : "▼ ") + ((last / estClose - 1) * 100).toFixed(2)}% {copy.vsEstClose}
@@ -101,7 +102,7 @@ export function FeaturedChart(props: {
           ))}
         </div>
       </div>
-      <div className="mt-4 h-56 sm:h-64">
+      <div className="glow-line mt-4 h-56 sm:h-64" style={{ ["--line-glow" as string]: color }}>
         {data.length > 1 ? (
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data} margin={{ top: 6, right: 4, bottom: 0, left: 4 }}>
@@ -126,7 +127,20 @@ export function FeaturedChart(props: {
                   label={{ value: copy.estClose + " $" + estClose.toFixed(2), fill: "var(--sol-blue)", fontSize: 11, position: "insideTopLeft" }}
                 />
               )}
-              <Area type="monotone" dataKey="p" stroke={color} strokeWidth={2} fill="url(#fc)" animationDuration={700} />
+              <Area type="monotone" dataKey="p" stroke={color} strokeWidth={2} fill="url(#fc)" animationDuration={900} />
+              {data.length > 0 && (
+                <ReferenceDot
+                  x={data[data.length - 1].t}
+                  y={data[data.length - 1].p}
+                  r={4}
+                  shape={(props: { cx?: number; cy?: number }) => (
+                    <g>
+                      <circle cx={props.cx} cy={props.cy} r={9} fill={color} opacity={0.25} className="live-dot" />
+                      <circle cx={props.cx} cy={props.cy} r={3.5} fill={color} />
+                    </g>
+                  )}
+                />
+              )}
             </AreaChart>
           </ResponsiveContainer>
         ) : (
@@ -140,7 +154,7 @@ export function FeaturedChart(props: {
         </span>
         <span>{copy.nextOpen}: {props.nextOpen}</span>
       </div>
-      <Link href={`/${lang}/s/${ticker}`} className="mt-4 inline-block rounded-md bg-sol-purple px-4 py-2 text-sm font-medium text-white hover:bg-sol-purple/85">
+      <Link href={`/${lang}/s/${ticker}`} className="btn-shine mt-4 inline-block rounded-md bg-sol-purple px-4 py-2 text-sm font-medium text-white hover:bg-sol-purple/85">
         {copy.check.replace("{t}", ticker)}
       </Link>
     </div>

@@ -106,7 +106,7 @@ export function BuyPanel({ lang, ticker, amount, options }: { lang: Lang; ticker
             <span>{t.buyDeclare}</span>
           </label>
           <button type="button" onClick={buy} disabled={!declared || busy || short || step === "done"}
-            className="mt-4 rounded-md bg-sol-purple px-4 py-2 font-medium text-white transition-colors duration-150 hover:bg-sol-purple/85 disabled:cursor-not-allowed disabled:opacity-50">
+            className="btn-shine mt-4 rounded-md bg-sol-purple px-4 py-2 font-medium text-white transition-colors duration-150 hover:bg-sol-purple/85 disabled:cursor-not-allowed disabled:opacity-50">
             {step === "preparing" ? t.buyPreparing : step === "signing" ? t.buySigning : step === "sending" ? t.buySending : t.buyButton(choice.symbol)}
           </button>
           {step === "done" && <p className="mt-3 text-sm text-sol-green">{t.buyDone(shares(lang, choice.shares), choice.symbol)}</p>}

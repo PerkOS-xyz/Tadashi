@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { ReceiptSeal } from "@/components/receipt-seal";
 import { VerifyButton } from "@/components/verify-button";
 import { dict, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
 import { canonical } from "@/lib/receipt";
@@ -65,9 +66,11 @@ async function Receipt({ params }: Pick<Props, "params">) {
         ))}
       </ul>
 
-      <section className="mt-8 max-w-2xl border-l-2 border-sol-magenta pl-4">
+      <section className="mt-8 max-w-2xl rounded-xl border border-sol-magenta/40 bg-sol-magenta/[0.04] p-5 shadow-[0_0_50px_-24px_var(--sol-magenta)]">
         <p className="text-sm text-mute">{t.receiptFingerprint}</p>
-        <p className="num mt-1 break-all text-sm">{r.root}</p>
+        <div className="mt-2">
+          <ReceiptSeal root={r.root} anchored={Boolean(r.anchor)} labels={{ sealed: t.receiptFingerprint, anchored: r.anchor ? t.receiptAnchored(r.anchor.network) : "" }} />
+        </div>
         <div className="mt-3">
           <VerifyButton text={text} root={r.root} anchor={r.anchor} labels={{ verify: t.receiptVerify, ok: t.receiptVerified, bad: t.receiptMismatch, chainOk: t.receiptChainOk, chainBad: t.receiptChainBad }} />
         </div>
