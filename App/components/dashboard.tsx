@@ -1,16 +1,19 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import NumberFlow from "@number-flow/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Gap } from "@/components/gap";
 import { MarketGrid } from "@/components/market-grid";
+import { TokenScreener } from "@/components/token-screener";
 import { Move } from "@/components/move";
 import { Sparkline } from "@/components/sparkline";
 import type { Board } from "@/lib/market-board";
 import { useWallet, walletEnabled } from "@/lib/wallet-store";
 import { dict, gapPhrase, shares, type Lang } from "@/lib/i18n";
 import type { HoldingsData } from "@/lib/holdings";
+import type { TokenBoard } from "@/lib/token-board";
+import { stockMatches, tokenMatches } from "@/lib/token-search";
 
 type View = "basic" | "expert";
 const VIEW_KEY = "tadashi-view";
@@ -55,6 +58,27 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
     const id = setInterval(load, 30_000);
     return () => { live = false; clearInterval(id); };
   }, []);
+  // Every stock token (one row per version), loaded when the Expert view is first opened.
+  const [tokens, setTokens] = useState<TokenBoard | null>(null);
+  useEffect(() => {
+    if (view !== "expert") return;
+    let live = true;
+    const load = () => fetch("/api/tokens").then((r) => r.json()).then((b: TokenBoard) => { if (live && b.rows) setTokens(b); }).catch(() => {});
+    load();
+    const id = setInterval(load, 60_000);
+    return () => { live = false; clearInterval(id); };
+  }, [view]);
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // "/" focuses the search, like most terminals.
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.key === "/" && !/input|textarea/i.test(el.tagName) && !el.isContentEditable) { e.preventDefault(); searchRef.current?.focus(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const sparkOf = (ticker: string) => board?.rows.find((r) => r.ticker === ticker)?.spark ?? [];
   const changeOf = (ticker: string) => board?.rows.find((r) => r.ticker === ticker)?.change24hPct ?? null;
   const reduce = useReducedMotion();
@@ -79,66 +103,103 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
     </div>
   );
 
-  if (!ready) return <>{header}<div className="skeleton mt-8 h-24" /></>;
-  if (!address) {
-    return (
-      <>
-        {header}
-        <p className="mt-8 max-w-xl text-mute">{t.dashConnectFirst}</p>
-        <button type="button" onClick={connect} className="mt-4 rounded-md bg-sol-purple px-4 py-2 font-medium text-white hover:bg-sol-purple/85">{t.connect}</button>
-      </>
-    );
-  }
-  if (error) return <>{header}<p className="mt-8 rounded-lg border border-line px-4 py-3 text-mute">{t.errorWallet}</p></>;
-  if (!data) return <>{header}<p className="mt-8 text-sm text-mute">{t.loadingWallet}</p><div className="skeleton mt-3 h-24" /></>;
+  const q = query.trim();
+  const search = (
+    <div className="relative mt-6">
+      <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-mute" aria-hidden>⌕</span>
+      <input
+        ref={searchRef}
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={t.dashSearch}
+        aria-label={t.dashSearch}
+        className="w-full rounded-xl border border-line bg-panel/70 py-3 pl-10 pr-28 text-sm outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-mute focus:border-sol-purple/60 focus:shadow-[0_0_28px_-10px_var(--sol-purple)]"
+      />
+      <span className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-2 text-xs text-mute">
+        {q ? (
+          <button type="button" onClick={() => setQuery("")} className="rounded px-1.5 py-0.5 hover:bg-line hover:text-paper">{t.dashClear}</button>
+        ) : (
+          <kbd className="num rounded border border-line px-1.5 py-0.5 text-[10px]">/</kbd>
+        )}
+      </span>
+    </div>
+  );
 
-  const movers = board
+  // What sits under the portfolio: Basic browses stocks, Expert screens every token.
+  const stockRows = board ? board.rows.filter((r) => stockMatches(r.ticker, q)) : [];
+  const movers = board && !q
     ? [...board.rows].filter((r) => r.change24hPct != null).sort((a, b) => Math.abs(b.change24hPct ?? 0) - Math.abs(a.change24hPct ?? 0)).slice(0, 3)
     : [];
-  const market = (
-    <>
-      {movers.length > 0 && (
+  const explore =
+    view === "expert" ? (
+      tokens ? <TokenScreener lang={lang} rows={tokens.rows} query={q} /> : <div className="skeleton mt-10 h-96 rounded-xl" />
+    ) : (
+      <>
+        {movers.length > 0 && (
+          <section className="mt-10">
+            <h2 className="text-xs uppercase tracking-wider text-mute">{board?.market.status === "open" ? t.moversOpen : t.moversClosed}</h2>
+            <ul className="mt-3 grid gap-3 sm:grid-cols-3">
+              {movers.map((m) => (
+                <li key={m.ticker}>
+                  <Link
+                    href={`/${lang}/s/${m.ticker}`}
+                    onPointerMove={spotMove}
+                    style={{ ["--glow" as string]: (m.change24hPct ?? 0) >= 0 ? "var(--sol-green)" : "var(--down)" }}
+                    className="spot flex items-center justify-between gap-3 overflow-hidden rounded-xl border border-line bg-panel/60 px-4 py-3 hover:bg-panel"
+                  >
+                    <span>
+                      <span className="num block font-medium">{m.ticker}</span>
+                      <Move value={m.change24hPct} className="text-sm" />
+                    </span>
+                    <Sparkline points={m.spark} width={110} height={34} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section className="mt-10">
-          <h2 className="text-xs uppercase tracking-wider text-mute">{board?.market.status === "open" ? t.moversOpen : t.moversClosed}</h2>
-          <ul className="mt-3 grid gap-3 sm:grid-cols-3">
-            {movers.map((m) => (
-              <li key={m.ticker}>
-                <Link
-                  href={`/${lang}/s/${m.ticker}`}
-                  onPointerMove={spotMove}
-                  style={{ ["--glow" as string]: (m.change24hPct ?? 0) >= 0 ? "var(--sol-green)" : "var(--down)" }}
-                  className="spot flex items-center justify-between gap-3 overflow-hidden rounded-xl border border-line bg-panel/60 px-4 py-3 hover:bg-panel"
-                >
-                  <span>
-                    <span className="num block font-medium">{m.ticker}</span>
-                    <Move value={m.change24hPct} className="text-sm" />
-                  </span>
-                  <Sparkline points={m.spark} width={110} height={34} />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-display text-2xl font-bold">{t.watchTitle}</h2>
+            {q && board && <span className="num text-xs text-mute">{t.dashSearchCount(stockRows.length, board.rows.length)}</span>}
+          </div>
+          <div className="mt-4">
+            {!board ? <div className="skeleton h-72 rounded-xl" /> : stockRows.length ? <MarketGrid lang={lang} rows={stockRows} /> : <p className="rounded-xl border border-line px-4 py-6 text-sm text-mute">{t.dashNoMatch(q)}</p>}
+          </div>
         </section>
-      )}
-      <section className="mt-10">
-        <h2 className="font-display text-2xl font-bold">{t.watchTitle}</h2>
-        <div className="mt-4">{board ? <MarketGrid lang={lang} rows={board.rows} /> : <div className="skeleton h-72 rounded-xl" />}</div>
-      </section>
-    </>
-  );
+      </>
+    );
   void tickers;
 
+  const shell = (portfolio: React.ReactNode) => (
+    <>
+      {header}
+      {search}
+      {portfolio}
+      {explore}
+    </>
+  );
+
+  if (!ready) return shell(<div className="skeleton mt-6 h-24" />);
+  if (!address) {
+    return shell(
+      <section className="beam relative mt-6 flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-line bg-panel/80 p-6 shadow-[0_0_80px_-30px_var(--sol-purple)]">
+        <p className="max-w-xl text-mute">{t.dashConnectFirst}</p>
+        <button type="button" onClick={connect} className="btn-shine rounded-md bg-sol-purple px-4 py-2 font-medium text-white hover:bg-sol-purple/85">{t.connect}</button>
+      </section>,
+    );
+  }
+  if (error) return shell(<p className="mt-6 rounded-lg border border-line px-4 py-3 text-mute">{t.errorWallet}</p>);
+  if (!data) return shell(<><p className="mt-6 text-sm text-mute">{t.loadingWallet}</p><div className="skeleton mt-3 h-24" /></>);
+
   if (!data.holdings.length) {
-    return (
-      <>
-        {header}
-        <section className="beam relative mt-8 overflow-hidden rounded-2xl border border-line bg-panel/80 p-6 shadow-[0_0_80px_-30px_var(--sol-purple)]">
-          <span className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-sol-purple/20 blur-3xl" aria-hidden />
-          <p className="max-w-2xl text-lg">{t.dashNone}</p>
-          <p className="num mt-3 text-4xl font-medium text-mute"><NumberFlow value={0} format={{ style: "currency", currency: "USD" }} /></p>
-        </section>
-        {market}
-      </>
+    return shell(
+      <section className="beam relative mt-6 overflow-hidden rounded-2xl border border-line bg-panel/80 p-6 shadow-[0_0_80px_-30px_var(--sol-purple)]">
+        <span className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-sol-purple/20 blur-3xl" aria-hidden />
+        <p className="max-w-2xl text-lg">{t.dashNone}</p>
+        <p className="num mt-3 text-4xl font-medium text-mute"><NumberFlow value={0} format={{ style: "currency", currency: "USD" }} /></p>
+      </section>,
     );
   }
 
@@ -157,13 +218,12 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
   const money = { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
   const enter = (i: number) =>
     reduce ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: { delay: i * 0.05, duration: 0.3, ease: [0.2, 0.7, 0.2, 1] as const } };
+  const held = data.holdings.filter((h) => tokenMatches({ ticker: h.ticker, stockName: h.ticker, symbol: h.symbol, issuer: h.issuer, mint: h.mint }, q) || stockMatches(h.ticker, q));
 
-  return (
+  return shell(
     <>
-      {header}
-
       {/* Portfolio panel: total that counts up, 24h move, and the allocation bar growing by stock. */}
-      <section className="beam relative mt-8 overflow-hidden rounded-2xl border border-line bg-panel/80 p-6 shadow-[0_0_80px_-30px_var(--sol-purple)]">
+      <section className="beam relative mt-6 overflow-hidden rounded-2xl border border-line bg-panel/80 p-6 shadow-[0_0_80px_-30px_var(--sol-purple)]">
         <span className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-sol-purple/20 blur-3xl" aria-hidden />
         <p className="text-sm text-mute">{t.dashTotalShort(data.holdings.length)}</p>
         <p className="mt-1 flex flex-wrap items-baseline gap-3">
@@ -193,7 +253,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
       <AnimatePresence mode="wait" initial={false}>
         {view === "basic" ? (
           <motion.ul key="basic" className="mt-6 grid gap-3 sm:grid-cols-2" exit={reduce ? undefined : { opacity: 0, y: -6 }}>
-            {data.holdings.map((h, i) => {
+            {held.map((h, i) => {
               const c = changeOf(h.ticker);
               return (
                 <motion.li key={h.mint} {...enter(i)}>
@@ -241,7 +301,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
                 </tr>
               </thead>
               <tbody>
-                {data.holdings.map((h, i) => (
+                {held.map((h, i) => (
                   <motion.tr key={h.mint} {...enter(i)} className="border-b border-line transition-colors duration-150 last:border-0 hover:bg-sol-purple/[0.06] hover:shadow-[inset_2px_0_0_var(--sol-purple)]">
                     <td className="px-4 py-3">
                       <Link href={`/${lang}/s/${h.ticker}`} className="hover:text-purple-light">
@@ -261,9 +321,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
           </motion.div>
         )}
       </AnimatePresence>
-
-      {market}
-    </>
+    </>,
   );
 }
 

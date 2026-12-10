@@ -21,7 +21,7 @@ export function MarketGrid({ lang, rows, flash = {}, tick = 0 }: { lang: Lang; r
     e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
   };
   return (
-    <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3 lg:grid-cols-5">
+    <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line sm:grid-cols-3 lg:grid-cols-5">
       <AnimatePresence initial={false} mode="popLayout">
       {rows.map((r) => {
         const up = (r.change24hPct ?? 0) >= 0;
@@ -33,7 +33,7 @@ export function MarketGrid({ lang, rows, flash = {}, tick = 0 }: { lang: Lang; r
             animate={{ opacity: 1, scale: 1 }}
             exit={reduce ? undefined : { opacity: 0, scale: 0.96 }}
             transition={{ duration: 0.28, ease: [0.2, 0.7, 0.2, 1] }}
-            className="reveal relative bg-ink"
+            className="reveal relative bg-ink outline outline-1 outline-line"
           >
             {flash[r.ticker] && <span key={`${r.ticker}-${tick}`} className={`pointer-events-none absolute inset-0 ${flash[r.ticker] === "up" ? "flash-up" : "flash-down"}`} aria-hidden />}
             <Link
