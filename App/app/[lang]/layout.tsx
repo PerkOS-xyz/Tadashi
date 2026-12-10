@@ -13,11 +13,16 @@ const display = Shippori_Mincho({ variable: "--font-display", weight: ["500", "7
 const body = Instrument_Sans({ variable: "--font-body", subsets: ["latin"] });
 const num = IBM_Plex_Mono({ variable: "--font-num", weight: ["400", "500"], subsets: ["latin"] });
 
-export const metadata: Metadata = {
-  metadataBase: new URL("https://www.tadashi.app"),
-  title: "Tadashi 正 · Stock Tokens · Built by PerkOS",
-  description: "Before you buy a tokenized stock on Solana, Tadashi tells you which version to buy and what it really costs.",
-};
+export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Promise<Metadata> {
+  const { lang } = await params;
+  const t = dict(isLang(lang) ? lang : "en");
+  return {
+    metadataBase: new URL("https://www.tadashi.app"),
+    title: "Tadashi 正 · Stock Tokens · Built by PerkOS",
+    description: t.metaDescription,
+    alternates: { languages: { en: "/en", es: "/es" } },
+  };
+}
 
 export function generateStaticParams() {
   return LANGS.map((lang) => ({ lang }));
@@ -33,10 +38,11 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
         <header className="border-b border-line">
           <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
             <Link href={`/${lang}`} className="flex items-center gap-3" aria-label="Tadashi">
-              <span className="seal grid h-10 w-10 place-items-center rounded-lg font-display text-xl font-bold" aria-hidden>正</span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/tadashi-seal.svg" alt="" width={40} height={40} className="h-10 w-10" />
               <span className="leading-tight">
                 <span className="block font-display text-lg font-bold">Tadashi</span>
-                <span className="hidden text-xs text-mute sm:block">{t.tagline} · {t.builtBy}</span>
+                <span className="block text-[10px] text-mute sm:text-xs">{t.tagline} · {t.builtBy}</span>
               </span>
             </Link>
             <div className="flex items-center gap-3">
@@ -49,7 +55,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
         <footer className="mt-16 border-t border-line">
           <div className="mx-auto flex max-w-5xl flex-col gap-1 px-5 py-6 text-xs text-mute sm:flex-row sm:justify-between">
             <span>{t.footerNfa} {t.footerUs}</span>
-            <span>{t.footerData}</span>
+            <span>{t.footerData} · Tadashi · Stock Tokens · Built by PerkOS</span>
           </div>
         </footer>
         <WalletIsland />

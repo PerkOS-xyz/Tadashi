@@ -41,6 +41,14 @@ function Bridge() {
         if (res.value.err) throw new Error("the transaction failed on chain");
         return signature;
       },
+      signTransaction: async (txBase64: string) => {
+        if (!primaryWallet || !isSolanaWallet(primaryWallet)) throw new Error("connect a Solana wallet first");
+        const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(txBase64), (c) => c.charCodeAt(0)));
+        const signed = await (await primaryWallet.getSigner()).signTransaction(tx);
+        let bin = "";
+        for (const b of signed.serialize()) bin += String.fromCharCode(b);
+        return btoa(bin);
+      },
     });
   }, [sdkHasLoaded, address, setShowAuthFlow, handleLogOut, primaryWallet]);
   return null;

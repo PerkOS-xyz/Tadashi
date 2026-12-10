@@ -35,9 +35,7 @@ async function Receipt({ params }: Pick<Props, "params">) {
   const b = r.body as unknown as Body;
   const text = canonical(r.body);
   const url = `https://www.tadashi.app/${lang}/r/${r.id}`;
-  const share = b.best
-    ? `${b.ticker} for ${usd("en", b.amountUsd, 0)}: best was ${b.best.symbol} at ${usd("en", b.best.costPerShareUsd)}/share all-in. Checked on Tadashi.`
-    : `${b.ticker} check on Tadashi.`;
+  const share = b.best ? t.receiptShareText(b.ticker, usd(lang, b.amountUsd, 0), b.best.symbol, usd(lang, b.best.costPerShareUsd)) : `${b.ticker} · Tadashi`;
 
   return (
     <>
@@ -45,6 +43,7 @@ async function Receipt({ params }: Pick<Props, "params">) {
       <h1 className="mt-4 font-display text-4xl font-bold">{t.receiptTitle} <span className="num text-2xl text-mute">#{r.id}</span></h1>
       <p className="mt-3 text-lg">{t.receiptCheckOf(usd(lang, b.amountUsd, 0), b.ticker)}</p>
       <p className="text-sm text-mute">{t.receiptMadeAt} {nyTime(lang, new Date(b.createdAt))}</p>
+      <p className="mt-3 max-w-2xl text-sm text-mute">{t.receiptPurpose}</p>
 
       <p className="mt-6 max-w-2xl rounded-lg border border-sol-purple/50 bg-sol-purple/10 px-5 py-4">
         {b.best ? t.receiptBest(b.best.symbol, b.best.issuer, usd(lang, b.best.costPerShareUsd)) : t.receiptNoBest}
@@ -70,7 +69,7 @@ async function Receipt({ params }: Pick<Props, "params">) {
         <p className="text-sm text-mute">{t.receiptFingerprint}</p>
         <p className="num mt-1 break-all text-sm">{r.root}</p>
         <div className="mt-3">
-          <VerifyButton text={text} root={r.root} labels={{ verify: t.receiptVerify, ok: t.receiptVerified, bad: t.receiptMismatch }} />
+          <VerifyButton text={text} root={r.root} anchor={r.anchor} labels={{ verify: t.receiptVerify, ok: t.receiptVerified, bad: t.receiptMismatch, chainOk: t.receiptChainOk, chainBad: t.receiptChainBad }} />
         </div>
         <p className="mt-3 text-sm">
           {r.anchor ? (

@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { freshQuote, swapTransaction } from "@/lib/adapters/jupiter";
+import { ultraOrder } from "@/lib/adapters/jupiter";
 import { mintUnits, solanaRpc } from "@/lib/adapters/solana-rpc";
 import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/check";
 import { stockByTicker } from "@/lib/compare";
@@ -8,12 +8,12 @@ import { isSolanaAddress } from "@/lib/holdings";
 import { allow } from "@/lib/rate";
 
 /**
- * Prepares a buy: an unsigned Jupiter swap (USDC → the chosen version) for the user's wallet to sign.
- * Not for US persons: blocked by country here on the server, and the user must declare it too.
+ * Prepares a buy: a Jupiter Ultra order (USDC → the chosen version) for the user's wallet to sign.
+ * Blocked by country here on the server, and the user must also declare they are not a US person.
  */
 export async function POST(req: Request) {
   await connection();
-  if (buyBlocked(countryOf(req.headers))) return Response.json({ error: "us-blocked" }, { status: 403 });
+  if (buyBlocked(countryOf(req.headers))) return Response.json({ error: "country-blocked" }, { status: 403 });
   if (!allow(req, "buy", 12)) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
   const input = (await req.json().catch(() => null)) as { ticker?: string; mint?: string; amount?: number; wallet?: string; notUsPerson?: boolean } | null;
   if (input?.notUsPerson !== true) return Response.json({ error: "declaration-required" }, { status: 400 });
@@ -27,19 +27,17 @@ export async function POST(req: Request) {
   const controls = await solanaRpc.controls(mint).catch(() => null);
   if (controls?.frozenByDefault || controls?.paused) return Response.json({ error: "not-buyable" }, { status: 409 });
 
-  const quote = await freshQuote(mint, amount);
-  if (!quote) return Response.json({ error: "no-route" }, { status: 409 });
+  const order = await ultraOrder(mint, amount, wallet);
+  if (!order.outAmount) return Response.json({ error: "no-route" }, { status: 409 });
+  if (!order.transaction || !order.requestId) return Response.json({ error: order.errorMessage ?? order.error ?? "no-transaction" }, { status: 409 });
   const units = await mintUnits(mint);
-  const shares = units ? (Number(quote.outAmount) / 10 ** units.decimals) * units.multiplier : null;
-  try {
-    const tx = await swapTransaction(quote, wallet);
-    return Response.json({
-      tx,
-      shares,
-      costPerShareUsd: shares ? amount / shares : null,
-      priceImpactPct: Number(quote.priceImpactPct ?? 0) * 100,
-    });
-  } catch (err) {
-    return Response.json({ error: (err as Error).message.slice(0, 160) }, { status: 502 });
-  }
+  const shares = units ? (Number(order.outAmount) / 10 ** units.decimals) * units.multiplier : null;
+  return Response.json({
+    tx: order.transaction,
+    requestId: order.requestId,
+    shares,
+    costPerShareUsd: shares ? amount / shares : null,
+    priceImpactPct: Math.abs(Number(order.priceImpactPct ?? 0)) * 100,
+    type: order.swapType ?? null,
+  });
 }

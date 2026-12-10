@@ -8,9 +8,14 @@ export const AMOUNTS = [50, 500, 5000] as const;
 export const MIN_AMOUNT = 10;
 export const MAX_AMOUNT = 100_000;
 
-export function parseAmount(raw: string | string[] | undefined): number {
-  const n = Number(Array.isArray(raw) ? raw[0] : raw);
-  return Number.isFinite(n) && n >= MIN_AMOUNT && n <= MAX_AMOUNT ? Math.round(n) : 500;
+/** The amount to check, kept inside the range; `adjusted` says the visitor asked for something else. */
+export function parseAmount(raw: string | string[] | undefined): { amount: number; adjusted: boolean } {
+  const v = Array.isArray(raw) ? raw[0] : raw;
+  if (v == null || v === "") return { amount: 500, adjusted: false };
+  const n = Number(v);
+  if (!Number.isFinite(n)) return { amount: 500, adjusted: true };
+  const amount = Math.round(Math.min(MAX_AMOUNT, Math.max(MIN_AMOUNT, n)));
+  return { amount, adjusted: amount !== n };
 }
 
 export async function getCheck(ticker: string, amountUsd: number, now: Date) {
@@ -32,7 +37,16 @@ export async function getCheck(ticker: string, amountUsd: number, now: Date) {
   const buyable = rows.filter((r) => r.quote.available && r.quote.costPerShareUsd);
   const best = buyable.reduce<(typeof rows)[number] | null>(
     (b, r) => (!b || (r.quote.costPerShareUsd ?? Infinity) < (b.quote.costPerShareUsd ?? Infinity) ? r : b), null);
-  return { ...compare, amountUsd, rows, best };
+  // A tie: the next buyable version costs less than max($0.25, 0.1% of the amount) more for this amount.
+  const tieLimit = Math.max(0.25, amountUsd * 0.001);
+  const runnersUp = best
+    ? buyable
+        .filter((r) => r.mint !== best.mint)
+        .map((r) => ({ row: r, extraUsd: amountUsd * ((r.quote.costPerShareUsd as number) / (best.quote.costPerShareUsd as number) - 1) }))
+        .sort((a, b) => a.extraUsd - b.extraUsd)
+    : [];
+  const ties = runnersUp.filter((r) => r.extraUsd < tieLimit);
+  return { ...compare, amountUsd, rows, best, runnersUp, ties };
 }
 
 export type CheckData = NonNullable<Awaited<ReturnType<typeof getCheck>>>;

@@ -20,7 +20,11 @@ function Inner({ lang, copy }: { lang: string; copy: ConnectCopy }) {
   const asked = useRef(false);
 
   useEffect(() => {
-    if (asked.current && address) { asked.current = false; router.push(`/${lang}/app`); }
+    // Only the landing page moves on to the dashboard; anywhere else the visitor stays where they were.
+    if (asked.current && address) {
+      asked.current = false;
+      if (window.location.pathname.replace(/\/$/, "") === `/${lang}`) router.push(`/${lang}/app`);
+    }
   }, [address, lang, router]);
 
   if (!ready) return <span className="skeleton h-8 w-28" aria-hidden />;

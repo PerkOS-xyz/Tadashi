@@ -51,7 +51,12 @@ export function BuyPanel({ lang, ticker, amount, options }: { lang: Lang; ticker
       const prep = await res.json();
       if (!res.ok || !prep.tx) throw new Error(prep.error ?? "prepare failed");
       setStep("signing");
-      const sig = await wallet.signAndSend(prep.tx);
+      const signedTx = await wallet.signTransaction(prep.tx);
+      setStep("sending");
+      const ex = await fetch("/api/buy/execute", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ signedTx, requestId: prep.requestId }) });
+      const exBody = await ex.json();
+      if (!ex.ok || !exBody.signature) throw new Error(exBody.error ?? "execute failed");
+      const sig = exBody.signature as string;
       setSignature(sig); setStep("done");
       // The receipt of the buy: the server checks the transaction on chain before writing it.
       for (let i = 0; i < 6; i++) {

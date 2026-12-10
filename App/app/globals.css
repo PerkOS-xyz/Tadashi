@@ -1,16 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --ink: #0b0a12;
-  --panel: #12101c;
-  --line: #262236;
-  --paper: #f2eff8;
-  --mute: #a7a2b8;
+  --ink: #08070d;
+  --panel: #0f0d18;
+  --line: #272338;
+  --paper: #f2effb;
+  --mute: #a19cb8;
   /* One job per color. */
-  --sol-purple: #9945ff; /* Tadashi's verdict and the main action */
+  --sol-purple: #9945ff; /* the main action (big shapes and buttons) */
+  --purple-light: #b98cff; /* small purple text and thin lines */
   --sol-green: #14f195; /* cheapest / good */
   --sol-blue: #03e1ff; /* the outside reference: the real stock */
-  --sol-magenta: #dc1fff; /* receipts */
+  --sol-magenta: #dc1fff; /* Tadashi the Auditor: receipts, flags */
 }
 
 @theme inline {
@@ -20,6 +21,7 @@
   --color-paper: var(--paper);
   --color-mute: var(--mute);
   --color-sol-purple: var(--sol-purple);
+  --color-purple-light: var(--purple-light);
   --color-sol-green: var(--sol-green);
   --color-sol-blue: var(--sol-blue);
   --color-sol-magenta: var(--sol-magenta);
@@ -34,7 +36,7 @@ body {
 }
 
 .seal {
-  background: linear-gradient(135deg, var(--sol-purple), var(--sol-green));
+  background: linear-gradient(135deg, var(--sol-purple), #5fa4d6, var(--sol-green));
   color: var(--ink);
 }
 

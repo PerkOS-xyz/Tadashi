@@ -5,7 +5,6 @@ import type { SolanaPriceSource, SwapQuote, SwapQuoteSource } from "@/lib/core/t
 import { mintUnits } from "@/lib/adapters/solana-rpc";
 
 const PRICE = "https://lite-api.jup.ag/price/v3";
-const QUOTE = "https://lite-api.jup.ag/swap/v1/quote";
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
 interface JupPrice {
@@ -45,54 +44,60 @@ export const jupiter: SolanaPriceSource = {
   },
 };
 
+const ULTRA = "https://lite-api.jup.ag/ultra/v1";
+
+interface UltraOrder {
+  outAmount?: string;
+  priceImpactPct?: string;
+  router?: string;
+  swapType?: string;
+  feeBps?: number;
+  routePlan?: { swapInfo?: { label?: string } }[];
+  transaction?: string | null;
+  requestId?: string;
+  errorMessage?: string;
+  error?: string;
+}
+
+/** A Jupiter Ultra order: AMM routes and RFQ market makers (JupiterZ). With a taker it also carries the transaction. */
+export async function ultraOrder(mint: string, amountUsd: number, taker?: string): Promise<UltraOrder> {
+  const raw = Math.round(amountUsd * 1e6);
+  const t = taker ? `&taker=${taker}` : "";
+  const res = await fetch(`${ULTRA}/order?inputMint=${USDC_MINT}&outputMint=${mint}&amount=${raw}${t}`, { cache: "no-store" });
+  return (await res.json()) as UltraOrder;
+}
+
+/** Sends a signed Ultra transaction through Jupiter, which lands it (and co-signs RFQ fills). */
+export async function ultraExecute(signedTransaction: string, requestId: string): Promise<{ status?: string; signature?: string; error?: string; code?: number }> {
+  const res = await fetch(`${ULTRA}/execute`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify({ signedTransaction, requestId }),
+  });
+  return res.json();
+}
+
 async function quoteUsdc(mint: string, amountUsd: number): Promise<SwapQuote> {
   "use cache";
   cacheLife({ stale: 30, revalidate: 30, expire: 120 });
   const base: SwapQuote = { mint, amountUsd, available: false, shares: null, costPerShareUsd: null, priceImpactPct: null, route: [] };
   try {
-    const units = await mintUnits(mint);
-    const raw = Math.round(amountUsd * 1e6);
-    const res = await fetch(`${QUOTE}?inputMint=${USDC_MINT}&outputMint=${mint}&amount=${raw}&slippageBps=50`, { cache: "no-store" });
-    const q = (await res.json()) as { outAmount?: string; priceImpactPct?: string; routePlan?: { swapInfo: { label: string } }[]; errorCode?: string };
-    if (!q.outAmount || !units) return { ...base, reason: q.errorCode === "NO_ROUTES_FOUND" ? "no-route" : "error" };
+    const [units, q] = await Promise.all([mintUnits(mint), ultraOrder(mint, amountUsd)]);
+    if (!q.outAmount || !units) return { ...base, reason: q.outAmount ? "error" : "no-route" };
     const shares = (Number(q.outAmount) / 10 ** units.decimals) * units.multiplier;
+    const labels = (q.routePlan ?? []).map((r) => r.swapInfo?.label).filter((l): l is string => Boolean(l));
     return {
       ...base,
       available: shares > 0,
       shares,
       costPerShareUsd: shares > 0 ? amountUsd / shares : null,
-      priceImpactPct: q.priceImpactPct != null ? Number(q.priceImpactPct) * 100 : null,
-      route: [...new Set((q.routePlan ?? []).map((r) => r.swapInfo.label))],
+      priceImpactPct: q.priceImpactPct != null ? Math.abs(Number(q.priceImpactPct)) * 100 : null,
+      route: q.swapType === "rfq" ? [`RFQ (${q.router ?? "market maker"})`] : [...new Set(labels)],
     };
   } catch {
     return { ...base, reason: "error" };
   }
 }
 
-export const jupiterQuotes: SwapQuoteSource = { name: "jupiter-swap-v1", quoteUsdc };
-
-/** A fresh (uncached) quote, returned as Jupiter's own object so it can be turned into a swap. */
-export async function freshQuote(mint: string, amountUsd: number): Promise<Record<string, unknown> | null> {
-  const raw = Math.round(amountUsd * 1e6);
-  const res = await fetch(`${QUOTE}?inputMint=${USDC_MINT}&outputMint=${mint}&amount=${raw}&slippageBps=50`, { cache: "no-store" });
-  const q = await res.json();
-  return q?.outAmount ? q : null;
-}
-
-/** The unsigned swap transaction for a quote. The user's wallet signs it; Tadashi never holds keys or funds. */
-export async function swapTransaction(quote: Record<string, unknown>, userPublicKey: string): Promise<string> {
-  const res = await fetch("https://lite-api.jup.ag/swap/v1/swap", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    cache: "no-store",
-    body: JSON.stringify({
-      quoteResponse: quote,
-      userPublicKey,
-      dynamicComputeUnitLimit: true,
-      prioritizationFeeLamports: { priorityLevelWithMaxLamports: { maxLamports: 1_000_000, priorityLevel: "medium" } },
-    }),
-  });
-  const body = (await res.json()) as { swapTransaction?: string; error?: string };
-  if (!body.swapTransaction) throw new Error(body.error ?? `Jupiter swap ${res.status}`);
-  return body.swapTransaction;
-}
+export const jupiterQuotes: SwapQuoteSource = { name: "jupiter-ultra", quoteUsdc };

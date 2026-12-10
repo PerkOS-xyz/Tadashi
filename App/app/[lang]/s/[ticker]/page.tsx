@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { BuyPanel } from "@/components/buy-panel";
 import { Gap } from "@/components/gap";
 import { ReceiptButton } from "@/components/receipt-button";
-import { AMOUNTS, getCheck, parseAmount } from "@/lib/check";
+import { AMOUNTS, getCheck, parseAmount, type CheckData } from "@/lib/check";
 import { stockByTicker } from "@/lib/compare";
 import { compactUsd, dict, gapPhrase, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
@@ -32,13 +32,14 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
   const t = dict(lang);
   const stock = stockByTicker(ticker);
   if (!stock) notFound();
-  const amount = parseAmount((await searchParams).amount);
+  const { amount, adjusted } = parseAmount((await searchParams).amount);
   return (
     <>
       <Link href={`/${lang}`} className="text-sm text-mute hover:text-paper">← {t.back}</Link>
       <h1 className="mt-4 font-display text-4xl font-bold sm:text-5xl">{t.compareTitle(stock.ticker)}</h1>
       <p className="mt-3 max-w-2xl text-mute">{t.compareBody}</p>
       <AmountPicker lang={lang} ticker={stock.ticker} amount={amount} />
+      {adjusted && <p className="mt-2 text-sm text-mute">{t.amountAdjusted(usd(lang, amount, 0))}</p>}
       <Suspense key={amount} fallback={<CompareSkeleton />}>
         <CheckBody lang={lang} ticker={stock.ticker} amount={amount} />
       </Suspense>
@@ -87,14 +88,26 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
   const data = await getCheck(ticker, amount, new Date()).catch(() => null);
   if (!data) return <p className="mt-10 rounded-lg border border-line px-4 py-3 text-mute">{t.errorPrices}</p>;
 
-  const { reference, market, best } = data;
+  const { reference, market, best, ties, runnersUp } = data;
   const closed = market === "closed";
   const gapWord = (g: number) => gapPhrase(lang, g);
-  const rows = [...data.rows].sort((a, b) => {
-    if (a.quote.available !== b.quote.available) return a.quote.available ? -1 : 1;
-    return (a.quote.costPerShareUsd ?? Infinity) - (b.quote.costPerShareUsd ?? Infinity);
-  });
-  const bestCost = best?.quote.costPerShareUsd ?? null;
+  const extraFor = new Map(runnersUp.map((r) => [r.row.mint, r.extraUsd]));
+  const buyable = data.rows
+    .filter((r) => r.quote.available)
+    .sort((a, b) => (a.quote.costPerShareUsd ?? Infinity) - (b.quote.costPerShareUsd ?? Infinity));
+  const blocked = data.rows.filter((r) => !r.quote.available);
+  const controlsLine = (r: (typeof data.rows)[number]) =>
+    r.controls
+      ? [r.controls.canFreeze && t.ctrlFreeze, r.controls.canMoveAnyBalance && t.ctrlMove, r.controls.canPause && t.ctrlPause, r.controls.transferHookActive && t.ctrlHook]
+          .filter(Boolean)
+          .join(" · ") || t.ctrlNone
+      : null;
+  const blockedReason = (r: (typeof data.rows)[number]) =>
+    r.blocked === "issuer-approval"
+      ? { label: t.issuerOnly, hint: t.issuerOnlyHint }
+      : r.blocked === "paused"
+        ? { label: t.pausedLabel, hint: t.pausedHint }
+        : { label: t.notOnJupiter, hint: t.notOnJupiterHint };
 
   return (
     <>
@@ -103,7 +116,8 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
           {best && best.quote.shares && best.quote.costPerShareUsd
             ? t.verdictBuy(usd(lang, amount, 0), best.symbol, best.issuer, shares(lang, best.quote.shares), usd(lang, best.quote.costPerShareUsd))
             : t.verdictNoBuy}
-          {best?.costGapPct != null && <> {t.verdictBuyGap(gapWord(best.costGapPct))}</>}
+          {ties.length > 0 && <> {t.verdictTie(ties.map((x) => `${x.row.symbol} (${x.row.issuer})`).join(", "), usd(lang, ties[ties.length - 1].extraUsd), ties.length)}</>}
+          {best?.costGapPct != null && closed && <> {t.verdictBuyGap(gapWord(best.costGapPct), usd(lang, Math.abs((amount * best.costGapPct) / 100)))}</>}
         </p>
         {closed && best?.costGapPct != null && Math.abs(best.costGapPct) >= 0.5 && (
           <p className="mt-2 text-sm text-mute">{t.driftNote(nyTime(lang, data.nextOpen))}</p>
@@ -130,21 +144,17 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
           <span>{t.colVsClose}</span>
         </div>
         <ul>
-          {rows.map((r) => {
+          {buyable.map((r) => {
             const q = r.quote;
             const isBest = best?.mint === r.mint;
+            const extra = extraFor.get(r.mint);
             return (
-              <li key={r.mint} className={`border-b border-line py-4 ${q.available ? "" : "opacity-60"}`}>
+              <li key={r.mint} className="border-b border-line py-4">
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-[1.5fr_1fr_1.1fr_1fr] sm:items-center">
                   <div>
                     <p className="flex flex-wrap items-center gap-2">
                       <span className="num font-medium">{r.symbol}</span>
                       {isBest && <span className="rounded bg-sol-green/15 px-1.5 py-0.5 text-xs text-sol-green">{t.cheapest}</span>}
-                      {!q.available && (
-                        <span className="rounded bg-line px-1.5 py-0.5 text-xs text-mute">
-                          {r.blocked === "issuer-approval" ? t.issuerOnly : r.blocked === "paused" ? t.pausedLabel : t.notOnJupiter}
-                        </span>
-                      )}
                     </p>
                     <p className="text-sm text-mute">{r.issuer}</p>
                   </div>
@@ -160,41 +170,36 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
                     <span className="text-xs text-mute sm:hidden">{t.colVsClose}</span>
                   </div>
                 </div>
-                {!q.available && (
-                  <p className="mt-2 text-sm text-mute">
-                    {r.blocked === "issuer-approval" ? t.issuerOnlyHint : r.blocked === "paused" ? t.pausedHint : t.notOnJupiterHint}
-                  </p>
-                )}
-                {q.available && bestCost && !isBest && q.costPerShareUsd && (
-                  <p className="mt-1 text-xs text-mute">{t.vsBest}: <span className="num">+{((q.costPerShareUsd / bestCost - 1) * 100).toFixed(2)}%</span></p>
-                )}
-                <details className="mt-2 text-xs text-mute">
-                  <summary className="cursor-pointer hover:text-paper">{t.details}</summary>
-                  <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-                    <dt>{t.listedPrice}</dt><dd className="num text-paper">{r.priceUsd ? usd(lang, r.priceUsd) : "—"}</dd>
-                    <dt>{t.volume}</dt><dd className="num text-paper">{compactUsd(lang, r.volume24hUsd ?? 0)}</dd>
-                    {q.available && <><dt>{t.impact}</dt><dd className="num text-paper">{q.priceImpactPct != null ? `${q.priceImpactPct.toFixed(2)}%` : "—"}</dd></>}
-                    {q.route.length > 0 && <><dt>{t.routeVia}</dt><dd className="text-paper">{q.route.join(" → ")}</dd></>}
-                    {r.controls && (
-                      <>
-                        <dt>{t.controlsTitle}</dt>
-                        <dd className="text-paper">
-                          {[r.controls.canFreeze && t.ctrlFreeze, r.controls.canMoveAnyBalance && t.ctrlMove, r.controls.canPause && t.ctrlPause, r.controls.transferHookActive && t.ctrlHook]
-                            .filter(Boolean).join(" · ") || t.ctrlNone}
-                        </dd>
-                      </>
-                    )}
-                    <dt>{t.mint}</dt>
-                    <dd>
-                      <span className="num break-all text-paper">{r.mint}</span>{" "}
-                      <a className="text-sol-blue hover:underline" href={`https://solscan.io/token/${r.mint}`} target="_blank" rel="noreferrer">{t.viewOnSolscan}</a>
-                    </dd>
-                  </dl>
-                </details>
+                {!isBest && extra != null && <p className="mt-1 text-xs text-mute">{t.vsBest(usd(lang, extra))}</p>}
+                {controlsLine(r) && <p className="mt-1 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
+                <Details lang={lang} r={r} />
               </li>
             );
           })}
         </ul>
+
+        {blocked.length > 0 && (
+          <>
+            <h3 className="mt-8 text-xs uppercase tracking-wider text-mute">{t.cantBuyTitle}</h3>
+            <ul>
+              {blocked.map((r) => {
+                const why = blockedReason(r);
+                return (
+                  <li key={r.mint} className="border-b border-line py-4">
+                    <p className="flex flex-wrap items-center gap-2">
+                      <span className="num font-medium">{r.symbol}</span>
+                      <span className="text-sm text-mute">{r.issuer}</span>
+                      <span className="rounded bg-line px-1.5 py-0.5 text-xs text-paper">{why.label}</span>
+                    </p>
+                    <p className="mt-1 text-sm text-paper">{why.hint}</p>
+                    {controlsLine(r) && <p className="mt-1 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
+                    <Details lang={lang} r={r} />
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
         <p className="mt-4 max-w-2xl text-xs text-mute">{t.quoteNote}</p>
         <div className="mt-6"><ReceiptButton lang={lang} ticker={ticker} amount={amount} /></div>
       </section>
@@ -202,11 +207,32 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
         lang={lang}
         ticker={ticker}
         amount={amount}
-        options={rows
-          .filter((r) => r.quote.available && r.quote.shares && r.quote.costPerShareUsd)
+        options={buyable
+          .filter((r) => r.quote.shares && r.quote.costPerShareUsd)
           .map((r) => ({ symbol: r.symbol, issuer: r.issuer, mint: r.mint as string, shares: r.quote.shares as number, costPerShareUsd: r.quote.costPerShareUsd as number }))}
       />
     </>
+  );
+}
+
+function Details({ lang, r }: { lang: Lang; r: CheckData["rows"][number] }) {
+  const t = dict(lang);
+  const q = r.quote;
+  return (
+    <details className="mt-2 text-xs text-mute">
+      <summary className="cursor-pointer hover:text-paper">{t.details}</summary>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        <dt>{t.listedPrice}</dt><dd className="num text-paper">{r.priceUsd ? usd(lang, r.priceUsd) : "—"}</dd>
+        <dt>{t.volume}</dt><dd className="num text-paper">{compactUsd(lang, r.volume24hUsd ?? 0)}</dd>
+        {q.available && <><dt>{t.impact}</dt><dd className="num text-paper">{q.priceImpactPct != null ? `${q.priceImpactPct.toFixed(2)}%` : "—"}</dd></>}
+        {q.route.length > 0 && <><dt>{t.routeVia}</dt><dd className="text-paper">{q.route.join(" → ")}</dd></>}
+        <dt>{t.mint}</dt>
+        <dd>
+          <span className="num break-all text-paper">{r.mint}</span>{" "}
+          <a className="text-sol-blue hover:underline" href={`https://solscan.io/token/${r.mint}`} target="_blank" rel="noreferrer">{t.viewOnSolscan}</a>
+        </dd>
+      </dl>
+    </details>
   );
 }
 
