@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { Gap } from "@/components/gap";
 import { AMOUNTS, getCheck, parseAmount } from "@/lib/check";
 import { stockByTicker } from "@/lib/compare";
-import { compactUsd, dict, isLang, nyTime, pct, shares, usd, type Lang } from "@/lib/i18n";
+import { compactUsd, dict, gapPhrase, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
 export function generateStaticParams() {
@@ -87,7 +87,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
 
   const { reference, market, best } = data;
   const closed = market === "closed";
-  const gapWord = (g: number) => (Math.abs(g) < 0.05 ? t.atClose : `${pct(g)} ${g > 0 ? t.above : t.below}`);
+  const gapWord = (g: number) => gapPhrase(lang, g);
   const rows = [...data.rows].sort((a, b) => {
     if (a.quote.available !== b.quote.available) return a.quote.available ? -1 : 1;
     return (a.quote.costPerShareUsd ?? Infinity) - (b.quote.costPerShareUsd ?? Infinity);

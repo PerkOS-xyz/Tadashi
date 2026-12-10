@@ -2,6 +2,7 @@ import "server-only";
 // Jupiter adapters: Price API v3 (SolanaPriceSource) and Swap quote API (SwapQuoteSource). Free tier, no key.
 import { cacheLife } from "next/cache";
 import type { SolanaPriceSource, SwapQuote, SwapQuoteSource } from "@/lib/core/types";
+import { mintUnits } from "@/lib/adapters/solana-rpc";
 
 const PRICE = "https://lite-api.jup.ag/price/v3";
 const QUOTE = "https://lite-api.jup.ag/swap/v1/quote";
@@ -14,7 +15,10 @@ interface JupPrice {
   scaledUiConfig?: { multiplier?: number; usdPricePrescaled?: number };
 }
 
+/** Cached for 30 seconds: the free tier has a per-minute limit, and a price this fresh is enough for a check. */
 async function priceBatch(mints: string[]): Promise<Record<string, JupPrice | null>> {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 30, expire: 300 });
   const res = await fetch(`${PRICE}?ids=${mints.join(",")}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Jupiter price ${res.status}`);
   return res.json();
@@ -41,21 +45,12 @@ export const jupiter: SolanaPriceSource = {
   },
 };
 
-/** Decimals and scaled-UI multiplier of a mint: needed to turn raw amounts into what a wallet shows. */
-async function tokenUnits(mint: string): Promise<{ decimals: number; multiplier: number } | null> {
-  "use cache";
-  cacheLife("hours");
-  const p = (await priceBatch([mint]))[mint];
-  if (!p || p.decimals == null) return null;
-  return { decimals: p.decimals, multiplier: p.scaledUiConfig?.multiplier ?? 1 };
-}
-
 async function quoteUsdc(mint: string, amountUsd: number): Promise<SwapQuote> {
   "use cache";
   cacheLife({ stale: 30, revalidate: 30, expire: 120 });
   const base: SwapQuote = { mint, amountUsd, available: false, shares: null, costPerShareUsd: null, priceImpactPct: null, route: [] };
   try {
-    const units = await tokenUnits(mint);
+    const units = await mintUnits(mint);
     const raw = Math.round(amountUsd * 1e6);
     const res = await fetch(`${QUOTE}?inputMint=${USDC_MINT}&outputMint=${mint}&amount=${raw}&slippageBps=50`, { cache: "no-store" });
     const q = (await res.json()) as { outAmount?: string; priceImpactPct?: string; routePlan?: { swapInfo: { label: string } }[]; errorCode?: string };

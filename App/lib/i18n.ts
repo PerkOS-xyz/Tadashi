@@ -82,6 +82,26 @@ const en = {
   ctrlPause: "Pause all transfers",
   ctrlHook: "Run its own code on every transfer",
   ctrlNone: "None of the usual controls",
+  connect: "Connect wallet",
+  myDashboard: "My dashboard",
+  disconnect: "Disconnect",
+  dashTitle: "Your stock tokens",
+  dashConnectFirst: "Connect a Solana wallet to see the stock tokens you hold and how each one compares.",
+  viewBasic: "Basic",
+  viewExpert: "Expert",
+  dashEmpty: "This wallet doesn't hold any of the stock tokens Tadashi covers yet.",
+  dashEmptyCta: "Check a stock before you buy:",
+  dashTotal: (n: number, total: string) => `You hold ${n} stock token${n === 1 ? "" : "s"}, worth ${total} at today's prices.`,
+  dashHolding: (amount: string, sym: string, value: string) => `${amount} ${sym}, worth ${value}.`,
+  dashGap: (gap: string) => `It trades ${gap} the last close.`,
+  dashBetter: (sym: string, issuer: string, pctCheaper: string) => `${sym} from ${issuer} costs ${pctCheaper} less right now.`,
+  dashCheck: "Check this stock",
+  colHolding: "Holding",
+  colAmount: "Amount",
+  colValue: "Value",
+  colPrice: "Price",
+  loadingWallet: "Reading your wallet…",
+  errorWallet: "We couldn't read this wallet right now. Try again in a minute.",
   footerData: "Data: CoinGecko, Jupiter",
 };
 
@@ -166,6 +186,26 @@ const es: Dict = {
   ctrlPause: "Pausar todas las transferencias",
   ctrlHook: "Ejecutar su propio código en cada transferencia",
   ctrlNone: "Ninguno de los controles habituales",
+  connect: "Conectar wallet",
+  myDashboard: "Mi panel",
+  disconnect: "Desconectar",
+  dashTitle: "Tus acciones tokenizadas",
+  dashConnectFirst: "Conecta una wallet de Solana para ver las acciones tokenizadas que tienes y cómo se compara cada una.",
+  viewBasic: "Básico",
+  viewExpert: "Experto",
+  dashEmpty: "Esta wallet todavía no tiene ninguna de las acciones tokenizadas que cubre Tadashi.",
+  dashEmptyCta: "Revisa una acción antes de comprar:",
+  dashTotal: (n: number, total: string) => `Tienes ${n} ${n === 1 ? "acción tokenizada" : "acciones tokenizadas"}, que valen ${total} a precios de hoy.`,
+  dashHolding: (amount: string, sym: string, value: string) => `${amount} ${sym}, que valen ${value}.`,
+  dashGap: (gap: string) => `Cotiza ${gap} del último cierre.`,
+  dashBetter: (sym: string, issuer: string, pctCheaper: string) => `${sym} de ${issuer} cuesta ${pctCheaper} menos ahora.`,
+  dashCheck: "Revisar esta acción",
+  colHolding: "Tenencia",
+  colAmount: "Cantidad",
+  colValue: "Valor",
+  colPrice: "Precio",
+  loadingWallet: "Leyendo tu wallet…",
+  errorWallet: "No pudimos leer esta wallet ahora. Intenta de nuevo en un minuto.",
   footerData: "Datos: CoinGecko, Jupiter",
 };
 
@@ -196,4 +236,11 @@ export function nyTime(lang: Lang, d: Date) {
 
 export function shares(lang: Lang, n: number) {
   return new Intl.NumberFormat(LOCALE[lang], { maximumFractionDigits: n < 1 ? 4 : 3 }).format(n);
+}
+
+/** "3.9% below" / "1.4% above": the word carries the direction, so the number has no sign. */
+export function gapPhrase(lang: Lang, g: number) {
+  const t = dict(lang);
+  if (Math.abs(g) < 0.05) return t.atClose;
+  return `${Math.abs(g).toFixed(1)}% ${g > 0 ? t.above : t.below}`;
 }

@@ -1,0 +1,31 @@
+"use client";
+// The page's view of the wallet. Dynamic writes it (components/wallet-root.tsx); everything else only reads it,
+// so no component needs Dynamic during server rendering.
+import { useSyncExternalStore } from "react";
+
+export const walletEnabled = Boolean(process.env.NEXT_PUBLIC_DYNAMIC_ENV_ID);
+
+export interface WalletState {
+  ready: boolean; // the wallet SDK has loaded in this browser
+  address: string | null;
+  connect: () => void;
+  disconnect: () => void;
+}
+
+const noop = () => {};
+const SERVER: WalletState = { ready: false, address: null, connect: noop, disconnect: noop };
+let state: WalletState = SERVER;
+const listeners = new Set<() => void>();
+
+export function setWalletState(next: WalletState) {
+  state = next;
+  listeners.forEach((l) => l());
+}
+
+export function useWallet(): WalletState {
+  return useSyncExternalStore(
+    (l) => { listeners.add(l); return () => listeners.delete(l); },
+    () => state,
+    () => SERVER,
+  );
+}

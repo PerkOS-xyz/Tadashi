@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { Shippori_Mincho, Instrument_Sans, IBM_Plex_Mono } from "next/font/google";
 import Link from "next/link";
 import "../globals.css";
+import { ConnectButton } from "@/components/connect-button";
 import { LangSwitch } from "@/components/lang-switch";
+import { WalletIsland } from "@/components/wallet-island";
 import { dict, isLang, LANGS } from "@/lib/i18n";
 
 const display = Shippori_Mincho({ variable: "--font-display", weight: ["500", "700"], subsets: ["latin"] });
@@ -36,7 +38,10 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
                 <span className="block text-xs text-mute">{t.tagline} · {t.builtBy}</span>
               </span>
             </Link>
-            <LangSwitch lang={lang} />
+            <div className="flex items-center gap-3">
+              <ConnectButton lang={lang} copy={{ connect: t.connect, dashboard: t.myDashboard, disconnect: t.disconnect }} />
+              <LangSwitch lang={lang} />
+            </div>
           </div>
         </header>
         <div className="mx-auto w-full max-w-5xl flex-1 px-5">{children}</div>
@@ -46,6 +51,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
             <span>{t.footerData}</span>
           </div>
         </footer>
+        <WalletIsland />
       </body>
     </html>
   );
