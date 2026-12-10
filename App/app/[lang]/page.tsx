@@ -3,12 +3,13 @@ import { connection } from "next/server";
 import { FeaturedChart } from "@/components/featured-chart";
 import { FilteredGrid } from "@/components/filtered-grid";
 import { Waves } from "@/components/fx/waves";
+import { MarketPulse } from "@/components/market-pulse";
 import { OrderFlow } from "@/components/order-flow";
 import { getOrderFlow } from "@/lib/order-flow";
 import { StockSearch } from "@/components/stock-search";
 import { TickerTape } from "@/components/ticker-tape";
 import { getCompare } from "@/lib/compare";
-import { dict, isLang, nyTime, type Lang } from "@/lib/i18n";
+import { compactUsd, dict, isLang, nyTime, type Lang } from "@/lib/i18n";
 import { getBoard, getSeries } from "@/lib/market-board";
 import { marketState, nextOpen } from "@/lib/market/nyse";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
@@ -73,6 +74,12 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         </Suspense>
       </div>
 
+      <div className="mt-12">
+        <Suspense fallback={<div className="skeleton h-36 rounded-xl" />}>
+          <Pulse lang={lang} />
+        </Suspense>
+      </div>
+
       <section className="mt-14">
         <h2 className="font-display text-2xl font-bold">{t.liveTitle}</h2>
         <div className="mt-5">
@@ -110,6 +117,49 @@ async function Tape({ lang }: { lang: Lang }) {
   const board = await getBoard(new Date()).catch(() => null);
   if (!board) return <div className="h-[38px] border-b border-line" />;
   return <TickerTape lang={lang} label={dict(lang).marketFeed} initial={board.rows.map((r) => ({ ticker: r.ticker, price: r.price, change24hPct: r.change24hPct }))} />;
+}
+
+async function Pulse({ lang }: { lang: Lang }) {
+  await connection();
+  const t = dict(lang);
+  const now = new Date();
+  const [board, trades, refs] = await Promise.all([
+    getBoard(now).catch(() => null),
+    getOrderFlow(120).catch(() => []),
+    Promise.all(SOLANA_STOCKS.map((s) => getCompare(s.ticker, now).then((c) => [s.ticker, c?.reference?.priceUsd ?? null] as const).catch(() => [s.ticker, null] as const))),
+  ]);
+  const ref = new Map(refs);
+  let gap: { ticker: string; pct: number } | null = null;
+  for (const r of board?.rows ?? []) {
+    const c = ref.get(r.ticker);
+    if (r.price == null || c == null) continue;
+    const pct = (r.price / c - 1) * 100;
+    if (!gap || Math.abs(pct) > Math.abs(gap.pct)) gap = { ticker: r.ticker, pct };
+  }
+  const hourAgo = now.getTime() - 3_600_000;
+  const recent = trades.filter((x) => new Date(x.at).getTime() >= hourAgo);
+  const issuers = new Set(SOLANA_STOCKS.flatMap((s) => s.versions.map((v) => v.issuer))).size;
+  return (
+    <MarketPulse
+      lang={lang}
+      data={{
+        gap,
+        tradesHour: recent.length,
+        volumeHour: recent.reduce((a, x) => a + x.usd, 0),
+        versions: SOLANA_STOCKS.reduce((a, s) => a + s.versions.length, 0),
+        issuers,
+      }}
+      labels={{
+        title: t.pulseTitle,
+        gap: t.pulseGap,
+        gapHint: t.pulseGapHint,
+        trades: t.pulseTrades,
+        tradesHint: t.pulseTradesHint(compactUsd(lang, recent.reduce((a, x) => a + x.usd, 0))),
+        versions: t.pulseVersions,
+        versionsHint: t.pulseVersionsHint(issuers),
+      }}
+    />
+  );
 }
 
 async function Flow({ lang }: { lang: Lang }) {

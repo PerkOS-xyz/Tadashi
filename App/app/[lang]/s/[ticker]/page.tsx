@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { BuyPanel } from "@/components/buy-panel";
 import { Gap } from "@/components/gap";
+import { Sparkline } from "@/components/sparkline";
 import { ReceiptButton } from "@/components/receipt-button";
 import { AMOUNTS, getCheck, parseAmount, type CheckData } from "@/lib/check";
 import { stockByTicker } from "@/lib/compare";
@@ -92,6 +93,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
   const closed = market === "closed";
   const gapWord = (g: number) => gapPhrase(lang, g);
   const extraFor = new Map(runnersUp.map((r) => [r.row.mint, r.extraUsd]));
+  const maxExtra = Math.max(0.01, ...runnersUp.map((r) => r.extraUsd));
   const buyable = data.rows
     .filter((r) => r.quote.available)
     .sort((a, b) => (a.quote.costPerShareUsd ?? Infinity) - (b.quote.costPerShareUsd ?? Infinity));
@@ -146,7 +148,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
           <span>{t.colVsClose}</span>
         </div>
         <ul>
-          {buyable.map((r) => {
+          {buyable.map((r, idx) => {
             const q = r.quote;
             const isBest = best?.mint === r.mint;
             const extra = extraFor.get(r.mint);
@@ -162,7 +164,10 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
                       <span className="num font-medium">{r.symbol}</span>
                       {isBest && <span className="rounded bg-sol-green/15 px-1.5 py-0.5 text-xs text-sol-green shadow-[0_0_14px_-4px_var(--sol-green)]">{t.cheapest}</span>}
                     </p>
-                    <p className="text-sm text-mute">{r.issuer}</p>
+                    <p className="flex items-center gap-2 text-sm text-mute">
+                      {r.issuer}
+                      <Sparkline points={r.spark} width={72} height={20} className="hidden sm:inline" />
+                    </p>
                   </div>
                   <p className="num text-right text-sm text-mute">
                     {q.shares ? <>{shares(lang, q.shares)} <span className="font-sans text-xs">{t.sharesUnit}</span></> : "—"}
@@ -176,7 +181,16 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
                     <span className="text-xs text-mute sm:hidden">{t.colVsClose}</span>
                   </div>
                 </div>
-                {!isBest && extra != null && <p className="mt-1 text-xs text-mute">{t.vsBest(usd(lang, extra))}</p>}
+                {/* Cost bar: how much more this version costs than the lowest, for this amount. */}
+                <div className="mt-3 flex items-center gap-3">
+                  <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-line">
+                    <span
+                      className={`bar-grow absolute inset-y-0 left-0 rounded-full ${isBest ? "bg-sol-green shadow-[0_0_10px_var(--sol-green)]" : "bg-paper/50"}`}
+                      style={{ width: isBest ? "100%" : `${Math.max(6, 100 - ((extra ?? 0) / maxExtra) * 60)}%`, animationDelay: `${idx * 90}ms` }}
+                    />
+                  </div>
+                  <span className="num w-40 shrink-0 text-right text-xs text-mute">{isBest ? t.cheapest : extra != null ? t.vsBestShort(usd(lang, extra)) : ""}</span>
+                </div>
                 {controlsLine(r) && <p className="mt-1 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
                 <Details lang={lang} r={r} />
               </li>

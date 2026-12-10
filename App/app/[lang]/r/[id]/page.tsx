@@ -67,20 +67,36 @@ async function Receipt({ params }: Pick<Props, "params">) {
       </ul>
 
       <section className="mt-8 max-w-2xl rounded-xl border border-sol-magenta/40 bg-sol-magenta/[0.04] p-5 shadow-[0_0_50px_-24px_var(--sol-magenta)]">
-        <p className="text-sm text-mute">{t.receiptFingerprint}</p>
-        <div className="mt-2">
-          <ReceiptSeal root={r.root} anchored={Boolean(r.anchor)} labels={{ sealed: t.receiptFingerprint, anchored: r.anchor ? t.receiptAnchored(r.anchor.network) : "" }} />
-        </div>
-        <div className="mt-3">
-          <VerifyButton text={text} root={r.root} anchor={r.anchor} labels={{ verify: t.receiptVerify, ok: t.receiptVerified, bad: t.receiptMismatch, chainOk: t.receiptChainOk, chainBad: t.receiptChainBad }} />
-        </div>
-        <p className="mt-3 text-sm">
-          {r.anchor ? (
-            <a className="text-sol-blue hover:underline" href={r.anchor.url} target="_blank" rel="noreferrer">{t.receiptAnchored(r.anchor.network)}</a>
-          ) : (
-            <span className="text-mute">{t.receiptNotAnchored}</span>
-          )}
-        </p>
+        <ol className="relative space-y-6 pl-8">
+          {/* The line of light joining the steps; brighter where the step is done. */}
+          <span className="pointer-events-none absolute bottom-2 left-[11px] top-2 w-px bg-gradient-to-b from-sol-magenta via-sol-magenta/60 to-line" aria-hidden />
+          <li className="relative">
+            <span className="absolute -left-8 top-0.5 grid h-6 w-6 place-items-center rounded-full border border-sol-magenta bg-ink text-[10px] text-sol-magenta shadow-[0_0_14px_-2px_var(--sol-magenta)]">1</span>
+            <p className="text-sm font-medium">{t.stepHashed}</p>
+            <p className="text-xs text-mute">{t.receiptFingerprint}</p>
+            <div className="mt-2">
+              <ReceiptSeal root={r.root} anchored={Boolean(r.anchor)} labels={{ sealed: t.receiptFingerprint, anchored: r.anchor ? t.receiptAnchored(r.anchor.network) : "" }} />
+            </div>
+          </li>
+          <li className="relative">
+            <span className={`absolute -left-8 top-0.5 grid h-6 w-6 place-items-center rounded-full border bg-ink text-[10px] ${r.anchor ? "border-sol-magenta text-sol-magenta shadow-[0_0_14px_-2px_var(--sol-magenta)]" : "border-line text-mute"}`}>2</span>
+            <p className="text-sm font-medium">{t.stepAnchored}</p>
+            <p className="mt-1 text-sm">
+              {r.anchor ? (
+                <a className="text-sol-blue hover:underline" href={r.anchor.url} target="_blank" rel="noreferrer">{t.receiptAnchored(r.anchor.network)} ↗</a>
+              ) : (
+                <span className="text-mute">{t.receiptNotAnchored}</span>
+              )}
+            </p>
+          </li>
+          <li className="relative">
+            <span className="absolute -left-8 top-0.5 grid h-6 w-6 place-items-center rounded-full border border-line bg-ink text-[10px] text-mute">3</span>
+            <p className="text-sm font-medium">{t.stepVerify}</p>
+            <div className="mt-2">
+              <VerifyButton text={text} root={r.root} anchor={r.anchor} labels={{ verify: t.receiptVerify, ok: t.receiptVerified, bad: t.receiptMismatch, chainOk: t.receiptChainOk, chainBad: t.receiptChainBad }} />
+            </div>
+          </li>
+        </ol>
         <details className="mt-3 text-xs text-mute">
           <summary className="cursor-pointer hover:text-paper">{t.receiptRaw}</summary>
           <pre className="num mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded bg-panel p-3 text-paper">{text}</pre>

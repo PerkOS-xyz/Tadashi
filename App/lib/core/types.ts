@@ -40,6 +40,8 @@ export interface TokenizedStockSource {
   priceAt(coinId: string, atUnix: number): Promise<number | null>;
   /** Price history of the stock across its tokenized versions: [unix ms, usd] points. */
   history(rwaId: string, days: 1 | 7 | 30 | 90): Promise<[number, number][]>;
+  /** Price history of one tokenized version. */
+  tokenHistory(coinId: string, days: 1 | 7): Promise<[number, number][]>;
 }
 
 /** One price sample of one Solana version, taken by Tadashi itself. */
