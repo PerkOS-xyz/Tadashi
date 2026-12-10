@@ -77,3 +77,31 @@ export async function rawBalances(owner: string, mints: Set<string>): Promise<Ma
   }
   return out;
 }
+
+/**
+ * Checks a buy on chain: the transaction succeeded, `wallet` signed it, and its balance of `mint` went up.
+ * Returns the amount received (raw units), or null if any of that is not true.
+ */
+export async function verifyBuy(signature: string, wallet: string, mint: string): Promise<bigint | null> {
+  const res = await fetch(RPC, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }] }),
+  });
+  const tx = (await res.json())?.result;
+  if (!tx || tx.meta?.err) return null;
+  const keys = tx.transaction?.message?.accountKeys as { pubkey: string; signer: boolean }[] | undefined;
+  if (!keys?.some((k) => k.pubkey === wallet && k.signer)) return null;
+  const bal = (list: { owner?: string; mint: string; uiTokenAmount: { amount: string } }[] | undefined) =>
+    (list ?? []).filter((b) => b.owner === wallet && b.mint === mint).reduce((s, b) => s + BigInt(b.uiTokenAmount.amount), BigInt(0));
+  const gained = bal(tx.meta?.postTokenBalances) - bal(tx.meta?.preTokenBalances);
+  return gained > BigInt(0) ? gained : null;
+}
+
+/** USDC the wallet can spend (6 decimals). */
+export async function usdcBalance(owner: string): Promise<number> {
+  const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const raw = await rawBalances(owner, new Set([USDC]));
+  return Number(raw.get(USDC) ?? BigInt(0)) / 1e6;
+}

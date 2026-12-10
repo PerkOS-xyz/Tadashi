@@ -3,10 +3,12 @@
 // Loaded only in the browser; it publishes the wallet to lib/wallet-store.
 import { useEffect } from "react";
 import { DynamicContextProvider, useDynamicContext } from "@dynamic-labs/sdk-react-core";
-import { SolanaWalletConnectors } from "@dynamic-labs/solana";
+import { SolanaWalletConnectors, isSolanaWallet } from "@dynamic-labs/solana";
+import { Connection, VersionedTransaction } from "@solana/web3.js";
 import { setWalletState } from "@/lib/wallet-store";
 
 const ENV_ID = process.env.NEXT_PUBLIC_DYNAMIC_ENV_ID || "";
+const RPC = process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
 
 export default function WalletRoot() {
   if (!ENV_ID) return null;
@@ -28,7 +30,18 @@ function Bridge() {
       address,
       connect: () => setShowAuthFlow(true),
       disconnect: () => { void handleLogOut(); },
+      signAndSend: async (txBase64: string) => {
+        if (!primaryWallet || !isSolanaWallet(primaryWallet)) throw new Error("connect a Solana wallet first");
+        const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(txBase64), (c) => c.charCodeAt(0)));
+        const signed = await (await primaryWallet.getSigner()).signTransaction(tx);
+        const conn = new Connection(RPC, "confirmed");
+        const signature = await conn.sendRawTransaction(signed.serialize(), { maxRetries: 3 });
+        const { blockhash, lastValidBlockHeight } = { blockhash: tx.message.recentBlockhash, lastValidBlockHeight: (await conn.getBlockHeight()) + 150 };
+        const res = await conn.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
+        if (res.value.err) throw new Error("the transaction failed on chain");
+        return signature;
+      },
     });
-  }, [sdkHasLoaded, address, setShowAuthFlow, handleLogOut]);
+  }, [sdkHasLoaded, address, setShowAuthFlow, handleLogOut, primaryWallet]);
   return null;
 }

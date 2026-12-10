@@ -1,7 +1,7 @@
 import "server-only";
 // A wallet's stock tokens, valued now and set against the last close.
 import { jupiter } from "@/lib/adapters/jupiter";
-import { mintUnits, rawBalances } from "@/lib/adapters/solana-rpc";
+import { mintUnits, rawBalances, usdcBalance } from "@/lib/adapters/solana-rpc";
 import { getCompare } from "@/lib/compare";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
@@ -11,7 +11,8 @@ export async function getHoldings(owner: string, now: Date) {
   const index = new Map(SOLANA_STOCKS.flatMap((s) => s.versions.map((v) => [v.mint, { stock: s, version: v }] as const)));
   const raw = await rawBalances(owner, new Set(index.keys()));
   const held = [...raw.entries()].filter(([, amt]) => amt > BigInt(0));
-  if (!held.length) return { owner, holdings: [], totalUsd: 0 };
+  const usdc = await usdcBalance(owner).catch(() => null);
+  if (!held.length) return { owner, holdings: [], totalUsd: 0, usdc };
 
   // Jupiter first; if it's rate-limited or down, fall back to the listed price from the stock source.
   const prices = await jupiter.prices(held.map(([m]) => m)).catch(() => new Map());
@@ -39,7 +40,7 @@ export async function getHoldings(owner: string, now: Date) {
   );
   // Dust (under a cent) is left out: it isn't a holding anyone acts on.
   const kept = holdings.filter((h) => (h.valueUsd ?? 0) >= 0.01).sort((a, b) => (b.valueUsd ?? 0) - (a.valueUsd ?? 0));
-  return { owner, holdings: kept, totalUsd: kept.reduce((s, h) => s + (h.valueUsd ?? 0), 0) };
+  return { owner, holdings: kept, totalUsd: kept.reduce((s, h) => s + (h.valueUsd ?? 0), 0), usdc };
 }
 
 export type HoldingsData = Awaited<ReturnType<typeof getHoldings>>;

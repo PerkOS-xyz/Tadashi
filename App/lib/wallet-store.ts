@@ -10,10 +10,12 @@ export interface WalletState {
   address: string | null;
   connect: () => void;
   disconnect: () => void;
+  /** Signs a base64 transaction in the user's wallet, sends it and waits for confirmation. Returns the signature. */
+  signAndSend: (txBase64: string) => Promise<string>;
 }
 
 const noop = () => {};
-const SERVER: WalletState = { ready: false, address: null, connect: noop, disconnect: noop };
+const SERVER: WalletState = { ready: false, address: null, connect: noop, disconnect: noop, signAndSend: () => Promise.reject(new Error("no wallet")) };
 let state: WalletState = SERVER;
 const listeners = new Set<() => void>();
 

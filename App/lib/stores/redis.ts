@@ -1,6 +1,6 @@
 import "server-only";
 // Upstash Redis (REST) adapter for SnapshotStore. No SDK: plain fetch.
-import type { SnapshotStore } from "@/lib/core/types";
+import type { ReceiptStore, SnapshotStore, StoredReceipt } from "@/lib/core/types";
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "";
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "";
@@ -26,5 +26,20 @@ export const redisStore: SnapshotStore = {
   async read(day) {
     const rows = (await cmd(["LRANGE", `tadashi:close:${day}`, 0, -1])) as string[];
     return rows.map((r) => JSON.parse(r));
+  },
+};
+
+export const redisReceipts: ReceiptStore = {
+  async save(r) {
+    return (await cmd(["SET", `tadashi:receipt:${r.id}`, JSON.stringify(r), "NX"])) === "OK";
+  },
+  async load(id) {
+    const raw = (await cmd(["GET", `tadashi:receipt:${id}`])) as string | null;
+    return raw ? (JSON.parse(raw) as StoredReceipt) : null;
+  },
+  async setAnchor(id, anchor) {
+    const r = await this.load(id);
+    if (!r || r.anchor) return;
+    await cmd(["SET", `tadashi:receipt:${id}`, JSON.stringify({ ...r, anchor }), "XX"]);
   },
 };

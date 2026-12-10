@@ -1,0 +1,92 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { VerifyButton } from "@/components/verify-button";
+import { dict, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
+import { canonical } from "@/lib/receipt";
+import { redisReceipts } from "@/lib/stores/redis";
+
+type Props = PageProps<"/[lang]/r/[id]">;
+
+export default function ReceiptPage({ params }: Props) {
+  return (
+    <main className="py-10 sm:py-14">
+      <Suspense fallback={<div className="skeleton h-64 max-w-2xl" />}>
+        <Receipt params={params} />
+      </Suspense>
+    </main>
+  );
+}
+
+interface Body {
+  ticker: string; amountUsd: number; createdAt: string;
+  best: { symbol: string; issuer: string; costPerShareUsd: number } | null;
+  versions: { symbol: string; issuer: string; available: boolean; blocked: string | null; shares: number | null; costPerShareUsd: number | null; costGapPct: number | null }[];
+  trade: { signature: string; wallet: string } | null;
+}
+
+async function Receipt({ params }: Pick<Props, "params">) {
+  await connection();
+  const { lang: raw, id } = await params;
+  const lang: Lang = isLang(raw) ? raw : "en";
+  const t = dict(lang);
+  const r = /^[0-9a-f]{12}$/.test(id) ? await redisReceipts.load(id).catch(() => null) : null;
+  if (!r) return <p className="text-mute">{t.receiptNotFound}</p>;
+  const b = r.body as unknown as Body;
+  const text = canonical(r.body);
+  const url = `https://www.tadashi.app/${lang}/r/${r.id}`;
+  const share = b.best
+    ? `${b.ticker} for ${usd("en", b.amountUsd, 0)}: best was ${b.best.symbol} at ${usd("en", b.best.costPerShareUsd)}/share all-in. Checked on Tadashi.`
+    : `${b.ticker} check on Tadashi.`;
+
+  return (
+    <>
+      <Link href={`/${lang}/s/${b.ticker}?amount=${b.amountUsd}`} className="text-sm text-mute hover:text-paper">← {t.compareTitle(b.ticker)}</Link>
+      <h1 className="mt-4 font-display text-4xl font-bold">{t.receiptTitle} <span className="num text-2xl text-mute">#{r.id}</span></h1>
+      <p className="mt-3 text-lg">{t.receiptCheckOf(usd(lang, b.amountUsd, 0), b.ticker)}</p>
+      <p className="text-sm text-mute">{t.receiptMadeAt} {nyTime(lang, new Date(b.createdAt))}</p>
+
+      <p className="mt-6 max-w-2xl rounded-lg border border-sol-purple/50 bg-sol-purple/10 px-5 py-4">
+        {b.best ? t.receiptBest(b.best.symbol, b.best.issuer, usd(lang, b.best.costPerShareUsd)) : t.receiptNoBest}
+      </p>
+
+      {b.trade && (
+        <p className="mt-4 text-sm">
+          {t.receiptTrade}:{" "}
+          <a className="num text-sol-blue hover:underline" href={`https://solscan.io/tx/${b.trade.signature}`} target="_blank" rel="noreferrer">{b.trade.signature.slice(0, 16)}…</a>
+        </p>
+      )}
+
+      <ul className="mt-6 max-w-2xl text-sm">
+        {b.versions.map((v) => (
+          <li key={v.symbol + v.issuer} className="flex justify-between gap-4 border-b border-line py-2">
+            <span><span className="num">{v.symbol}</span> <span className="text-mute">{v.issuer}</span></span>
+            <span className="num text-mute">{v.available && v.costPerShareUsd ? `${shares(lang, v.shares ?? 0)} · ${usd(lang, v.costPerShareUsd)}` : "—"}</span>
+          </li>
+        ))}
+      </ul>
+
+      <section className="mt-8 max-w-2xl border-l-2 border-sol-magenta pl-4">
+        <p className="text-sm text-mute">{t.receiptFingerprint}</p>
+        <p className="num mt-1 break-all text-sm">{r.root}</p>
+        <div className="mt-3">
+          <VerifyButton text={text} root={r.root} labels={{ verify: t.receiptVerify, ok: t.receiptVerified, bad: t.receiptMismatch }} />
+        </div>
+        <p className="mt-3 text-sm">
+          {r.anchor ? (
+            <a className="text-sol-blue hover:underline" href={r.anchor.url} target="_blank" rel="noreferrer">{t.receiptAnchored(r.anchor.network)}</a>
+          ) : (
+            <span className="text-mute">{t.receiptNotAnchored}</span>
+          )}
+        </p>
+        <details className="mt-3 text-xs text-mute">
+          <summary className="cursor-pointer hover:text-paper">{t.receiptRaw}</summary>
+          <pre className="num mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded bg-panel p-3 text-paper">{text}</pre>
+        </details>
+      </section>
+
+      <a className="mt-6 inline-block text-sm text-sol-blue hover:underline" target="_blank" rel="noreferrer"
+        href={`https://x.com/intent/post?text=${encodeURIComponent(share)}&url=${encodeURIComponent(url)}`}>{t.receiptShare}</a>
+    </>
+  );
+}

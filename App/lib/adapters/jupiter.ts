@@ -70,3 +70,29 @@ async function quoteUsdc(mint: string, amountUsd: number): Promise<SwapQuote> {
 }
 
 export const jupiterQuotes: SwapQuoteSource = { name: "jupiter-swap-v1", quoteUsdc };
+
+/** A fresh (uncached) quote, returned as Jupiter's own object so it can be turned into a swap. */
+export async function freshQuote(mint: string, amountUsd: number): Promise<Record<string, unknown> | null> {
+  const raw = Math.round(amountUsd * 1e6);
+  const res = await fetch(`${QUOTE}?inputMint=${USDC_MINT}&outputMint=${mint}&amount=${raw}&slippageBps=50`, { cache: "no-store" });
+  const q = await res.json();
+  return q?.outAmount ? q : null;
+}
+
+/** The unsigned swap transaction for a quote. The user's wallet signs it; Tadashi never holds keys or funds. */
+export async function swapTransaction(quote: Record<string, unknown>, userPublicKey: string): Promise<string> {
+  const res = await fetch("https://lite-api.jup.ag/swap/v1/swap", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify({
+      quoteResponse: quote,
+      userPublicKey,
+      dynamicComputeUnitLimit: true,
+      prioritizationFeeLamports: { priorityLevelWithMaxLamports: { maxLamports: 1_000_000, priorityLevel: "medium" } },
+    }),
+  });
+  const body = (await res.json()) as { swapTransaction?: string; error?: string };
+  if (!body.swapTransaction) throw new Error(body.error ?? `Jupiter swap ${res.status}`);
+  return body.swapTransaction;
+}

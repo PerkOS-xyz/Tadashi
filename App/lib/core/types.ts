@@ -96,3 +96,24 @@ export interface MintControls {
 export interface MintInspector {
   controls(mint: string): Promise<MintControls | null>;
 }
+
+/** A stored receipt: the body that was hashed, its SHA-256 root, and where the root was anchored. */
+export interface StoredReceipt {
+  id: string;
+  root: string;
+  body: Record<string, unknown>;
+  anchor: { network: string; signature: string; url: string } | null;
+}
+
+/** Port: receipts by id. Written once; only the anchor may be added later. */
+export interface ReceiptStore {
+  save(r: StoredReceipt): Promise<boolean>; // false if the id already exists
+  load(id: string): Promise<StoredReceipt | null>;
+  setAnchor(id: string, anchor: NonNullable<StoredReceipt["anchor"]>): Promise<void>;
+}
+
+/** Port: writes a receipt root somewhere public and permanent. */
+export interface Anchor {
+  network: string;
+  anchor(text: string): Promise<{ signature: string; url: string }>;
+}

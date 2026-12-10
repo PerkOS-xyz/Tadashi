@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Shippori_Mincho, Instrument_Sans, IBM_Plex_Mono } from "next/font/google";
 import Link from "next/link";
+import { Suspense } from "react";
 import "../globals.css";
 import { ConnectButton } from "@/components/connect-button";
 import { LangSwitch } from "@/components/lang-switch";
@@ -40,7 +41,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
             </Link>
             <div className="flex items-center gap-3">
               <ConnectButton lang={lang} copy={{ connect: t.connect, dashboard: t.myDashboard, disconnect: t.disconnect }} />
-              <LangSwitch lang={lang} />
+              <Suspense fallback={<span className="h-7 w-[74px] rounded-md border border-line" aria-hidden />}><LangSwitch lang={lang} /></Suspense>
             </div>
           </div>
         </header>

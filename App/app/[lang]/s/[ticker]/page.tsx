@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { BuyPanel } from "@/components/buy-panel";
 import { Gap } from "@/components/gap";
+import { ReceiptButton } from "@/components/receipt-button";
 import { AMOUNTS, getCheck, parseAmount } from "@/lib/check";
 import { stockByTicker } from "@/lib/compare";
 import { compactUsd, dict, gapPhrase, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
@@ -194,7 +196,16 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
           })}
         </ul>
         <p className="mt-4 max-w-2xl text-xs text-mute">{t.quoteNote}</p>
+        <div className="mt-6"><ReceiptButton lang={lang} ticker={ticker} amount={amount} /></div>
       </section>
+      <BuyPanel
+        lang={lang}
+        ticker={ticker}
+        amount={amount}
+        options={rows
+          .filter((r) => r.quote.available && r.quote.shares && r.quote.costPerShareUsd)
+          .map((r) => ({ symbol: r.symbol, issuer: r.issuer, mint: r.mint as string, shares: r.quote.shares as number, costPerShareUsd: r.quote.costPerShareUsd as number }))}
+      />
     </>
   );
 }
