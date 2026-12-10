@@ -1,3 +1,4 @@
+import "server-only";
 // Jupiter Price API v3 adapter for SolanaPriceSource. Free tier, no key.
 import type { SolanaPriceSource } from "@/lib/core/types";
 

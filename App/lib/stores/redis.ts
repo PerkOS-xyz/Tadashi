@@ -1,3 +1,4 @@
+import "server-only";
 // Upstash Redis (REST) adapter for SnapshotStore. No SDK: plain fetch.
 import type { SnapshotStore } from "@/lib/core/types";
 

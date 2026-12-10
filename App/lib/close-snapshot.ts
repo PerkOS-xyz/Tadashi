@@ -1,3 +1,4 @@
+import "server-only";
 // Takes one sample of every Solana version around today's NYSE close.
 // Runs every 5 minutes from the scheduler; only acts inside the close window.
 import type { SnapshotStore, SolanaPriceSource } from "@/lib/core/types";

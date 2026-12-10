@@ -1,3 +1,4 @@
+import "server-only";
 // CoinGecko adapter for TokenizedStockSource. Server-only: reads COINGECKO_API_KEY.
 // Replaceable: nothing outside lib/adapters imports this file's response shapes.
 import { cacheLife } from "next/cache";

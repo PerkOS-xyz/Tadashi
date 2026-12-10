@@ -1,3 +1,4 @@
+import "server-only";
 // Builds a StockSnapshot from any TokenizedStockSource.
 import type { StockSnapshot, TokenizedStockSource } from "@/lib/core/types";
 import { marketState } from "@/lib/market/nyse";
