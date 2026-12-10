@@ -137,14 +137,20 @@ const en = {
   receiptRaw: "What was hashed",
   receiptNotFound: "No receipt with that id.",
   receiptShare: "Share on X",
+  howTitle: "How it works",
+  howSteps: [
+    { title: "Compare at your amount", body: "Real quotes from Jupiter for $50, $500 or any amount: shares you get and the all-in price per share, for every version on Solana." },
+    { title: "See what you're buying", body: "Which versions can't be bought right now, and why; what each issuer can do with the token, read from Solana." },
+    { title: "Keep a receipt", body: "Each check is hashed and anchored on Solana. Anyone can verify it in their browser." },
+  ],
   footerData: "Data: CoinGecko, Jupiter",
 };
 
 type Dict = typeof en;
 
 const es: Dict = {
-  tagline: "Acciones tokenizadas",
-  builtBy: "Hecho por PerkOS",
+  tagline: "Stock Tokens",
+  builtBy: "Built by PerkOS",
   heroTitle: "¿Qué versión compro y cuánto me cuesta de verdad?",
   heroBody: "La misma acción de EE. UU. existe en varios tokens en Solana. Tadashi los pone lado a lado contra el último cierre de la acción real, antes de que compres.",
   searchPlaceholder: "Busca una acción: NVDA, Tesla, SPY…",
@@ -269,13 +275,19 @@ const es: Dict = {
   receiptTrade: "Compra en Solana",
   receiptFingerprint: "Huella (SHA-256)",
   receiptVerify: "Verificar en tu navegador",
-  receiptVerified: "Coincide: esta página muestra exactamente lo que se firmó con la huella.",
+  receiptVerified: "Coincide: esta página muestra exactamente lo que se selló con la huella.",
   receiptMismatch: "No coincide.",
   receiptAnchored: (net: string) => `Anclado en Solana (${net})`,
   receiptNotAnchored: "Todavía no está anclado en Solana.",
-  receiptRaw: "Lo que se usó para la huella",
+  receiptRaw: "Lo que se selló",
   receiptNotFound: "No hay un recibo con ese id.",
   receiptShare: "Compartir en X",
+  howTitle: "Cómo funciona",
+  howSteps: [
+    { title: "Compara con tu monto", body: "Cotizaciones reales de Jupiter para $50, $500 o el monto que quieras: cuántas acciones recibes y el precio por acción con todo incluido, para cada versión en Solana." },
+    { title: "Mira qué estás comprando", body: "Qué versiones no se pueden comprar ahora y por qué; qué puede hacer cada emisor con el token, leído de Solana." },
+    { title: "Guarda un recibo", body: "Cada revisión se sella y se ancla en Solana. Cualquiera puede verificarla en su navegador." },
+  ],
   footerData: "Datos: CoinGecko, Jupiter",
 };
 

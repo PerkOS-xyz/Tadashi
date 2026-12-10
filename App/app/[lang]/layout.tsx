@@ -36,7 +36,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
               <span className="seal grid h-10 w-10 place-items-center rounded-lg font-display text-xl font-bold" aria-hidden>正</span>
               <span className="leading-tight">
                 <span className="block font-display text-lg font-bold">Tadashi</span>
-                <span className="block text-xs text-mute">{t.tagline} · {t.builtBy}</span>
+                <span className="hidden text-xs text-mute sm:block">{t.tagline} · {t.builtBy}</span>
               </span>
             </Link>
             <div className="flex items-center gap-3">

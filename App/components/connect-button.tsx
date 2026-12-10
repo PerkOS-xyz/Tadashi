@@ -29,7 +29,7 @@ function Inner({ lang, copy }: { lang: string; copy: ConnectCopy }) {
       <button
         type="button"
         onClick={() => { asked.current = true; connect(); }}
-        className="rounded-md bg-sol-purple px-3 py-1.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-sol-purple/85"
+        className="whitespace-nowrap rounded-md bg-sol-purple px-3 py-1.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-sol-purple/85"
       >
         {copy.connect}
       </button>
@@ -37,7 +37,7 @@ function Inner({ lang, copy }: { lang: string; copy: ConnectCopy }) {
   }
   return (
     <span className="flex items-center gap-2 text-sm">
-      <Link href={`/${lang}/app`} className="rounded-md border border-line px-3 py-1.5 hover:border-mute">
+      <Link href={`/${lang}/app`} className="whitespace-nowrap rounded-md border border-line px-3 py-1.5 hover:border-mute">
         {copy.dashboard} <span className="num text-mute">{short(address)}</span>
       </Link>
       <button type="button" onClick={disconnect} className="text-xs text-mute hover:text-paper">{copy.disconnect}</button>

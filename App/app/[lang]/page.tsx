@@ -34,6 +34,19 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
           <StocksTable lang={lang} />
         </Suspense>
       </section>
+
+      <section className="mt-16">
+        <h2 className="font-display text-2xl font-bold">{t.howTitle}</h2>
+        <ol className="mt-6 grid gap-8 sm:grid-cols-[1.2fr_1fr_1fr]">
+          {t.howSteps.map((step, i) => (
+            <li key={step.title}>
+              <p className="num text-sm text-mute">0{i + 1}</p>
+              <p className="mt-1 font-medium">{step.title}</p>
+              <p className="mt-1 text-sm text-mute">{step.body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
     </main>
   );
 }
@@ -67,11 +80,11 @@ async function StocksTable({ lang }: { lang: Lang }) {
 
   return (
     <div className="mt-4 overflow-x-auto">
-      <table className="w-full min-w-[560px] text-left">
+      <table className="w-full text-left">
         <thead className="text-xs uppercase tracking-wider text-mute">
           <tr className="border-b border-line">
             <th className="py-3 pr-4 font-normal">{t.colStock}</th>
-            <th className="py-3 pr-4 font-normal">{t.colVersions}</th>
+            <th className="hidden py-3 pr-4 font-normal sm:table-cell">{t.colVersions}</th>
             <th className="py-3 pr-4 text-right font-normal">{t.colCheapest}</th>
             <th className="py-3 font-normal">{t.colVsClose}</th>
           </tr>
@@ -83,12 +96,12 @@ async function StocksTable({ lang }: { lang: Lang }) {
             return (
               <tr key={s.ticker} className="group border-b border-line">
                 <td className="py-3.5 pr-4">
-                  <Link href={`/${lang}/s/${s.ticker}`} className="flex items-baseline gap-3 group-hover:text-sol-purple">
+                  <Link href={`/${lang}/s/${s.ticker}`} className="flex flex-col group-hover:text-sol-purple sm:flex-row sm:items-baseline sm:gap-3">
                     <span className="num w-14 font-medium">{s.ticker}</span>
-                    <span className="text-sm text-mute">{s.name}</span>
+                    <span className="text-xs text-mute sm:text-sm">{s.name}</span>
                   </Link>
                 </td>
-                <td className="py-3.5 pr-4 text-sm text-mute">{t.versionsCount(tradable)}</td>
+                <td className="hidden py-3.5 pr-4 text-sm text-mute sm:table-cell">{t.versionsCount(tradable)}</td>
                 <td className="num py-3.5 pr-4 text-right text-sm">
                   {r?.cheapest?.priceUsd ? usd(lang, r.cheapest.priceUsd) : r ? "—" : <span className="text-mute">{t.errorPrices}</span>}
                 </td>
