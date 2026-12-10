@@ -176,9 +176,9 @@ export function TokenScreener({ lang, rows, query }: { lang: Lang; rows: TokenRo
                       {r.ticker.slice(0, 2)}
                     </span>
                     <span className="leading-tight">
-                      <span className="num block font-medium group-hover:text-purple-light">
+                      <span className="num block whitespace-nowrap font-medium group-hover:text-purple-light">
                         {r.symbol}
-                        {topByStock.has(r.mint) && <span className="ml-1.5 align-middle text-[10px] font-normal text-sol-green" title={t.mostTraded}>●<span className="hidden sm:inline"> {t.mostTraded}</span></span>}
+                        {topByStock.has(r.mint) && <span className="ml-1.5 whitespace-nowrap align-middle text-[10px] font-normal text-sol-green" title={t.mostTraded}>●<span className="hidden sm:inline"> {t.mostTraded}</span></span>}
                       </span>
                       <span className="block max-w-[8.5rem] truncate text-xs text-mute sm:max-w-none sm:whitespace-normal">{r.issuer} · {r.stockName}</span>
                     </span>
@@ -222,7 +222,7 @@ export function TokenScreener({ lang, rows, query }: { lang: Lang; rows: TokenRo
                 </td>
                 <td className="px-3 py-2.5">
                   <span className="flex items-center gap-1.5">
-                    <a href={`https://solscan.io/token/${r.mint}`} target="_blank" rel="noreferrer" title={t.viewOnSolscan} className="num text-xs text-mute hover:text-sol-blue">
+                    <a href={`https://solscan.io/token/${r.mint}`} target="_blank" rel="noreferrer" title={t.viewOnSolscan} className="num whitespace-nowrap text-xs text-mute hover:text-sol-blue">
                       {r.mint.slice(0, 4)}…{r.mint.slice(-4)}
                     </a>
                     <button type="button" onClick={() => copy(r.mint)} title={t.copyMint} aria-label={t.copyMint} className="rounded px-1 text-xs text-mute hover:bg-line hover:text-paper">
