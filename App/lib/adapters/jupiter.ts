@@ -1,10 +1,29 @@
 import "server-only";
-// Jupiter adapters: Price API v3 (SolanaPriceSource) and Swap quote API (SwapQuoteSource). Free tier, no key.
+// Jupiter adapters: Price API v3 (SolanaPriceSource) and Ultra quotes/execution (SwapQuoteSource).
+// Base api.jup.ag (lite-api.jup.ag is being retired). JUPITER_API_KEY, when set, goes in x-api-key:
+// keyless is 0.5 requests/s, the free key 1/s, paid plans 10/s and up (developers.jup.ag/portal).
 import { cacheLife } from "next/cache";
 import type { SolanaPriceSource, SwapQuote, SwapQuoteSource } from "@/lib/core/types";
 import { mintUnits } from "@/lib/adapters/solana-rpc";
 
-const PRICE = "https://lite-api.jup.ag/price/v3";
+const BASE = "https://api.jup.ag";
+const PRICE = `${BASE}/price/v3`;
+
+const headers = (extra: Record<string, string> = {}): Record<string, string> => {
+  const key = process.env.JUPITER_API_KEY;
+  return key ? { ...extra, "x-api-key": key } : extra;
+};
+
+/** fetch with Jupiter's key, retrying rate limits (429) and server errors twice, with a short backoff. */
+async function jupFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    res = await fetch(url, { ...init, cache: "no-store", headers: headers((init.headers as Record<string, string>) ?? {}) });
+    if (res.status !== 429 && res.status < 500) return res;
+    if (attempt < 2) await new Promise((ok) => setTimeout(ok, 700 * (attempt + 1) + Math.random() * 400));
+  }
+  return res as Response;
+}
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
 interface JupPrice {
@@ -18,7 +37,7 @@ interface JupPrice {
 async function priceBatch(mints: string[]): Promise<Record<string, JupPrice | null>> {
   "use cache";
   cacheLife({ stale: 30, revalidate: 30, expire: 300 });
-  const res = await fetch(`${PRICE}?ids=${mints.join(",")}`, { cache: "no-store" });
+  const res = await jupFetch(`${PRICE}?ids=${mints.join(",")}`);
   if (!res.ok) throw new Error(`Jupiter price ${res.status}`);
   return res.json();
 }
@@ -44,7 +63,7 @@ export const jupiter: SolanaPriceSource = {
   },
 };
 
-const ULTRA = "https://lite-api.jup.ag/ultra/v1";
+const ULTRA = `${BASE}/ultra/v1`;
 
 interface UltraOrder {
   outAmount?: string;
@@ -63,7 +82,7 @@ interface UltraOrder {
 export async function ultraOrder(mint: string, amountUsd: number, taker?: string): Promise<UltraOrder> {
   const raw = Math.round(amountUsd * 1e6);
   const t = taker ? `&taker=${taker}` : "";
-  const res = await fetch(`${ULTRA}/order?inputMint=${USDC_MINT}&outputMint=${mint}&amount=${raw}${t}`, { cache: "no-store" });
+  const res = await jupFetch(`${ULTRA}/order?inputMint=${USDC_MINT}&outputMint=${mint}&amount=${raw}${t}`);
   // Rate limits and server errors are not "no route": throw so nothing wrong gets cached or shown as a fact.
   if (res.status === 429 || res.status >= 500) throw new Error(`Jupiter Ultra ${res.status}`);
   return (await res.json()) as UltraOrder;
@@ -71,9 +90,10 @@ export async function ultraOrder(mint: string, amountUsd: number, taker?: string
 
 /** Sends a signed Ultra transaction through Jupiter, which lands it (and co-signs RFQ fills). */
 export async function ultraExecute(signedTransaction: string, requestId: string): Promise<{ status?: string; signature?: string; error?: string; code?: number }> {
+  // Not retried: executing twice must never happen. Jupiter dedupes by requestId, but one call is the rule.
   const res = await fetch(`${ULTRA}/execute`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: headers({ "content-type": "application/json" }),
     cache: "no-store",
     body: JSON.stringify({ signedTransaction, requestId }),
   });
@@ -101,3 +121,9 @@ async function quoteUsdc(mint: string, amountUsd: number): Promise<SwapQuote> {
 }
 
 export const jupiterQuotes: SwapQuoteSource = { name: "jupiter-ultra", quoteUsdc };
+
+/** For the health check: one price lookup (wrapped SOL), not cached. */
+export async function jupiterPing(): Promise<{ ok: boolean; status: number; keyed: boolean }> {
+  const res = await jupFetch(`${PRICE}?ids=So11111111111111111111111111111111111111112`);
+  return { ok: res.ok, status: res.status, keyed: Boolean(process.env.JUPITER_API_KEY) };
+}

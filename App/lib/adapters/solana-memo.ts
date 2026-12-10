@@ -1,12 +1,18 @@
 import "server-only";
 // Anchor adapter: one Memo-program transaction per receipt root, paid by the app's own key.
-// ANCHOR_SECRET_KEY (JSON array) and ANCHOR_RPC_URL select the key and the network; devnet until Julio moves it.
+// ANCHOR_SECRET_KEY (JSON array) is the paying key. ANCHOR_NETWORK ("mainnet" | "devnet") picks the network;
+// ANCHOR_RPC_URL overrides the node (otherwise SOLANA_RPC_URL on mainnet, or the public node of that network).
 import { Connection, Keypair, PublicKey, Transaction, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
 import type { Anchor } from "@/lib/core/types";
 
 const MEMO_PROGRAM = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
-const RPC = process.env.ANCHOR_RPC_URL || "https://api.devnet.solana.com";
-const NETWORK = RPC.includes("devnet") ? "devnet" : "mainnet";
+const NETWORK: "mainnet" | "devnet" =
+  process.env.ANCHOR_NETWORK === "mainnet" || process.env.ANCHOR_NETWORK === "devnet"
+    ? process.env.ANCHOR_NETWORK
+    : (process.env.ANCHOR_RPC_URL ?? "devnet").includes("devnet") ? "devnet" : "mainnet";
+const RPC =
+  process.env.ANCHOR_RPC_URL ||
+  (NETWORK === "mainnet" ? process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com" : "https://api.devnet.solana.com");
 
 function key(): Keypair | null {
   const raw = process.env.ANCHOR_SECRET_KEY;
@@ -15,6 +21,14 @@ function key(): Keypair | null {
 }
 
 export const anchorEnabled = () => Boolean(process.env.ANCHOR_SECRET_KEY);
+
+/** The anchor key's address and SOL balance, for the health check (each anchor costs about 0.000005 SOL). */
+export async function anchorBalance(): Promise<{ network: string; address: string; sol: number } | null> {
+  const kp = key();
+  if (!kp) return null;
+  const lamports = await new Connection(RPC, "confirmed").getBalance(kp.publicKey);
+  return { network: NETWORK, address: kp.publicKey.toBase58(), sol: lamports / 1e9 };
+}
 
 export const solanaMemo: Anchor = {
   network: NETWORK,

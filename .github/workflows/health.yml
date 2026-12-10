@@ -1,0 +1,39 @@
+# Production watch for www.tadashi.app. Every 15 minutes it reads /api/health.
+# If anything is not "ok" (a service down, a key missing or ending, the anchor wallet low on SOL, many server errors),
+# the run fails and GitHub notifies whoever last edited this schedule (email and the GitHub app).
+# Only status codes are printed: this repository is public.
+name: Production health
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read /api/health
+        run: |
+          set -u
+          code=$(curl -s -o health.json -w '%{http_code}' --max-time 40 "https://www.tadashi.app/api/health?fresh=1" || echo 000)
+          echo "HTTP $code"
+          if [ "$code" = "000" ] || [ ! -s health.json ]; then
+            echo "### Tadashi no responde (HTTP $code)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, os
+          h = json.load(open("health.json"))
+          rows = [f"| {name} | {c.get('level')} | {c.get('code')} |" for name, c in h.get("checks", {}).items()]
+          bad = [f"{name}: {c.get('code')}" for name, c in h.get("checks", {}).items() if c.get("level") != "ok"]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"### Tadashi: {h.get('status')}\n\n| servicio | estado | código |\n|---|---|---|\n" + "\n".join(rows) + "\n")
+          print("status:", h.get("status"))
+          for b in bad: print("not ok ->", b)
+          raise SystemExit(0 if h.get("status") == "ok" else 1)
+          PY

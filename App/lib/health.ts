@@ -1,0 +1,86 @@
+import "server-only";
+// Health of everything Tadashi depends on. Read by /api/health, which a GitHub Action calls every 15 minutes:
+// anything not "ok" fails that run and GitHub notifies the repo owner. Only status codes go out, never messages or secrets.
+import { anchorBalance, anchorEnabled } from "@/lib/adapters/solana-memo";
+import { jupiterPing } from "@/lib/adapters/jupiter";
+import { kv } from "@/lib/stores/redis";
+
+type Level = "ok" | "warn" | "down";
+export interface Check { level: Level; code: string; ms: number; [k: string]: unknown }
+
+const LOW_SOL = 0.01; // about 2,000 anchors left
+const EMPTY_SOL = 0.0001;
+const ERRORS_WARN_PER_HOUR = 20;
+const COINGECKO_KEY_ENDS = "2026-12-31";
+
+type Result = { level: Level; code: string; [k: string]: unknown };
+
+async function timed(fn: () => Promise<Result>, timeoutMs = 6000): Promise<Check> {
+  const t0 = Date.now();
+  try {
+    const r = await Promise.race([fn(), new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), timeoutMs))]);
+    return { ...r, ms: Date.now() - t0 } as Check;
+  } catch (e) {
+    return { level: "down", code: e instanceof Error && e.message === "timeout" ? "timeout" : "error", ms: Date.now() - t0 };
+  }
+}
+
+const hourKey = (d = new Date()) => d.toISOString().slice(0, 13);
+
+/** Counts a server error for this hour and remembers which route it was (no message, no request data). */
+export async function recordServerError(routePath: string, routeType: string) {
+  await kv.incr(`tadashi:errors:${hourKey()}`, 2 * 86_400).catch(() => {});
+  await kv.set("tadashi:errors:last", JSON.stringify({ at: new Date().toISOString(), routePath, routeType }), 7 * 86_400).catch(() => {});
+}
+
+export async function runHealth() {
+  const rpc = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
+  const [redis, coingecko, jupiter, solana, anchor, errors] = await Promise.all([
+    timed(async () => {
+      await kv.set("tadashi:health:ping", String(Date.now()), 120);
+      return (await kv.get("tadashi:health:ping")) ? { level: "ok", code: "ok" } : { level: "down", code: "no-read" };
+    }),
+    timed(async () => {
+      const key = process.env.COINGECKO_API_KEY;
+      if (!key) return { level: "down", code: "no-key" };
+      const res = await fetch("https://pro-api.coingecko.com/api/v3/ping", { headers: { "x-cg-pro-api-key": key }, cache: "no-store" });
+      const daysLeft = Math.ceil((Date.parse(`${COINGECKO_KEY_ENDS}T23:59:59Z`) - Date.now()) / 86_400_000);
+      if (!res.ok) return { level: "down", code: `http-${res.status}`, daysLeft };
+      return { level: daysLeft <= 7 ? "warn" : "ok", code: daysLeft <= 7 ? "key-ending" : "ok", daysLeft };
+    }),
+    timed(async () => {
+      const r = await jupiterPing();
+      return { level: r.ok ? (r.keyed ? "ok" : "warn") : "down", code: r.ok ? (r.keyed ? "ok" : "no-key") : `http-${r.status}`, keyed: r.keyed };
+    }),
+    timed(async () => {
+      const res = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSlot" }) });
+      const slot = res.ok ? (await res.json())?.result : null;
+      return slot ? { level: "ok", code: "ok" } : { level: "down", code: `http-${res.status}` };
+    }),
+    timed(async () => {
+      if (!anchorEnabled()) return { level: "warn", code: "off" };
+      const b = await anchorBalance();
+      if (!b) return { level: "warn", code: "off" };
+      const sol = Math.round(b.sol * 1e6) / 1e6;
+      const base = { network: b.network, address: b.address, sol };
+      if (b.network !== "mainnet") return { level: "warn", code: "devnet", ...base };
+      if (b.sol < EMPTY_SOL) return { level: "down", code: "empty", ...base };
+      if (b.sol < LOW_SOL) return { level: "warn", code: "low-balance", ...base };
+      return { level: "ok", code: "ok", ...base };
+    }),
+    timed(async () => {
+      const [now, prev, last] = await Promise.all([
+        kv.get(`tadashi:errors:${hourKey()}`),
+        kv.get(`tadashi:errors:${hourKey(new Date(Date.now() - 3_600_000))}`),
+        kv.get("tadashi:errors:last"),
+      ]);
+      const lastHour = Number(now ?? 0);
+      const parsed = last ? (JSON.parse(last) as { at: string; routePath: string }) : null;
+      return { level: lastHour >= ERRORS_WARN_PER_HOUR ? "warn" : "ok", code: lastHour >= ERRORS_WARN_PER_HOUR ? "many-errors" : "ok", thisHour: lastHour, previousHour: Number(prev ?? 0), last: parsed };
+    }),
+  ]);
+  const checks = { redis, coingecko, jupiter, solana, anchor, errors };
+  const levels = Object.values(checks).map((c) => c.level);
+  const status: Level = levels.includes("down") ? "down" : levels.includes("warn") ? "warn" : "ok";
+  return { status, at: new Date().toISOString(), checks };
+}
