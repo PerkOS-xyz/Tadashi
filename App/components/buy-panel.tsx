@@ -75,7 +75,7 @@ export function BuyPanel({ lang, ticker, amount, options }: { lang: Lang; ticker
   };
 
   return (
-    <section className="mt-10 max-w-2xl rounded-lg border border-line px-5 py-5">
+    <section className="relative mt-10 max-w-2xl overflow-hidden rounded-xl border border-line bg-panel/70 px-5 py-5 shadow-[0_0_60px_-30px_var(--sol-purple)]">
       <h2 className="font-display text-xl font-bold">{t.buyTitle}</h2>
       {blocked ? (
         <p className="mt-2 text-sm text-mute">{t.buyUsBlocked}</p>
@@ -109,6 +109,32 @@ export function BuyPanel({ lang, ticker, amount, options }: { lang: Lang; ticker
             className="btn-shine mt-4 rounded-md bg-sol-purple px-4 py-2 font-medium text-white transition-colors duration-150 hover:bg-sol-purple/85 disabled:cursor-not-allowed disabled:opacity-50">
             {step === "preparing" ? t.buyPreparing : step === "signing" ? t.buySigning : step === "sending" ? t.buySending : t.buyButton(choice.symbol)}
           </button>
+          {step !== "idle" && (
+            <ol className="mt-5 grid grid-cols-4 gap-2" aria-label={t.buyStepsLabel}>
+              {t.buySteps.map((label, i) => {
+                const at = step === "preparing" ? 0 : step === "signing" ? 1 : step === "sending" ? 2 : step === "done" ? 4 : -1;
+                const state = step === "failed" ? "fail" : i < at ? "done" : i === at ? "active" : "todo";
+                return (
+                  <li key={label} className="flex flex-col items-center gap-1.5 text-center">
+                    <span
+                      className={`grid h-7 w-7 place-items-center rounded-full border text-[11px] transition-all duration-300 ${
+                        state === "done"
+                          ? "border-sol-green bg-sol-green/15 text-sol-green shadow-[0_0_14px_-2px_var(--sol-green)]"
+                          : state === "active"
+                            ? "live-dot border-sol-purple bg-sol-purple/20 text-paper shadow-[0_0_18px_-2px_var(--sol-purple)]"
+                            : state === "fail"
+                              ? "border-down text-down"
+                              : "border-line text-mute"
+                      }`}
+                    >
+                      {state === "done" ? "✓" : i + 1}
+                    </span>
+                    <span className={`text-[11px] ${state === "todo" ? "text-mute" : "text-paper"}`}>{label}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
           {step === "done" && <p className="mt-3 text-sm text-sol-green">{t.buyDone(shares(lang, choice.shares), choice.symbol)}</p>}
           {step === "failed" && <p className="mt-3 text-sm text-paper">{t.buyFailed}</p>}
           {signature && <a className="mt-1 block text-sm text-sol-blue hover:underline" href={`https://solscan.io/tx/${signature}`} target="_blank" rel="noreferrer">{t.buyViewTx}</a>}

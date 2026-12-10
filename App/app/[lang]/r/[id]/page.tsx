@@ -67,6 +67,15 @@ async function Receipt({ params }: Pick<Props, "params">) {
       </ul>
 
       <section className="mt-8 max-w-2xl rounded-xl border border-sol-magenta/40 bg-sol-magenta/[0.04] p-5 shadow-[0_0_50px_-24px_var(--sol-magenta)]">
+        {/* Tadashi the Auditor signs the record, in his own voice. */}
+        <div className="mb-6 flex items-center gap-4 border-b border-sol-magenta/20 pb-5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/crew/auditor-face.webp" alt="Tadashi · Auditor" width={56} height={56} className="h-14 w-14 rounded-full border-2 border-sol-magenta object-cover shadow-[0_0_22px_-4px_var(--sol-magenta)]" />
+          <div>
+            <p className="text-sm">{r.anchor ? t.auditorSaysAnchored(nyTime(lang, new Date(b.createdAt))) : t.auditorSays(nyTime(lang, new Date(b.createdAt)))}</p>
+            <p className="num mt-1 text-xs uppercase tracking-[0.16em] text-sol-magenta">Tadashi · {t.auditorRole}</p>
+          </div>
+        </div>
         <ol className="relative space-y-6 pl-8">
           {/* The line of light joining the steps; brighter where the step is done. */}
           <span className="pointer-events-none absolute bottom-2 left-[11px] top-2 w-px bg-gradient-to-b from-sol-magenta via-sol-magenta/60 to-line" aria-hidden />

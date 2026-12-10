@@ -56,10 +56,36 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
           </div>
         </header>
         <div className="mx-auto w-full max-w-6xl flex-1 px-5">{children}</div>
-        <footer className="mt-16 border-t border-line">
-          <div className="mx-auto flex max-w-6xl flex-col gap-1 px-5 py-6 text-xs text-mute sm:flex-row sm:justify-between">
-            <span>{t.footerNfa} {t.footerUs}</span>
-            <span>{t.footerData} · Tadashi · Stock Tokens · Built by PerkOS</span>
+        <footer className="relative mt-20 border-t border-line">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sol-purple/60 to-transparent" aria-hidden />
+          <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-5 md:grid-cols-[1.4fr_1fr_1fr]">
+            <div>
+              <div className="flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/tadashi-seal.svg" alt="" width={36} height={36} className="h-9 w-9" />
+                <span className="leading-tight">
+                  <span className="block font-display text-lg font-bold">Tadashi</span>
+                  <span className="block text-xs text-mute">Stock Tokens · Built by PerkOS</span>
+                </span>
+              </div>
+              <p className="mt-4 max-w-sm text-xs text-mute">{t.footerNfa} {t.footerUs}</p>
+            </div>
+            <nav className="text-sm" aria-label="Footer">
+              <p className="text-xs uppercase tracking-wider text-mute">Tadashi</p>
+              <ul className="mt-3 space-y-2">
+                <li><Link href={`/${lang}`} className="hover:text-purple-light">{t.navMarket}</Link></li>
+                <li><Link href={`/${lang}/app`} className="hover:text-purple-light">{t.navDashboard}</Link></li>
+                <li><a href="https://github.com/PerkOS-xyz/Tadashi" target="_blank" rel="noreferrer" className="hover:text-purple-light">GitHub ↗</a></li>
+              </ul>
+            </nav>
+            <div className="text-sm">
+              <p className="text-xs uppercase tracking-wider text-mute">{t.footerDataTitle}</p>
+              <ul className="mt-3 space-y-2 text-mute">
+                <li>CoinGecko · {t.footerDataPrices}</li>
+                <li>Jupiter · {t.footerDataQuotes}</li>
+                <li>Solana · {t.footerDataChain}</li>
+              </ul>
+            </div>
           </div>
         </footer>
         <WalletIsland />

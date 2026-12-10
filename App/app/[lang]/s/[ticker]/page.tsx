@@ -2,12 +2,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { AmountPicker } from "@/components/amount-picker";
 import { BuyPanel } from "@/components/buy-panel";
+import { FeaturedChart } from "@/components/featured-chart";
 import { Gap } from "@/components/gap";
 import { Sparkline } from "@/components/sparkline";
 import { ReceiptButton } from "@/components/receipt-button";
 import { AMOUNTS, getCheck, parseAmount, type CheckData } from "@/lib/check";
-import { stockByTicker } from "@/lib/compare";
+import { getCompare, stockByTicker } from "@/lib/compare";
+import { getSeries } from "@/lib/market-board";
+import { nextOpen } from "@/lib/market/nyse";
 import { compactUsd, dict, gapPhrase, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
@@ -36,10 +40,17 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
   const { amount, adjusted } = parseAmount((await searchParams).amount);
   return (
     <>
-      <Link href={`/${lang}`} className="text-sm text-mute hover:text-paper">← {t.back}</Link>
-      <h1 className="mt-4 font-display text-4xl font-bold sm:text-5xl">{t.compareTitle(stock.ticker)}</h1>
-      <p className="mt-3 max-w-2xl text-mute">{t.compareBody}</p>
-      <AmountPicker lang={lang} ticker={stock.ticker} amount={amount} />
+      <div className="grid items-start gap-8 lg:grid-cols-[1fr_1.05fr]">
+        <div>
+          <Link href={`/${lang}`} className="text-sm text-mute hover:text-paper">← {t.back}</Link>
+          <h1 className="mt-4 font-display text-4xl font-bold sm:text-5xl">{t.compareTitle(stock.ticker)}</h1>
+          <p className="mt-3 max-w-2xl text-mute">{t.compareBody}</p>
+          <AmountPicker lang={lang} ticker={stock.ticker} amount={amount} presets={AMOUNTS} labels={{ amountLabel: t.amountLabel, amountCustom: t.amountCustom, amountGo: t.amountGo }} />
+        </div>
+        <Suspense fallback={<div className="skeleton h-[380px] rounded-xl" />}>
+          <StockChart lang={lang} ticker={stock.ticker} name={stock.name} />
+        </Suspense>
+      </div>
       {adjusted && <p className="mt-2 text-sm text-mute">{t.amountAdjusted(usd(lang, amount, 0))}</p>}
       <Suspense key={amount} fallback={<AskingJupiter lang={lang} />}>
         <CheckBody lang={lang} ticker={stock.ticker} amount={amount} />
@@ -48,38 +59,23 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
   );
 }
 
-function AmountPicker({ lang, ticker, amount }: { lang: Lang; ticker: string; amount: number }) {
+async function StockChart({ lang, ticker, name }: { lang: Lang; ticker: string; name: string }) {
+  await connection();
   const t = dict(lang);
-  const custom = !(AMOUNTS as readonly number[]).includes(amount);
+  const now = new Date();
+  const [initial, compare] = await Promise.all([getSeries(ticker, 1).catch(() => [] as [number, number][]), getCompare(ticker, now).catch(() => null)]);
   return (
-    <form action={`/${lang}/s/${ticker}`} className="mt-8 flex flex-wrap items-center gap-2">
-      <span className="mr-1 text-sm text-mute">{t.amountLabel}</span>
-      {AMOUNTS.map((a) => (
-        <Link
-          key={a}
-          href={`/${lang}/s/${ticker}?amount=${a}`}
-          scroll={false}
-          aria-current={a === amount ? "true" : undefined}
-          className={`num rounded-md border px-3 py-1.5 text-sm transition-colors duration-150 ${a === amount ? "border-paper bg-paper text-ink" : "border-line text-paper hover:border-mute"}`}
-        >
-          {usd(lang, a, 0)}
-        </Link>
-      ))}
-      <label className="flex items-center gap-1 rounded-md border border-line px-2 focus-within:border-sol-purple">
-        <span className="num text-sm text-mute">$</span>
-        <input
-          name="amount"
-          type="number"
-          min={10}
-          max={100000}
-          defaultValue={custom ? amount : undefined}
-          placeholder={t.amountCustom}
-          aria-label={t.amountCustom}
-          className="num w-28 bg-transparent py-1.5 text-sm text-paper placeholder:font-sans placeholder:text-mute focus:outline-none"
-        />
-      </label>
-      <button type="submit" className="rounded-md border border-line px-3 py-1.5 text-sm text-mute hover:text-paper">{t.amountGo}</button>
-    </form>
+    <FeaturedChart
+      lang={lang}
+      ticker={ticker}
+      single
+      initial={initial}
+      estCloses={{ [ticker]: compare?.reference?.priceUsd ?? null }}
+      tickers={[ticker]}
+      names={{ [ticker]: name }}
+      nextOpen={nyTime(lang, nextOpen(now))}
+      copy={{ estClose: t.estCloseShort, check: t.checkTicker, ranges: t.ranges, loading: t.loading, kicker: t.priceKicker, vsEstClose: t.vsEstClose, nextOpen: t.nextOpen }}
+    />
   );
 }
 

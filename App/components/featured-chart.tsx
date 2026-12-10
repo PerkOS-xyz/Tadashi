@@ -17,6 +17,8 @@ export function FeaturedChart(props: {
   tickers: string[];
   names: Record<string, string>;
   nextOpen: string;
+  /** On a stock's own page: no stock switcher and no "check" button. */
+  single?: boolean;
 }) {
   const { lang, initial, estCloses, copy, tickers, names } = props;
   const [ticker, setTicker] = useState(props.ticker);
@@ -58,7 +60,7 @@ export function FeaturedChart(props: {
       </p>
       <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex flex-wrap gap-1">
+          <div className={`flex flex-wrap gap-1 ${props.single ? "hidden" : ""}`}>
             {tickers.map((tk) => (
               <button
                 key={tk}
@@ -154,7 +156,7 @@ export function FeaturedChart(props: {
         </span>
         <span>{copy.nextOpen}: {props.nextOpen}</span>
       </div>
-      <Link href={`/${lang}/s/${ticker}`} className="btn-shine mt-4 inline-block rounded-md bg-sol-purple px-4 py-2 text-sm font-medium text-white hover:bg-sol-purple/85">
+      <Link href={`/${lang}/s/${ticker}`} className={`btn-shine mt-4 inline-block ${props.single ? "!hidden" : ""} rounded-md bg-sol-purple px-4 py-2 text-sm font-medium text-white hover:bg-sol-purple/85`}>
         {copy.check.replace("{t}", ticker)}
       </Link>
     </div>
