@@ -55,6 +55,33 @@ const en = {
   notFound: "We don't cover that stock yet.",
   footerNfa: "Not financial advice. Tadashi measures costs; it doesn't recommend investments.",
   footerUs: "Buying inside the app isn't available to US persons.",
+  amountLabel: "If I put in",
+  amountCustom: "Other amount",
+  amountGo: "Check",
+  verdictBuy: (amount: string, ver: string, issuer: string, shares: string, cost: string) =>
+    `For ${amount}, the best you can get right now is ${ver} from ${issuer}: ${shares} shares at ${cost} each, all-in.`,
+  verdictBuyGap: (gap: string) => `That is ${gap} the last close.`,
+  verdictNoBuy: "Right now no version of this stock can be bought on Solana through Jupiter.",
+  costPerShare: "All-in per share",
+  youGet: "You get",
+  impact: "Price impact",
+  vsBest: "vs. best",
+  notOnJupiter: "Not on Jupiter",
+  notOnJupiterHint: "No route on Solana's main exchange right now. The issuer may sell it through its own app, after sign-up.",
+  routeVia: "Route",
+  listedPrice: "Listed price",
+  sharesUnit: "shares",
+  quoteNote: "Quotes from Jupiter, refreshed every 30 seconds, 0.5% max slippage. The all-in price includes pool fees and price impact; your wallet's network fee is extra (a fraction of a cent).",
+  issuerOnly: "Issuer-approved wallets only",
+  issuerOnlyHint: "New holders start frozen: the issuer has to approve your wallet first. A normal purchase would fail.",
+  pausedLabel: "Transfers paused",
+  pausedHint: "The issuer has paused transfers of this token right now.",
+  controlsTitle: "What the issuer can do",
+  ctrlFreeze: "Freeze your tokens",
+  ctrlMove: "Move tokens out of any wallet",
+  ctrlPause: "Pause all transfers",
+  ctrlHook: "Run its own code on every transfer",
+  ctrlNone: "None of the usual controls",
   footerData: "Data: CoinGecko, Jupiter",
 };
 
@@ -112,6 +139,33 @@ const es: Dict = {
   notFound: "Todavía no cubrimos esa acción.",
   footerNfa: "No es asesoría financiera. Tadashi mide costos; no recomienda inversiones.",
   footerUs: "Comprar dentro de la app no está disponible para personas de EE. UU.",
+  amountLabel: "Si pongo",
+  amountCustom: "Otro monto",
+  amountGo: "Revisar",
+  verdictBuy: (amount: string, ver: string, issuer: string, shares: string, cost: string) =>
+    `Con ${amount}, lo mejor que consigues ahora es ${ver} de ${issuer}: ${shares} acciones a ${cost} cada una, con todo incluido.`,
+  verdictBuyGap: (gap: string) => `Eso es ${gap} del último cierre.`,
+  verdictNoBuy: "Ahora mismo ninguna versión de esta acción se puede comprar en Solana a través de Jupiter.",
+  costPerShare: "Por acción, todo incluido",
+  youGet: "Recibes",
+  impact: "Impacto en precio",
+  vsBest: "vs. la mejor",
+  notOnJupiter: "No está en Jupiter",
+  notOnJupiterHint: "No hay ruta en el exchange principal de Solana ahora. Puede que el emisor la venda en su propia app, con registro.",
+  routeVia: "Ruta",
+  listedPrice: "Precio listado",
+  sharesUnit: "acciones",
+  quoteNote: "Cotizaciones de Jupiter, actualizadas cada 30 segundos, con deslizamiento máximo de 0.5%. El precio todo incluido suma las comisiones de los pools y el impacto en precio; la comisión de red de tu wallet va aparte (una fracción de centavo).",
+  issuerOnly: "Solo wallets aprobadas por el emisor",
+  issuerOnlyHint: "Los nuevos dueños empiezan congelados: el emisor tiene que aprobar tu wallet antes. Una compra normal fallaría.",
+  pausedLabel: "Transferencias pausadas",
+  pausedHint: "El emisor pausó las transferencias de este token por ahora.",
+  controlsTitle: "Qué puede hacer el emisor",
+  ctrlFreeze: "Congelar tus tokens",
+  ctrlMove: "Sacar tokens de cualquier wallet",
+  ctrlPause: "Pausar todas las transferencias",
+  ctrlHook: "Ejecutar su propio código en cada transferencia",
+  ctrlNone: "Ninguno de los controles habituales",
   footerData: "Datos: CoinGecko, Jupiter",
 };
 
@@ -138,4 +192,8 @@ export function nyTime(lang: Lang, d: Date) {
     timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
   }).format(d);
   return `${s} ET`;
+}
+
+export function shares(lang: Lang, n: number) {
+  return new Intl.NumberFormat(LOCALE[lang], { maximumFractionDigits: n < 1 ? 4 : 3 }).format(n);
 }

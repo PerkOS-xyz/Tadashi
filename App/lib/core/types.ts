@@ -62,3 +62,37 @@ export interface SnapshotStore {
   append(day: string, record: object): Promise<void>;
   read(day: string): Promise<object[]>;
 }
+
+/** What a buyer gets for a USD amount through a swap router, or why they can't. */
+export interface SwapQuote {
+  mint: string;
+  amountUsd: number;
+  available: boolean;
+  shares: number | null; // tokens as a wallet shows them (after any scaled-UI multiplier)
+  costPerShareUsd: number | null; // all-in: amount / shares
+  priceImpactPct: number | null;
+  route: string[];
+  reason?: "no-route" | "error";
+}
+
+/** Port: quotes for buying a mint with USDC. */
+export interface SwapQuoteSource {
+  name: string;
+  quoteUsdc(mint: string, amountUsd: number): Promise<SwapQuote>;
+}
+
+/** What a token's mint lets its issuer do, read from the chain. */
+export interface MintControls {
+  mint: string;
+  frozenByDefault: boolean; // new holders start frozen: only issuer-approved wallets can hold it
+  paused: boolean;
+  canFreeze: boolean;
+  canMoveAnyBalance: boolean; // permanent delegate
+  canPause: boolean;
+  transferHookActive: boolean;
+}
+
+/** Port: reads mint controls from a Solana RPC. */
+export interface MintInspector {
+  controls(mint: string): Promise<MintControls | null>;
+}

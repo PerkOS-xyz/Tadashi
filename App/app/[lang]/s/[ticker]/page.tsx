@@ -3,58 +3,115 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { Gap } from "@/components/gap";
-import { getCompare, stockByTicker } from "@/lib/compare";
-import { compactUsd, dict, isLang, nyTime, pct, usd, type Lang } from "@/lib/i18n";
+import { AMOUNTS, getCheck, parseAmount } from "@/lib/check";
+import { stockByTicker } from "@/lib/compare";
+import { compactUsd, dict, isLang, nyTime, pct, shares, usd, type Lang } from "@/lib/i18n";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
 export function generateStaticParams() {
   return SOLANA_STOCKS.map((s) => ({ ticker: s.ticker }));
 }
 
-export default function ComparePage({ params }: PageProps<"/[lang]/s/[ticker]">) {
+type Props = PageProps<"/[lang]/s/[ticker]">;
+
+export default function ComparePage({ params, searchParams }: Props) {
   return (
     <main className="py-10 sm:py-14">
       <Suspense fallback={<CompareSkeleton />}>
-        <Compare params={params} />
+        <Compare params={params} searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function Compare({ params }: { params: PageProps<"/[lang]/s/[ticker]">["params"] }) {
+async function Compare({ params, searchParams }: Pick<Props, "params" | "searchParams">) {
   const { lang: raw, ticker } = await params;
   const lang: Lang = isLang(raw) ? raw : "en";
   const t = dict(lang);
   const stock = stockByTicker(ticker);
   if (!stock) notFound();
+  const amount = parseAmount((await searchParams).amount);
   return (
     <>
       <Link href={`/${lang}`} className="text-sm text-mute hover:text-paper">← {t.back}</Link>
       <h1 className="mt-4 font-display text-4xl font-bold sm:text-5xl">{t.compareTitle(stock.ticker)}</h1>
       <p className="mt-3 max-w-2xl text-mute">{t.compareBody}</p>
-      <Suspense fallback={<CompareSkeleton />}>
-        <CompareBody lang={lang} ticker={stock.ticker} />
+      <AmountPicker lang={lang} ticker={stock.ticker} amount={amount} />
+      <Suspense key={amount} fallback={<CompareSkeleton />}>
+        <CheckBody lang={lang} ticker={stock.ticker} amount={amount} />
       </Suspense>
     </>
   );
 }
 
-async function CompareBody({ lang, ticker }: { lang: Lang; ticker: string }) {
+function AmountPicker({ lang, ticker, amount }: { lang: Lang; ticker: string; amount: number }) {
+  const t = dict(lang);
+  const custom = !(AMOUNTS as readonly number[]).includes(amount);
+  return (
+    <form action={`/${lang}/s/${ticker}`} className="mt-8 flex flex-wrap items-center gap-2">
+      <span className="mr-1 text-sm text-mute">{t.amountLabel}</span>
+      {AMOUNTS.map((a) => (
+        <Link
+          key={a}
+          href={`/${lang}/s/${ticker}?amount=${a}`}
+          scroll={false}
+          aria-current={a === amount ? "true" : undefined}
+          className={`num rounded-md border px-3 py-1.5 text-sm transition-colors duration-150 ${a === amount ? "border-paper bg-paper text-ink" : "border-line text-paper hover:border-mute"}`}
+        >
+          {usd(lang, a, 0)}
+        </Link>
+      ))}
+      <label className="flex items-center gap-1 rounded-md border border-line px-2 focus-within:border-sol-purple">
+        <span className="num text-sm text-mute">$</span>
+        <input
+          name="amount"
+          type="number"
+          min={10}
+          max={100000}
+          defaultValue={custom ? amount : undefined}
+          placeholder={t.amountCustom}
+          aria-label={t.amountCustom}
+          className="num w-28 bg-transparent py-1.5 text-sm text-paper placeholder:font-sans placeholder:text-mute focus:outline-none"
+        />
+      </label>
+      <button type="submit" className="rounded-md border border-line px-3 py-1.5 text-sm text-mute hover:text-paper">{t.amountGo}</button>
+    </form>
+  );
+}
+
+async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string; amount: number }) {
   await connection();
   const t = dict(lang);
-  const data = await getCompare(ticker, new Date()).catch(() => null);
+  const data = await getCheck(ticker, amount, new Date()).catch(() => null);
   if (!data) return <p className="mt-10 rounded-lg border border-line px-4 py-3 text-mute">{t.errorPrices}</p>;
 
-  const { reference, market, cheapest, versions } = data;
+  const { reference, market, best } = data;
   const closed = market === "closed";
   const gapWord = (g: number) => (Math.abs(g) < 0.05 ? t.atClose : `${pct(g)} ${g > 0 ? t.above : t.below}`);
+  const rows = [...data.rows].sort((a, b) => {
+    if (a.quote.available !== b.quote.available) return a.quote.available ? -1 : 1;
+    return (a.quote.costPerShareUsd ?? Infinity) - (b.quote.costPerShareUsd ?? Infinity);
+  });
+  const bestCost = best?.quote.costPerShareUsd ?? null;
 
   return (
     <>
+      <section className="mt-8 max-w-2xl rounded-lg border border-sol-purple/50 bg-sol-purple/10 px-5 py-4">
+        <p className="text-lg leading-relaxed">
+          {best && best.quote.shares && best.quote.costPerShareUsd
+            ? t.verdictBuy(usd(lang, amount, 0), best.symbol, best.issuer, shares(lang, best.quote.shares), usd(lang, best.quote.costPerShareUsd))
+            : t.verdictNoBuy}
+          {best?.costGapPct != null && <> {t.verdictBuyGap(gapWord(best.costGapPct))}</>}
+        </p>
+        {closed && best?.costGapPct != null && Math.abs(best.costGapPct) >= 0.5 && (
+          <p className="mt-2 text-sm text-mute">{t.driftNote(nyTime(lang, data.nextOpen))}</p>
+        )}
+      </section>
+
       {reference && (
         <section className="mt-8 border-l-2 border-sol-blue pl-4">
           <p className="text-sm text-mute">{t.closedAt(ticker)}</p>
-          <p className="num mt-1 text-3xl font-medium">{usd(lang, reference.priceUsd)}</p>
+          <p className="num mt-1 text-2xl font-medium">{usd(lang, reference.priceUsd)}</p>
           <p className="mt-1 text-sm text-mute">{nyTime(lang, new Date(reference.closeAt))}</p>
           <details className="mt-2 text-sm text-mute">
             <summary className="cursor-pointer text-sol-blue">{t.measuredHow}</summary>
@@ -63,62 +120,80 @@ async function CompareBody({ lang, ticker }: { lang: Lang; ticker: string }) {
         </section>
       )}
 
-      <section className="mt-8 max-w-2xl rounded-lg border border-sol-purple/50 bg-sol-purple/10 px-5 py-4">
-        <p className="text-lg leading-relaxed">
-          {!cheapest?.priceUsd
-            ? t.verdictNone
-            : closed && cheapest.gapPct != null
-              ? t.verdictClosed(cheapest.symbol, cheapest.issuer, usd(lang, cheapest.priceUsd), gapWord(cheapest.gapPct))
-              : t.verdictOpen(cheapest.symbol, cheapest.issuer, usd(lang, cheapest.priceUsd))}
-        </p>
-        {closed && cheapest?.gapPct != null && Math.abs(cheapest.gapPct) >= 0.5 && (
-          <p className="mt-2 text-sm text-mute">{t.driftNote(nyTime(lang, data.nextOpen))}</p>
-        )}
-      </section>
-
       <section className="mt-10">
-        <div className="hidden grid-cols-[1.6fr_1fr_1fr_1fr] gap-4 border-b border-line pb-3 text-xs uppercase tracking-wider text-mute sm:grid">
+        <div className="hidden grid-cols-[1.5fr_1fr_1.1fr_1fr] gap-4 border-b border-line pb-3 text-xs uppercase tracking-wider text-mute sm:grid">
           <span>{t.issuer}</span>
-          <span className="text-right">{t.price}</span>
+          <span className="text-right">{t.youGet}</span>
+          <span className="text-right">{t.costPerShare}</span>
           <span>{t.colVsClose}</span>
-          <span className="text-right">{t.volume}</span>
         </div>
         <ul>
-          {versions.map((v) => {
-            const isBest = cheapest?.mint === v.mint;
+          {rows.map((r) => {
+            const q = r.quote;
+            const isBest = best?.mint === r.mint;
             return (
-              <li key={v.mint} className={`border-b border-line py-4 ${v.tradable ? "" : "opacity-60"}`}>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-[1.6fr_1fr_1fr_1fr] sm:items-center">
+              <li key={r.mint} className={`border-b border-line py-4 ${q.available ? "" : "opacity-60"}`}>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-[1.5fr_1fr_1.1fr_1fr] sm:items-center">
                   <div>
                     <p className="flex flex-wrap items-center gap-2">
-                      <span className="num font-medium">{v.symbol}</span>
+                      <span className="num font-medium">{r.symbol}</span>
                       {isBest && <span className="rounded bg-sol-green/15 px-1.5 py-0.5 text-xs text-sol-green">{t.cheapest}</span>}
-                      {!v.tradable && <span className="rounded bg-line px-1.5 py-0.5 text-xs text-mute">{t.notTradable}</span>}
+                      {!q.available && (
+                        <span className="rounded bg-line px-1.5 py-0.5 text-xs text-mute">
+                          {r.blocked === "issuer-approval" ? t.issuerOnly : r.blocked === "paused" ? t.pausedLabel : t.notOnJupiter}
+                        </span>
+                      )}
                     </p>
-                    <p className="text-sm text-mute">{v.issuer}</p>
-                  </div>
-                  <p className="num text-right text-lg">{v.priceUsd ? usd(lang, v.priceUsd) : "—"}</p>
-                  <div className="flex items-center gap-2">
-                    {closed ? <Gap value={v.gapPct} emphasis={isBest} /> : <span className="num text-mute">—</span>}
-                    <span className="text-xs text-mute sm:hidden">{t.colVsClose}</span>
+                    <p className="text-sm text-mute">{r.issuer}</p>
                   </div>
                   <p className="num text-right text-sm text-mute">
-                    <span className="mr-1 font-sans text-xs sm:hidden">{t.volume}</span>
-                    {compactUsd(lang, v.volume24hUsd ?? 0)}
+                    {q.shares ? <>{shares(lang, q.shares)} <span className="font-sans text-xs">{t.sharesUnit}</span></> : "—"}
                   </p>
+                  <p className="num text-right text-lg">
+                    <span className="mr-1 font-sans text-xs text-mute sm:hidden">{t.costPerShare}</span>
+                    {q.costPerShareUsd ? usd(lang, q.costPerShareUsd) : "—"}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    {r.costGapPct != null ? <Gap value={r.costGapPct} emphasis={isBest} /> : <span className="num text-mute">—</span>}
+                    <span className="text-xs text-mute sm:hidden">{t.colVsClose}</span>
+                  </div>
                 </div>
-                {!v.tradable && <p className="mt-2 text-sm text-mute">{t.notTradableHint}</p>}
+                {!q.available && (
+                  <p className="mt-2 text-sm text-mute">
+                    {r.blocked === "issuer-approval" ? t.issuerOnlyHint : r.blocked === "paused" ? t.pausedHint : t.notOnJupiterHint}
+                  </p>
+                )}
+                {q.available && bestCost && !isBest && q.costPerShareUsd && (
+                  <p className="mt-1 text-xs text-mute">{t.vsBest}: <span className="num">+{((q.costPerShareUsd / bestCost - 1) * 100).toFixed(2)}%</span></p>
+                )}
                 <details className="mt-2 text-xs text-mute">
                   <summary className="cursor-pointer hover:text-paper">{t.details}</summary>
-                  <p className="mt-2">
-                    {t.mint}: <span className="num break-all text-paper">{v.mint}</span>{" "}
-                    <a className="text-sol-blue hover:underline" href={`https://solscan.io/token/${v.mint}`} target="_blank" rel="noreferrer">{t.viewOnSolscan}</a>
-                  </p>
+                  <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                    <dt>{t.listedPrice}</dt><dd className="num text-paper">{r.priceUsd ? usd(lang, r.priceUsd) : "—"}</dd>
+                    <dt>{t.volume}</dt><dd className="num text-paper">{compactUsd(lang, r.volume24hUsd ?? 0)}</dd>
+                    {q.available && <><dt>{t.impact}</dt><dd className="num text-paper">{q.priceImpactPct != null ? `${q.priceImpactPct.toFixed(2)}%` : "—"}</dd></>}
+                    {q.route.length > 0 && <><dt>{t.routeVia}</dt><dd className="text-paper">{q.route.join(" → ")}</dd></>}
+                    {r.controls && (
+                      <>
+                        <dt>{t.controlsTitle}</dt>
+                        <dd className="text-paper">
+                          {[r.controls.canFreeze && t.ctrlFreeze, r.controls.canMoveAnyBalance && t.ctrlMove, r.controls.canPause && t.ctrlPause, r.controls.transferHookActive && t.ctrlHook]
+                            .filter(Boolean).join(" · ") || t.ctrlNone}
+                        </dd>
+                      </>
+                    )}
+                    <dt>{t.mint}</dt>
+                    <dd>
+                      <span className="num break-all text-paper">{r.mint}</span>{" "}
+                      <a className="text-sol-blue hover:underline" href={`https://solscan.io/token/${r.mint}`} target="_blank" rel="noreferrer">{t.viewOnSolscan}</a>
+                    </dd>
+                  </dl>
                 </details>
               </li>
             );
           })}
         </ul>
+        <p className="mt-4 max-w-2xl text-xs text-mute">{t.quoteNote}</p>
       </section>
     </>
   );
@@ -127,8 +202,8 @@ async function CompareBody({ lang, ticker }: { lang: Lang; ticker: string }) {
 function CompareSkeleton() {
   return (
     <div className="mt-8 space-y-4" aria-busy>
-      <div className="skeleton h-20 w-56" />
       <div className="skeleton h-24 max-w-2xl" />
+      <div className="skeleton h-16 w-56" />
       {Array.from({ length: 4 }).map((_, i) => <div key={i} className="skeleton h-14" />)}
     </div>
   );
