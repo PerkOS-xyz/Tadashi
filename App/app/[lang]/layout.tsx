@@ -4,6 +4,7 @@ import { Shippori_Mincho, Instrument_Sans, IBM_Plex_Mono } from "next/font/googl
 import Link from "next/link";
 import { Suspense } from "react";
 import "../globals.css";
+import { CommandPalette } from "@/components/command-palette";
 import { ConnectButton } from "@/components/connect-button";
 import { LangSwitch } from "@/components/lang-switch";
 import { NavTabs } from "@/components/nav-tabs";
@@ -50,6 +51,12 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
               <NavTabs lang={lang} labels={{ market: t.navMarket, dashboard: t.navDashboard }} />
             </Suspense>
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+              <Suspense fallback={null}>
+                <CommandPalette
+                  lang={lang}
+                  labels={{ open: t.palOpen, placeholder: t.palPlaceholder, stocks: t.palStocks, actions: t.palActions, dashboard: t.navDashboard, market: t.navMarket, language: t.palLanguage, empty: t.palEmpty }}
+                />
+              </Suspense>
               <ConnectButton lang={lang} copy={{ connect: t.connect, dashboard: t.myDashboard, disconnect: t.disconnect }} />
               <Suspense fallback={<span className="h-7 w-[74px] rounded-md border border-line" aria-hidden />}><LangSwitch lang={lang} /></Suspense>
             </div>

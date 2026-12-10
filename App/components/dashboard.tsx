@@ -247,7 +247,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
                       <Link href={`/${lang}/s/${h.ticker}`} className="hover:text-purple-light">
                         <span className="num font-medium">{h.symbol}</span> <span className="text-mute">{h.issuer}</span>
                       </Link>
-                      <p className="num break-all text-xs text-mute">{h.mint}</p>
+                      <p className="num hidden break-all text-xs text-mute sm:block">{h.mint}</p>
                     </td>
                     <td className="px-4 py-3"><Sparkline points={sparkOf(h.ticker)} width={90} height={26} /></td>
                     <td className="num px-4 py-3 text-right">{h.amount != null ? shares(lang, h.amount) : "—"}</td>

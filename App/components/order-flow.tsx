@@ -39,8 +39,8 @@ export function OrderFlow({ lang, initial, labels }: { lang: string; initial: Tr
   }, []);
 
   return (
-    <div className="flex items-stretch overflow-hidden rounded-xl border border-line bg-panel/70 backdrop-blur">
-      <div className="flex shrink-0 items-center gap-3 border-r border-line px-4 py-3">
+    <div className="flex flex-col overflow-hidden rounded-xl border border-line bg-panel/70 backdrop-blur sm:flex-row sm:items-stretch">
+      <div className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3 sm:border-b-0 sm:border-r">
         <span className="relative flex h-2.5 w-2.5" aria-hidden>
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sol-green opacity-60" />
           <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-sol-green" />
@@ -50,7 +50,7 @@ export function OrderFlow({ lang, initial, labels }: { lang: string; initial: Tr
           <span className="num block text-[10px] uppercase tracking-[0.16em] text-mute">{labels.source}</span>
         </span>
       </div>
-      <ul className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-2">
+      <ul className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-2 py-2 sm:py-0">
         <AnimatePresence initial={false} mode="popLayout">
           {trades.map((t) => (
             <motion.li

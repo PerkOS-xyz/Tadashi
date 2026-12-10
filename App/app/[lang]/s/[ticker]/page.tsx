@@ -185,7 +185,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
                       style={{ width: isBest ? "100%" : `${Math.max(6, 100 - ((extra ?? 0) / maxExtra) * 60)}%`, animationDelay: `${idx * 90}ms` }}
                     />
                   </div>
-                  <span className="num w-40 shrink-0 text-right text-xs text-mute">{isBest ? t.cheapest : extra != null ? t.vsBestShort(usd(lang, extra)) : ""}</span>
+                  <span className="num w-40 shrink-0 text-right text-xs text-mute">{isBest ? "" : extra != null ? t.vsBestShort(usd(lang, extra)) : ""}</span>
                 </div>
                 {controlsLine(r) && <p className="mt-1 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
                 <Details lang={lang} r={r} />
