@@ -43,3 +43,27 @@ export const redisReceipts: ReceiptStore = {
     await cmd(["SET", `tadashi:receipt:${id}`, JSON.stringify({ ...r, anchor }), "XX"]);
   },
 };
+
+/** Small key-value helpers on the same Redis, for counters, locks and cached responses. */
+export const kv = {
+  async incr(key: string, ttlSeconds: number): Promise<number> {
+    const n = Number(await cmd(["INCR", key]));
+    if (n === 1) await cmd(["EXPIRE", key, ttlSeconds]);
+    return n;
+  },
+  async setNx(key: string, value: string, ttlSeconds: number): Promise<boolean> {
+    return (await cmd(["SET", key, value, "NX", "EX", ttlSeconds])) === "OK";
+  },
+  async set(key: string, value: string, ttlSeconds: number): Promise<void> {
+    await cmd(["SET", key, value, "EX", ttlSeconds]);
+  },
+  async get(key: string): Promise<string | null> {
+    return (await cmd(["GET", key])) as string | null;
+  },
+  async del(key: string): Promise<void> {
+    await cmd(["DEL", key]);
+  },
+  async keys(pattern: string): Promise<string[]> {
+    return ((await cmd(["KEYS", pattern])) as string[]) ?? [];
+  },
+};

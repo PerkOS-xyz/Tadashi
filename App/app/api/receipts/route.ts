@@ -3,44 +3,122 @@ import { verifyBuy } from "@/lib/adapters/solana-rpc";
 import { anchorEnabled, solanaMemo } from "@/lib/adapters/solana-memo";
 import { getCheck, MAX_AMOUNT, MIN_AMOUNT } from "@/lib/check";
 import { stockByTicker } from "@/lib/compare";
+import type { StoredReceipt } from "@/lib/core/types";
 import { isSolanaAddress } from "@/lib/holdings";
+import { parseIntent } from "@/lib/intent";
+import { countStat, isSource, partnerAllow, partnerAuthorized } from "@/lib/partner";
 import { allow } from "@/lib/rate";
 import { checkReceiptBody, sealReceipt } from "@/lib/receipt";
-import { redisConfigured, redisReceipts } from "@/lib/stores/redis";
+import { buildSummary } from "@/lib/receipt-summary";
+import { kv, redisConfigured, redisReceipts } from "@/lib/stores/redis";
+
+interface Input {
+  ticker?: string;
+  amount?: number;
+  text?: string;
+  lang?: string;
+  trade?: { signature?: string; wallet?: string; mint?: string };
+  idempotencyKey?: string;
+  source?: string;
+  requestedBy?: { platform?: string; userId?: string; handle?: string; postId?: string };
+}
+
+const IDEM_TTL = 7 * 86_400;
 
 /**
- * Makes a receipt. The browser only names what to check (ticker, amount, and optionally a buy's signature);
- * the server recomputes every number, verifies the buy on chain, hashes the result and stores it.
+ * Makes a receipt. The caller names what to check (ticker + amount, or free text); the server recomputes every
+ * number, verifies a buy on chain if one is given, hashes the result, stores it and anchors the hash on Solana.
+ *
+ * Partners (the Aun bot on X) send `x-tadashi-key`. With it: shared limits (60/min + daily cap), free-text
+ * parsing, idempotency by `idempotencyKey`, and `source` / `requestedBy` kept beside the receipt (not hashed).
  */
 export async function POST(req: Request) {
   await connection();
-  if (!allow(req, "receipts", 10)) return Response.json({ error: "too many receipts, wait a minute" }, { status: 429 });
   if (!redisConfigured()) return Response.json({ error: "receipts are not configured" }, { status: 503 });
-  const input = (await req.json().catch(() => null)) as { ticker?: string; amount?: number; trade?: { signature?: string; wallet?: string; mint?: string } } | null;
-  const stock = stockByTicker(String(input?.ticker ?? ""));
-  const amount = Number(input?.amount);
+  const partner = partnerAuthorized(req);
+  if (partner) {
+    const gate = await partnerAllow();
+    if (!gate.ok) return Response.json({ error: gate.error }, { status: 429 });
+  } else if (!allow(req, "receipts", 10)) {
+    return Response.json({ error: "too many receipts, wait a minute" }, { status: 429 });
+  }
+
+  const input = ((await req.json().catch(() => null)) ?? {}) as Input;
+  const langHint = input.lang === "es" || input.lang === "en" ? input.lang : undefined;
+
+  // What to check: explicit ticker + amount, or free text parsed here (one source of truth for aliases).
+  let ticker = String(input.ticker ?? "");
+  let amount = Number(input.amount);
+  let lang: "en" | "es" = langHint ?? "en";
+  let intentInfo: { amountDefaulted: boolean; amountClamped: boolean } | undefined;
+  if (typeof input.text === "string" && input.text.trim()) {
+    const parsed = parseIntent(input.text.slice(0, 500), langHint);
+    if (!parsed.ok) return Response.json({ error: parsed.error, hint: parsed.hint }, { status: 422 });
+    ({ ticker, amount, lang } = parsed.intent);
+    intentInfo = { amountDefaulted: parsed.intent.amountDefaulted, amountClamped: parsed.intent.amountClamped };
+  }
+  const stock = stockByTicker(ticker);
   if (!stock || !Number.isFinite(amount) || amount < MIN_AMOUNT || amount > MAX_AMOUNT) return Response.json({ error: "invalid input" }, { status: 400 });
 
-  let trade: { signature: string; wallet: string; mint: string } | undefined;
-  if (input?.trade) {
-    const { signature = "", wallet = "", mint = "" } = input.trade;
-    if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(signature) || !isSolanaAddress(wallet) || !stock.versions.some((v) => v.mint === mint)) {
-      return Response.json({ error: "invalid trade" }, { status: 400 });
-    }
-    if (!(await verifyBuy(signature, wallet, mint))) return Response.json({ error: "buy not found on chain yet" }, { status: 409 });
-    trade = { signature, wallet, mint };
+  // Partner-only context, kept outside the hash.
+  const source = partner && isSource(input.source) ? input.source : undefined;
+  const rb = input.requestedBy;
+  const requestedBy =
+    partner && rb && rb.platform === "x" && /^\d{1,25}$/.test(rb.userId ?? "") && /^[A-Za-z0-9_]{1,15}$/.test(rb.handle ?? "") && /^\d{1,25}$/.test(rb.postId ?? "")
+      ? { platform: "x" as const, userId: rb.userId as string, handle: rb.handle as string, postId: rb.postId as string }
+      : undefined;
+
+  // Idempotency: the same key returns the same receipt, so a retried call never makes two receipts or anchors.
+  const idemKey = partner && typeof input.idempotencyKey === "string" && /^[\w:.-]{3,80}$/.test(input.idempotencyKey) ? `tadashi:idem:${input.idempotencyKey}` : null;
+  if (idemKey && !(await kv.setNx(idemKey, "pending", IDEM_TTL))) {
+    const prior = await kv.get(idemKey);
+    if (!prior || prior === "pending") return Response.json({ error: "in-progress" }, { status: 409 });
+    return Response.json({ ...JSON.parse(prior), replayed: true });
   }
 
-  const now = new Date();
-  const check = await getCheck(stock.ticker, Math.round(amount), now);
-  if (!check) return Response.json({ error: "prices unavailable" }, { status: 502 });
-  const receipt = sealReceipt(checkReceiptBody(check, now, trade));
-  await redisReceipts.save(receipt);
-  if (anchorEnabled()) {
-    try {
-      const a = await solanaMemo.anchor(`tadashi:${receipt.root}`);
-      await redisReceipts.setAnchor(receipt.id, { network: solanaMemo.network, ...a });
-    } catch { /* the receipt stands without the anchor; it can be anchored later */ }
+  try {
+    let trade: { signature: string; wallet: string; mint: string } | undefined;
+    if (input.trade) {
+      const { signature = "", wallet = "", mint = "" } = input.trade;
+      if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(signature) || !isSolanaAddress(wallet) || !stock.versions.some((v) => v.mint === mint)) {
+        if (idemKey) await kv.del(idemKey);
+        return Response.json({ error: "invalid trade" }, { status: 400 });
+      }
+      if (!(await verifyBuy(signature, wallet, mint))) {
+        if (idemKey) await kv.del(idemKey);
+        return Response.json({ error: "buy not found on chain yet" }, { status: 409 });
+      }
+      trade = { signature, wallet, mint };
+    }
+
+    const now = new Date();
+    const check = await getCheck(stock.ticker, Math.round(amount), now);
+    if (!check) {
+      if (idemKey) await kv.del(idemKey);
+      return Response.json({ error: "prices unavailable" }, { status: 502 });
+    }
+    const sealed = sealReceipt(checkReceiptBody(check, now, trade));
+    const receipt: StoredReceipt = { ...sealed, meta: source || requestedBy ? { source, requestedBy } : undefined };
+    await redisReceipts.save(receipt);
+    let anchored = false;
+    if (anchorEnabled()) {
+      try {
+        const a = await solanaMemo.anchor(`tadashi:${receipt.root}`);
+        await redisReceipts.setAnchor(receipt.id, { network: solanaMemo.network, ...a });
+        anchored = true;
+      } catch { /* the receipt stands without the anchor; it can be anchored later */ }
+    }
+    await countStat(source ?? "web", "checks");
+
+    const response = {
+      id: receipt.id,
+      root: receipt.root,
+      summary: { ...buildSummary(check, { id: receipt.id, root: receipt.root, anchored }, lang, source), intent: intentInfo },
+    };
+    if (idemKey) await kv.set(idemKey, JSON.stringify(response), IDEM_TTL);
+    return Response.json(response);
+  } catch (err) {
+    if (idemKey) await kv.del(idemKey).catch(() => {});
+    return Response.json({ error: (err as Error).message.slice(0, 160) }, { status: 502 });
   }
-  return Response.json({ id: receipt.id, root: receipt.root });
 }

@@ -107,6 +107,11 @@ export interface StoredReceipt {
   root: string;
   body: Record<string, unknown>;
   anchor: { network: string; signature: string; url: string } | null;
+  /** Context kept beside the receipt, never hashed: where the request came from. */
+  meta?: {
+    source?: string;
+    requestedBy?: { platform: "x"; userId: string; handle: string; postId: string };
+  };
 }
 
 /** Port: receipts by id. Written once; only the anchor may be added later. */

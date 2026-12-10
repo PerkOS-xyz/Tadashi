@@ -8,7 +8,7 @@ const HEX = "0123456789abcdef";
  * The receipt being sealed: the real fingerprint resolves from noise, left to right, then Tadashi's 正 hanko lands
  * in magenta. The stamp says "anchored" only when the receipt really is anchored on Solana.
  */
-export function ReceiptSeal({ root, anchored, labels }: { root: string; anchored: boolean; labels: { sealed: string; anchored: string } }) {
+export function ReceiptSeal({ root, anchored, network, labels }: { root: string; anchored: boolean; network?: string; labels: { sealed: string; anchored: string } }) {
   const reduce = useReducedMotion();
   const [shown, setShown] = useState(root);
   const [done, setDone] = useState(true);
@@ -46,7 +46,7 @@ export function ReceiptSeal({ root, anchored, labels }: { root: string; anchored
           title={anchored ? labels.anchored : labels.sealed}
         >
           <span className="font-display text-3xl leading-none">正</span>
-          <span className="num -mt-1 text-[8px] uppercase tracking-[0.15em]">{anchored ? "Solana" : "SHA-256"}</span>
+          <span className="num -mt-1 text-center text-[7px] uppercase leading-tight tracking-[0.12em]">{anchored ? (network === "devnet" ? "Solana devnet" : "Solana") : "SHA-256"}</span>
         </motion.div>
       )}
     </div>

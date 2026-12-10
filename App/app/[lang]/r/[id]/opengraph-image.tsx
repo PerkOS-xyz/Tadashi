@@ -48,11 +48,11 @@ export default async function Image({ params }: { params: Promise<{ lang: string
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ fontSize: 18, color: "#A19CB8" }}>SHA-256</div>
             <div style={{ fontSize: 22, color: "#DC1FFF" }}>{r ? r.root.slice(0, 32) : ""}</div>
-            <div style={{ fontSize: 18, color: "#A19CB8" }}>tadashi.app</div>
+            <div style={{ fontSize: 18, color: "#A19CB8" }}>{r?.meta?.requestedBy ? `tadashi.app · ${es ? "pedido por" : "requested by"} @${r.meta.requestedBy.handle}` : "tadashi.app"}</div>
           </div>
           <div style={{ width: 150, height: 150, border: "5px solid #DC1FFF", borderRadius: 18, transform: "rotate(-8deg)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "#DC1FFF" }}>
             <div style={{ fontSize: 76, lineHeight: 1 }}>正</div>
-            <div style={{ fontSize: 16, letterSpacing: 3 }}>{r?.anchor ? "SOLANA" : "SHA-256"}</div>
+            <div style={{ fontSize: r?.anchor?.network === "devnet" ? 13 : 16, letterSpacing: 2, textAlign: "center", display: "flex", justifyContent: "center", width: "100%" }}>{r?.anchor ? (r.anchor.network === "devnet" ? "SOLANA DEVNET" : "SOLANA") : "SHA-256"}</div>
           </div>
         </div>
       </div>

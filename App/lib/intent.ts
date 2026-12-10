@@ -1,0 +1,107 @@
+// Free text → what to check. "check NVDA $500", "¿cuánto me cuesta Tesla con 200?", "nvidia 5k".
+// Pure and dependency-free: used by the partner API (the X bot) and, later, the command palette.
+
+export const DEFAULT_AMOUNT = 500;
+const MIN = 10;
+const MAX = 100_000;
+
+/** Names people use for each tracked stock, in English and Spanish. Longest first so "s&p 500" wins over "500". */
+const ALIASES: [string, string][] = [
+  ["s&p 500", "SPY"], ["s&p500", "SPY"], ["sp500", "SPY"], ["sp 500", "SPY"], ["spdr", "SPY"],
+  ["microstrategy", "MSTR"], ["strategy", "MSTR"],
+  ["robinhood", "HOOD"],
+  ["coinbase", "COIN"],
+  ["alphabet", "GOOGL"], ["google", "GOOGL"],
+  ["facebook", "META"],
+  ["nvidia", "NVDA"],
+  ["amazon", "AMZN"], ["amazón", "AMZN"],
+  ["tesla", "TSLA"],
+  ["apple", "AAPL"],
+];
+const TICKERS = ["NVDA", "TSLA", "AAPL", "SPY", "COIN", "MSTR", "GOOGL", "GOOG", "AMZN", "META", "HOOD"];
+const CANON: Record<string, string> = { GOOG: "GOOGL" };
+/** Token suffixes people paste: NVDAx, NVDAon, wNVDAx. */
+const SUFFIX = /^(?:W)?([A-Z]{1,5})(?:X|ON)$/;
+
+/** Words that look like tickers but are not (commands, currency, filler), in both languages. */
+const NOT_TICKERS = new Set(["CHECK", "USD", "USDC", "THE", "FOR", "CON", "COMO", "CUANTO", "CUESTA", "ME", "MI", "DE", "LA", "EL", "AND", "WITH", "HOW", "MUCH", "IS", "A", "I", "NFA", "X", "PRICE", "PRECIO", "REVISA", "REVISAR", "TADASHI", "AUN", "PERKOS"]);
+
+export type IntentError = "no-stock" | "unknown-stock";
+
+export interface Intent {
+  ticker: string;
+  amount: number;
+  amountDefaulted: boolean;
+  amountClamped: boolean;
+  lang: "en" | "es";
+}
+
+/** Spanish if it says so (¿, accents, common words); English otherwise. */
+export function guessLang(text: string): "en" | "es" {
+  return /[¿¡ñáéíóú]|\b(cu[aá]nto|cuesta|con|d[oó]lares|revisa|qu[eé]|comprar|acci[oó]n)\b/i.test(text) ? "es" : "en";
+}
+
+function parseAmount(text: string): number | null {
+  // "$5,000", "$5.000", "5k", "500 usd", "200 dólares", "con 200", "for 200"
+  const m =
+    text.match(/\$\s*([\d.,]+)\s*(k|mil)?/i) ??
+    text.match(/([\d.,]+)\s*(k|mil)?\s*(?:usd|usdc|d[oó]lares|dollars|bucks)\b/i) ??
+    text.match(/\b(?:con|for|with|por|de)\s+([\d.,]+)\s*(k|mil)?\b/i) ??
+    text.match(/(?:^|\s)([\d.,]+)\s*(k|mil)?(?:\s|$|[?!.])/i);
+  if (!m) return null;
+  let digits = m[1];
+  // A dot or comma followed by exactly three digits is a thousands separator ("5.000", "5,000").
+  if (/^\d{1,3}([.,]\d{3})+$/.test(digits)) digits = digits.replace(/[.,]/g, "");
+  else digits = digits.replace(",", ".");
+  let n = Number(digits);
+  if (!Number.isFinite(n)) return null;
+  if (m[2]) n *= 1000;
+  return n;
+}
+
+/** Parses a free-text check request. Returns the intent, or why it could not. */
+export function parseIntent(input: string, langHint?: "en" | "es"): { ok: true; intent: Intent } | { ok: false; error: IntentError; hint: string } {
+  const lang = langHint ?? guessLang(input);
+  let rest = ` ${input.toLowerCase()} `;
+  let ticker: string | null = null;
+
+  for (const [alias, tk] of ALIASES) {
+    const i = rest.indexOf(alias);
+    if (i >= 0) {
+      ticker = tk;
+      rest = rest.slice(0, i) + " " + rest.slice(i + alias.length);
+      break;
+    }
+  }
+  if (!ticker) {
+    // $NVDA cashtags, bare tickers, and token symbols like NVDAx / NVDAon.
+    const words = input.match(/\$?[A-Za-z]{1,7}/g) ?? [];
+    let unknown: string | null = null;
+    for (const raw of words) {
+      const w = raw.replace("$", "");
+      const up = w.toUpperCase();
+      if (NOT_TICKERS.has(up)) continue;
+      const base = TICKERS.includes(up) ? up : (SUFFIX.exec(up)?.[1] ?? null);
+      if (base && TICKERS.includes(base)) {
+        ticker = CANON[base] ?? base;
+        rest = rest.replace(w.toLowerCase(), " ");
+        break;
+      }
+      // An all-caps word or a cashtag that we don't track: say so instead of guessing.
+      if (!unknown && (raw.startsWith("$") || (w === up && w.length >= 2 && w.length <= 5))) unknown = up;
+    }
+    if (!ticker) {
+      const covered = ["NVDA", "TSLA", "AAPL", "SPY", "COIN", "MSTR", "GOOGL", "AMZN", "META", "HOOD"].join(", ");
+      if (unknown) {
+        return { ok: false, error: "unknown-stock", hint: lang === "es" ? `Tadashi todavía no cubre ${unknown}. Cubre ${covered}.` : `Tadashi doesn't cover ${unknown} yet. It covers ${covered}.` };
+      }
+      return { ok: false, error: "no-stock", hint: lang === "es" ? 'Nombra una acción, por ejemplo "check NVDA $500".' : 'Name a stock, e.g. "check NVDA $500".' };
+    }
+  }
+
+  const raw = parseAmount(rest);
+  const amountDefaulted = raw == null;
+  const wanted = raw ?? DEFAULT_AMOUNT;
+  const amount = Math.round(Math.min(MAX, Math.max(MIN, wanted)));
+  return { ok: true, intent: { ticker, amount, amountDefaulted, amountClamped: !amountDefaulted && amount !== wanted, lang } };
+}

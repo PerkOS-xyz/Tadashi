@@ -4,16 +4,17 @@ import { connection } from "next/server";
 import { ReceiptSeal } from "@/components/receipt-seal";
 import { VerifyButton } from "@/components/verify-button";
 import { dict, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
+import { countStat } from "@/lib/partner";
 import { canonical } from "@/lib/receipt";
 import { redisReceipts } from "@/lib/stores/redis";
 
 type Props = PageProps<"/[lang]/r/[id]">;
 
-export default function ReceiptPage({ params }: Props) {
+export default function ReceiptPage({ params, searchParams }: Props) {
   return (
     <main className="py-10 sm:py-14">
       <Suspense fallback={<div className="skeleton h-64 max-w-2xl" />}>
-        <Receipt params={params} />
+        <Receipt params={params} searchParams={searchParams} />
       </Suspense>
     </main>
   );
@@ -26,9 +27,11 @@ interface Body {
   trade: { signature: string; wallet: string } | null;
 }
 
-async function Receipt({ params }: Pick<Props, "params">) {
+async function Receipt({ params, searchParams }: Pick<Props, "params" | "searchParams">) {
   await connection();
   const { lang: raw, id } = await params;
+  const s = (await searchParams).s;
+  if (typeof s === "string") await countStat(s, "visits");
   const lang: Lang = isLang(raw) ? raw : "en";
   const t = dict(lang);
   const r = /^[0-9a-f]{12}$/.test(id) ? await redisReceipts.load(id).catch(() => null) : null;
@@ -43,7 +46,16 @@ async function Receipt({ params }: Pick<Props, "params">) {
       <Link href={`/${lang}/s/${b.ticker}?amount=${b.amountUsd}`} className="text-sm text-mute hover:text-paper">← {t.compareTitle(b.ticker)}</Link>
       <h1 className="mt-4 font-display text-4xl font-bold">{t.receiptTitle} <span className="num text-2xl text-mute">#{r.id}</span></h1>
       <p className="mt-3 text-lg">{t.receiptCheckOf(usd(lang, b.amountUsd, 0), b.ticker)}</p>
-      <p className="text-sm text-mute">{t.receiptMadeAt} {nyTime(lang, new Date(b.createdAt))}</p>
+      <p className="text-sm text-mute">
+        {t.receiptMadeAt} {nyTime(lang, new Date(b.createdAt))}
+        {r.meta?.requestedBy && (
+          <>
+            {" · "}
+            {t.requestedBy}{" "}
+            <a className="text-sol-blue hover:underline" href={`https://x.com/${r.meta.requestedBy.handle}/status/${r.meta.requestedBy.postId}`} target="_blank" rel="noreferrer">@{r.meta.requestedBy.handle}</a>
+          </>
+        )}
+      </p>
       <p className="mt-3 max-w-2xl text-sm text-mute">{t.receiptPurpose}</p>
 
       <p className="mt-6 max-w-2xl rounded-lg border border-sol-purple/50 bg-sol-purple/10 px-5 py-4">
@@ -84,7 +96,7 @@ async function Receipt({ params }: Pick<Props, "params">) {
             <p className="text-sm font-medium">{t.stepHashed}</p>
             <p className="text-xs text-mute">{t.receiptFingerprint}</p>
             <div className="mt-2">
-              <ReceiptSeal root={r.root} anchored={Boolean(r.anchor)} labels={{ sealed: t.receiptFingerprint, anchored: r.anchor ? t.receiptAnchored(r.anchor.network) : "" }} />
+              <ReceiptSeal root={r.root} anchored={Boolean(r.anchor)} network={r.anchor?.network} labels={{ sealed: t.receiptFingerprint, anchored: r.anchor ? t.receiptAnchored(r.anchor.network) : "" }} />
             </div>
           </li>
           <li className="relative">
