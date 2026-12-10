@@ -53,4 +53,13 @@ async function priceAt(coinId: string, atUnix: number): Promise<number | null> {
   return best && Math.abs(best[0] - atUnix * 1000) <= 900_000 ? best[1] : null;
 }
 
-export const coingecko: TokenizedStockSource = { name: "coingecko", listVersions, priceAt };
+/** Aggregate tokenized price history (5-minute points for 1 day, hourly up to 90 days). */
+async function history(rwaId: string, days: 1 | 7 | 30 | 90): Promise<[number, number][]> {
+  "use cache";
+  if (days === 1) cacheLife("minutes");
+  else cacheLife("hours");
+  const d = await cg<{ tokenized_prices?: [number, number][] }>(`rwas/${encodeURIComponent(rwaId)}/market_chart?vs_currency=usd&days=${days}`);
+  return d.tokenized_prices ?? [];
+}
+
+export const coingecko: TokenizedStockSource = { name: "coingecko", listVersions, priceAt, history };

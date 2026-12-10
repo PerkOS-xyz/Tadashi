@@ -12,6 +12,7 @@
   --sol-green: #14f195; /* cheapest / good */
   --sol-blue: #03e1ff; /* the outside reference: the real stock */
   --sol-magenta: #dc1fff; /* Tadashi the Auditor: receipts, flags */
+  --down: #ff5c7a; /* price moves down (only that) */
 }
 
 @theme inline {
@@ -25,6 +26,7 @@
   --color-sol-green: var(--sol-green);
   --color-sol-blue: var(--sol-blue);
   --color-sol-magenta: var(--sol-magenta);
+  --color-down: var(--down);
   --font-display: var(--font-display);
   --font-sans: var(--font-body);
   --font-mono: var(--font-num);
@@ -54,3 +56,25 @@ body {
 @keyframes shimmer { to { background-position: -200% 0; } }
 
 :focus-visible { outline: 2px solid var(--sol-purple); outline-offset: 2px; }
+
+/* Ticker tape: one slow loop, paused on hover; still for people who ask for less motion. */
+.tape { display: flex; width: max-content; animation: tape 60s linear infinite; }
+.tape:hover { animation-play-state: paused; }
+@keyframes tape { to { transform: translateX(-50%); } }
+
+/* A price that just changed flashes once in its direction. */
+.flash-up { animation: flash-up 900ms ease-out; }
+.flash-down { animation: flash-down 900ms ease-out; }
+@keyframes flash-up { from { background: color-mix(in srgb, var(--sol-green) 28%, transparent); } to { background: transparent; } }
+@keyframes flash-down { from { background: color-mix(in srgb, var(--down) 28%, transparent); } to { background: transparent; } }
+
+/* The live dot pulses only while the US market is open. */
+.live-dot { animation: live 1.6s ease-in-out infinite; }
+@keyframes live { 50% { opacity: 0.35; } }
+
+.rise { animation: rise 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tape, .flash-up, .flash-down, .live-dot, .rise, .skeleton { animation: none; }
+}

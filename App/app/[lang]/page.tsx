@@ -1,12 +1,16 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { FeaturedChart } from "@/components/featured-chart";
+import { FilteredGrid } from "@/components/filtered-grid";
 import { StockSearch } from "@/components/stock-search";
-import { Gap } from "@/components/gap";
+import { TickerTape } from "@/components/ticker-tape";
 import { getCompare } from "@/lib/compare";
-import { dict, isLang, nyTime, usd, type Lang } from "@/lib/i18n";
+import { dict, isLang, nyTime, type Lang } from "@/lib/i18n";
+import { getBoard, getSeries } from "@/lib/market-board";
 import { marketState, nextOpen } from "@/lib/market/nyse";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
+
+const FEATURED = "NVDA";
 
 export default async function Home({ params }: PageProps<"/[lang]">) {
   const { lang: raw } = await params;
@@ -15,24 +19,52 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   const items = SOLANA_STOCKS.map((s) => ({ ticker: s.ticker, name: s.name }));
 
   return (
-    <main className="py-12 sm:py-16">
-      <section className="max-w-2xl">
-        <h1 className="font-display text-4xl font-bold leading-[1.15] sm:text-5xl">{t.heroTitle}</h1>
-        <p className="mt-5 text-lg text-mute">{t.heroBody}</p>
-        <div className="mt-8">
-          <StockSearch lang={lang} items={items} placeholder={t.searchPlaceholder} emptyText={t.searchEmpty} />
+    <main className="pb-12">
+      {/* Full-bleed ticker tape across the top of the page. */}
+      <div className="relative left-1/2 w-screen -translate-x-1/2">
+        <Suspense fallback={<div className="h-[38px] border-b border-line bg-panel/60" />}>
+          <Tape lang={lang} />
+        </Suspense>
+      </div>
+
+      <section className="mt-10 grid items-start gap-10 lg:grid-cols-[1fr_1.15fr]">
+        <div className="lg:pt-6">
+          <p className="num flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-purple-light">
+            <span className="h-1.5 w-1.5 rounded-full bg-sol-purple" aria-hidden />
+            {t.kicker}
+          </p>
+          <h1 className="mt-4 font-display text-4xl font-bold leading-[1.12] sm:text-6xl">
+            {t.heroTitleA}
+            <span className="text-purple-light">{t.heroTitleB}</span>
+          </h1>
+          <p className="mt-5 text-lg text-mute">{t.heroBody}</p>
+          <div className="mt-8">
+            <StockSearch lang={lang} items={items} placeholder={t.searchPlaceholder} emptyText={t.searchEmpty} />
+          </div>
+          <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-mute">
+            {t.trust.map((x) => (
+              <span key={x} className="inline-flex items-center gap-1.5">
+                <span className="h-1 w-1 rounded-full bg-sol-green" aria-hidden />
+                {x}
+              </span>
+            ))}
+          </p>
+          <Suspense fallback={<div className="skeleton mt-6 h-10" />}>
+            <MarketPill lang={lang} />
+          </Suspense>
         </div>
+        <Suspense fallback={<div className="skeleton h-[420px] rounded-xl" />}>
+          <Featured lang={lang} />
+        </Suspense>
       </section>
 
-      <Suspense fallback={<div className="skeleton mt-10 h-12" />}>
-        <MarketLine lang={lang} />
-      </Suspense>
-
-      <section className="mt-12">
-        <h2 className="font-display text-2xl font-bold">{t.stocksTitle}</h2>
-        <Suspense fallback={<TableSkeleton />}>
-          <StocksTable lang={lang} />
-        </Suspense>
+      <section className="mt-14">
+        <h2 className="font-display text-2xl font-bold">{t.liveTitle}</h2>
+        <div className="mt-5">
+          <Suspense fallback={<div className="skeleton h-72 rounded-xl" />}>
+            <Grid lang={lang} />
+          </Suspense>
+        </div>
       </section>
 
       <section className="mt-16">
@@ -51,74 +83,59 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   );
 }
 
-async function MarketLine({ lang }: { lang: Lang }) {
+async function Tape({ lang }: { lang: Lang }) {
+  await connection();
+  const board = await getBoard(new Date()).catch(() => null);
+  if (!board) return <div className="h-[38px] border-b border-line" />;
+  return <TickerTape lang={lang} label={dict(lang).marketFeed} initial={board.rows.map((r) => ({ ticker: r.ticker, price: r.price, change24hPct: r.change24hPct }))} />;
+}
+
+async function Grid({ lang }: { lang: Lang }) {
+  await connection();
+  const board = await getBoard(new Date()).catch(() => null);
+  if (!board) return <p className="rounded-lg border border-line px-4 py-3 text-mute">{dict(lang).errorPrices}</p>;
+  return <FilteredGrid lang={lang} rows={board.rows} />;
+}
+
+async function Featured({ lang }: { lang: Lang }) {
+  await connection();
+  const t = dict(lang);
+  const now = new Date();
+  const tickers = SOLANA_STOCKS.map((s) => s.ticker);
+  const [initial, closes] = await Promise.all([
+    getSeries(FEATURED, 1).catch(() => [] as [number, number][]),
+    Promise.all(tickers.map((tk) => getCompare(tk, now).then((c) => [tk, c?.reference?.priceUsd ?? null] as const).catch(() => [tk, null] as const))),
+  ]);
+  return (
+    <FeaturedChart
+      lang={lang}
+      ticker={FEATURED}
+      initial={initial}
+      estCloses={Object.fromEntries(closes)}
+      tickers={tickers}
+      names={Object.fromEntries(SOLANA_STOCKS.map((s) => [s.ticker, s.name]))}
+      nextOpen={nyTime(lang, nextOpen(now))}
+      copy={{ estClose: t.estCloseShort, check: t.checkTicker, ranges: t.ranges, loading: t.loading, kicker: t.featuredKicker, vsEstClose: t.vsEstClose, nextOpen: t.nextOpen }}
+    />
+  );
+}
+
+async function MarketPill({ lang }: { lang: Lang }) {
   await connection();
   const t = dict(lang);
   const now = new Date();
   const { status, lastClose } = marketState(now);
   const open = status === "open";
   return (
-    <p className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line px-4 py-3 text-sm">
-      <span className={`inline-flex items-center gap-2 font-medium ${open ? "text-sol-green" : "text-paper"}`}>
-        <span className={`h-2 w-2 rounded-full ${open ? "bg-sol-green" : "bg-mute"}`} aria-hidden />
+    <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-medium ${open ? "border-sol-green/40 text-sol-green" : "border-line text-paper"}`}>
+        <span className={`h-2 w-2 rounded-full ${open ? "live-dot bg-sol-green" : "bg-mute"}`} aria-hidden />
         {open ? t.marketOpen : t.marketClosed}
       </span>
       <span className="text-mute">
-        {t.lastClose}: {nyTime(lang, lastClose)}
-        {!open && <> · {t.nextOpen}: {nyTime(lang, nextOpen(now))}</>}
+        {open ? `${t.lastClose}: ${nyTime(lang, lastClose)}` : `${t.nextOpen}: ${nyTime(lang, nextOpen(now))}`}
       </span>
-      <span className="text-mute">{open ? t.openNote : t.closedNote}</span>
-    </p>
-  );
-}
-
-async function StocksTable({ lang }: { lang: Lang }) {
-  await connection();
-  const t = dict(lang);
-  const now = new Date();
-  const rows = await Promise.all(SOLANA_STOCKS.map((s) => getCompare(s.ticker, now).catch(() => null)));
-
-  return (
-    <div className="mt-4 overflow-x-auto">
-      <table className="w-full text-left">
-        <thead className="text-xs uppercase tracking-wider text-mute">
-          <tr className="border-b border-line">
-            <th className="py-3 pr-4 font-normal">{t.colStock}</th>
-            <th className="hidden py-3 pr-4 font-normal sm:table-cell">{t.colVersions}</th>
-            <th className="py-3 pr-4 text-right font-normal">{t.colCheapest}</th>
-            <th className="py-3 font-normal">{t.colVsClose}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {SOLANA_STOCKS.map((s, i) => {
-            const r = rows[i];
-            const tradable = r?.versions.filter((v) => v.tradable).length ?? 0;
-            return (
-              <tr key={s.ticker} className="group border-b border-line">
-                <td className="py-3.5 pr-4">
-                  <Link href={`/${lang}/s/${s.ticker}`} className="flex flex-col group-hover:text-sol-purple sm:flex-row sm:items-baseline sm:gap-3">
-                    <span className="num w-14 font-medium">{s.ticker}</span>
-                    <span className="text-xs text-mute sm:text-sm">{s.name}</span>
-                  </Link>
-                </td>
-                <td className="hidden py-3.5 pr-4 text-sm text-mute sm:table-cell">{t.versionsCount(tradable)}</td>
-                <td className="num py-3.5 pr-4 text-right text-sm">
-                  {r?.cheapest?.priceUsd ? usd(lang, r.cheapest.priceUsd) : r ? "—" : <span className="text-mute">{t.errorPrices}</span>}
-                </td>
-                <td className="py-3.5">{r && r.market === "closed" ? <Gap value={r.cheapest?.gapPct ?? null} /> : <span className="num text-mute">—</span>}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function TableSkeleton() {
-  return (
-    <div className="mt-4 space-y-3" aria-busy>
-      {Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton h-9" />)}
+      <p className="w-full text-xs text-mute">{open ? t.openNote : t.closedNote}</p>
     </div>
   );
 }

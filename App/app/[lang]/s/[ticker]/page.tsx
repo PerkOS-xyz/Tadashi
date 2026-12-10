@@ -107,7 +107,9 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
       ? { label: t.issuerOnly, hint: t.issuerOnlyHint }
       : r.blocked === "paused"
         ? { label: t.pausedLabel, hint: t.pausedHint }
-        : { label: t.notOnJupiter, hint: t.notOnJupiterHint };
+        : r.quote.reason === "error"
+          ? { label: t.quoteError, hint: t.quoteErrorHint }
+          : { label: t.notOnJupiter, hint: t.notOnJupiterHint };
 
   return (
     <>

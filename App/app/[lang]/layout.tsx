@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import "../globals.css";
 import { ConnectButton } from "@/components/connect-button";
 import { LangSwitch } from "@/components/lang-switch";
+import { NavTabs } from "@/components/nav-tabs";
 import { WalletIsland } from "@/components/wallet-island";
 import { dict, isLang, LANGS } from "@/lib/i18n";
 
@@ -36,24 +37,27 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
     <html lang={lang} className={`${display.variable} ${body.variable} ${num.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
         <header className="border-b border-line">
-          <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
-            <Link href={`/${lang}`} className="flex items-center gap-3" aria-label="Tadashi">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-4">
+            <Link href={`/${lang}`} className="flex min-w-0 items-center gap-2 sm:gap-3" aria-label="Tadashi">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/tadashi-seal.svg" alt="" width={40} height={40} className="h-10 w-10" />
-              <span className="leading-tight">
+              <img src="/tadashi-seal.svg" alt="" width={40} height={40} className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
+              <span className="min-w-0 leading-tight">
                 <span className="block font-display text-lg font-bold">Tadashi</span>
                 <span className="block text-[10px] text-mute sm:text-xs">{t.tagline} · {t.builtBy}</span>
               </span>
             </Link>
-            <div className="flex items-center gap-3">
+            <Suspense fallback={null}>
+              <NavTabs lang={lang} labels={{ market: t.navMarket, dashboard: t.navDashboard }} />
+            </Suspense>
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
               <ConnectButton lang={lang} copy={{ connect: t.connect, dashboard: t.myDashboard, disconnect: t.disconnect }} />
               <Suspense fallback={<span className="h-7 w-[74px] rounded-md border border-line" aria-hidden />}><LangSwitch lang={lang} /></Suspense>
             </div>
           </div>
         </header>
-        <div className="mx-auto w-full max-w-5xl flex-1 px-5">{children}</div>
+        <div className="mx-auto w-full max-w-6xl flex-1 px-5">{children}</div>
         <footer className="mt-16 border-t border-line">
-          <div className="mx-auto flex max-w-5xl flex-col gap-1 px-5 py-6 text-xs text-mute sm:flex-row sm:justify-between">
+          <div className="mx-auto flex max-w-6xl flex-col gap-1 px-5 py-6 text-xs text-mute sm:flex-row sm:justify-between">
             <span>{t.footerNfa} {t.footerUs}</span>
             <span>{t.footerData} · Tadashi · Stock Tokens · Built by PerkOS</span>
           </div>

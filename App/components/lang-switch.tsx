@@ -14,7 +14,7 @@ export function LangSwitch({ lang }: { lang: string }) {
           href={`/${l}${rest}`}
           onClick={() => { document.cookie = `lang=${l}; path=/; max-age=31536000; samesite=lax`; }}
           aria-current={l === lang ? "true" : undefined}
-          className={`rounded px-2.5 py-1 uppercase tracking-wider transition-colors duration-150 ${l === lang ? "bg-paper text-ink" : "text-mute hover:text-paper"}`}
+          className={`rounded px-2 py-1 uppercase sm:px-2.5 tracking-wider transition-colors duration-150 ${l === lang ? "bg-paper text-ink" : "text-mute hover:text-paper"}`}
         >
           {l}
         </Link>

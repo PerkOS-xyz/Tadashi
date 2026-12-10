@@ -2,6 +2,10 @@
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Gap } from "@/components/gap";
+import { MarketGrid } from "@/components/market-grid";
+import { Move } from "@/components/move";
+import { Sparkline } from "@/components/sparkline";
+import type { Board } from "@/lib/market-board";
 import { useWallet, walletEnabled } from "@/lib/wallet-store";
 import { dict, gapPhrase, shares, usd, type Lang } from "@/lib/i18n";
 import type { HoldingsData } from "@/lib/holdings";
@@ -40,6 +44,16 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
       .catch(() => { if (live) setResult({ address, data: null, error: true }); });
     return () => { live = false; };
   }, [address]);
+  // The market is always shown: a dashboard is never an empty page.
+  const [board, setBoard] = useState<Board | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => fetch("/api/market").then((r) => r.json()).then((b: Board) => { if (live && b.rows) setBoard(b); }).catch(() => {});
+    load();
+    const id = setInterval(load, 30_000);
+    return () => { live = false; clearInterval(id); };
+  }, []);
+  const sparkOf = (ticker: string) => board?.rows.find((r) => r.ticker === ticker)?.spark ?? [];
   const current = result && result.address === address ? result : null;
   const data = current?.data ?? null;
   const error = current?.error ?? false;
@@ -71,21 +85,43 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
   if (error) return <>{header}<p className="mt-8 rounded-lg border border-line px-4 py-3 text-mute">{t.errorWallet}</p></>;
   if (!data) return <>{header}<p className="mt-8 text-sm text-mute">{t.loadingWallet}</p><div className="skeleton mt-3 h-24" /></>;
 
-  const stocksList = (
-    <p className="mt-3 flex flex-wrap gap-2">
-      {tickers.map((tk) => (
-        <Link key={tk} href={`/${lang}/s/${tk}`} className="num rounded-md border border-line px-2.5 py-1 text-sm hover:border-mute">{tk}</Link>
-      ))}
-    </p>
+  const movers = board
+    ? [...board.rows].filter((r) => r.change24hPct != null).sort((a, b) => Math.abs(b.change24hPct ?? 0) - Math.abs(a.change24hPct ?? 0)).slice(0, 3)
+    : [];
+  const market = (
+    <>
+      {movers.length > 0 && (
+        <section className="mt-10">
+          <h2 className="text-xs uppercase tracking-wider text-mute">{board?.market.status === "open" ? t.moversOpen : t.moversClosed}</h2>
+          <ul className="mt-3 grid gap-3 sm:grid-cols-3">
+            {movers.map((m) => (
+              <li key={m.ticker}>
+                <Link href={`/${lang}/s/${m.ticker}`} className="flex items-center justify-between gap-3 rounded-lg border border-line px-4 py-3 hover:bg-panel">
+                  <span>
+                    <span className="num block font-medium">{m.ticker}</span>
+                    <Move value={m.change24hPct} className="text-sm" />
+                  </span>
+                  <Sparkline points={m.spark} width={110} height={34} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section className="mt-10">
+        <h2 className="font-display text-2xl font-bold">{t.watchTitle}</h2>
+        <div className="mt-4">{board ? <MarketGrid lang={lang} rows={board.rows} /> : <div className="skeleton h-72 rounded-xl" />}</div>
+      </section>
+    </>
   );
+  void tickers;
 
   if (!data.holdings.length) {
     return (
       <>
         {header}
-        <p className="mt-8 max-w-xl text-lg">{t.dashEmpty}</p>
-        <p className="mt-6 text-sm text-mute">{t.dashEmptyCta}</p>
-        {stocksList}
+        <p className="mt-8 max-w-2xl text-lg">{t.dashNone}</p>
+        {market}
       </>
     );
   }
@@ -105,7 +141,10 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
                 {h.amount != null && h.valueUsd != null ? t.dashHolding(shares(lang, h.amount), h.symbol, usd(lang, h.valueUsd)) : h.symbol}{" "}
                 {h.market === "closed" && h.gapPct != null && <span className="text-mute">{t.dashGap(gapWord(h.gapPct))}</span>}
               </p>
-              <Link href={`/${lang}/s/${h.ticker}`} className="mt-1 inline-block text-sm text-sol-purple hover:underline">{t.dashCheck} →</Link>
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <Link href={`/${lang}/s/${h.ticker}`} className="text-sm text-purple-light hover:underline">{t.dashCheck} →</Link>
+                <Sparkline points={sparkOf(h.ticker)} width={110} height={30} />
+              </div>
             </li>
           ))}
         </ul>
@@ -139,8 +178,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
         </div>
       )}
 
-      <p className="mt-10 text-sm text-mute">{t.dashEmptyCta}</p>
-      {stocksList}
+      {market}
     </>
   );
 }

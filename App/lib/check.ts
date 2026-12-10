@@ -3,6 +3,7 @@ import "server-only";
 import { jupiterQuotes } from "@/lib/adapters/jupiter";
 import { solanaRpc } from "@/lib/adapters/solana-rpc";
 import { getCompare } from "@/lib/compare";
+import type { SwapQuote } from "@/lib/core/types";
 
 export const AMOUNTS = [50, 500, 5000] as const;
 export const MIN_AMOUNT = 10;
@@ -25,7 +26,9 @@ export async function getCheck(ticker: string, amountUsd: number, now: Date) {
   const rows = await Promise.all(
     compare.versions.map(async (v) => {
       const [quote, controls] = await Promise.all([
-        jupiterQuotes.quoteUsdc(v.mint as string, amountUsd),
+        jupiterQuotes.quoteUsdc(v.mint as string, amountUsd).catch(
+          (): SwapQuote => ({ mint: v.mint as string, amountUsd, available: false, shares: null, costPerShareUsd: null, priceImpactPct: null, route: [], reason: "error" }),
+        ),
         solanaRpc.controls(v.mint as string).catch(() => null),
       ]);
       // A quote isn't enough: if new holders start frozen or transfers are paused, a normal wallet can't receive it.

@@ -64,6 +64,8 @@ export async function ultraOrder(mint: string, amountUsd: number, taker?: string
   const raw = Math.round(amountUsd * 1e6);
   const t = taker ? `&taker=${taker}` : "";
   const res = await fetch(`${ULTRA}/order?inputMint=${USDC_MINT}&outputMint=${mint}&amount=${raw}${t}`, { cache: "no-store" });
+  // Rate limits and server errors are not "no route": throw so nothing wrong gets cached or shown as a fact.
+  if (res.status === 429 || res.status >= 500) throw new Error(`Jupiter Ultra ${res.status}`);
   return (await res.json()) as UltraOrder;
 }
 
@@ -82,7 +84,7 @@ async function quoteUsdc(mint: string, amountUsd: number): Promise<SwapQuote> {
   "use cache";
   cacheLife({ stale: 30, revalidate: 30, expire: 120 });
   const base: SwapQuote = { mint, amountUsd, available: false, shares: null, costPerShareUsd: null, priceImpactPct: null, route: [] };
-  try {
+  {
     const [units, q] = await Promise.all([mintUnits(mint), ultraOrder(mint, amountUsd)]);
     if (!q.outAmount || !units) return { ...base, reason: q.outAmount ? "error" : "no-route" };
     const shares = (Number(q.outAmount) / 10 ** units.decimals) * units.multiplier;
@@ -95,8 +97,6 @@ async function quoteUsdc(mint: string, amountUsd: number): Promise<SwapQuote> {
       priceImpactPct: q.priceImpactPct != null ? Math.abs(Number(q.priceImpactPct)) * 100 : null,
       route: q.swapType === "rfq" ? [`RFQ (${q.router ?? "market maker"})`] : [...new Set(labels)],
     };
-  } catch {
-    return { ...base, reason: "error" };
   }
 }
 
