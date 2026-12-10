@@ -53,4 +53,4 @@ async function priceAt(coinId: string, atUnix: number): Promise<number | null> {
   return best && Math.abs(best[0] - atUnix * 1000) <= 900_000 ? best[1] : null;
 }
 
-export const coingecko: TokenizedStockSource = { listVersions, priceAt };
+export const coingecko: TokenizedStockSource = { name: "coingecko", listVersions, priceAt };

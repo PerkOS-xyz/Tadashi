@@ -1,0 +1,52 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Shippori_Mincho, Instrument_Sans, IBM_Plex_Mono } from "next/font/google";
+import Link from "next/link";
+import "../globals.css";
+import { LangSwitch } from "@/components/lang-switch";
+import { dict, isLang, LANGS } from "@/lib/i18n";
+
+const display = Shippori_Mincho({ variable: "--font-display", weight: ["500", "700"], subsets: ["latin"] });
+const body = Instrument_Sans({ variable: "--font-body", subsets: ["latin"] });
+const num = IBM_Plex_Mono({ variable: "--font-num", weight: ["400", "500"], subsets: ["latin"] });
+
+export const metadata: Metadata = {
+  metadataBase: new URL("https://www.tadashi.app"),
+  title: "Tadashi 正 · Stock Tokens · Built by PerkOS",
+  description: "Before you buy a tokenized stock on Solana, Tadashi tells you which version to buy and what it really costs.",
+};
+
+export function generateStaticParams() {
+  return LANGS.map((lang) => ({ lang }));
+}
+
+export default async function LangLayout({ children, params }: LayoutProps<"/[lang]">) {
+  const { lang } = await params;
+  if (!isLang(lang)) notFound();
+  const t = dict(lang);
+  return (
+    <html lang={lang} className={`${display.variable} ${body.variable} ${num.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col font-sans">
+        <header className="border-b border-line">
+          <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
+            <Link href={`/${lang}`} className="flex items-center gap-3" aria-label="Tadashi">
+              <span className="seal grid h-10 w-10 place-items-center rounded-lg font-display text-xl font-bold" aria-hidden>正</span>
+              <span className="leading-tight">
+                <span className="block font-display text-lg font-bold">Tadashi</span>
+                <span className="block text-xs text-mute">{t.tagline} · {t.builtBy}</span>
+              </span>
+            </Link>
+            <LangSwitch lang={lang} />
+          </div>
+        </header>
+        <div className="mx-auto w-full max-w-5xl flex-1 px-5">{children}</div>
+        <footer className="mt-16 border-t border-line">
+          <div className="mx-auto flex max-w-5xl flex-col gap-1 px-5 py-6 text-xs text-mute sm:flex-row sm:justify-between">
+            <span>{t.footerNfa} {t.footerUs}</span>
+            <span>{t.footerData}</span>
+          </div>
+        </footer>
+      </body>
+    </html>
+  );
+}

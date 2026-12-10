@@ -13,13 +13,13 @@ export const SOLANA_STOCKS: RegistryStock[] = [
     "versions": [
       {
         "issuer": "xStocks",
-        "symbol": "NVDAX",
+        "symbol": "NVDAx",
         "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
         "coingeckoId": "nvidia-xstock"
       },
       {
         "issuer": "Ondo Finance",
-        "symbol": "NVDAON",
+        "symbol": "NVDAon",
         "mint": "gEGtLTPNQ7jcg25zTetkbmF7teoDLcrfTnQfmn2ondo",
         "coingeckoId": "nvidia-ondo-tokenized-stock"
       },
@@ -44,13 +44,13 @@ export const SOLANA_STOCKS: RegistryStock[] = [
     "versions": [
       {
         "issuer": "xStocks",
-        "symbol": "TSLAX",
+        "symbol": "TSLAx",
         "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
         "coingeckoId": "tesla-xstock"
       },
       {
         "issuer": "Ondo Finance",
-        "symbol": "TSLAON",
+        "symbol": "TSLAon",
         "mint": "KeGv7bsfR4MheC1CkmnAVceoApjrkvBhHYjWb67ondo",
         "coingeckoId": "tesla-ondo-tokenized-stock"
       },
@@ -75,13 +75,13 @@ export const SOLANA_STOCKS: RegistryStock[] = [
     "versions": [
       {
         "issuer": "xStocks",
-        "symbol": "AAPLX",
+        "symbol": "AAPLx",
         "mint": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
         "coingeckoId": "apple-xstock"
       },
       {
         "issuer": "Ondo Finance",
-        "symbol": "AAPLON",
+        "symbol": "AAPLon",
         "mint": "123mYEnRLM2LLYsJW3K6oyYh8uP1fngj732iG638ondo",
         "coingeckoId": "apple-ondo-tokenized-stock"
       },
@@ -106,13 +106,13 @@ export const SOLANA_STOCKS: RegistryStock[] = [
     "versions": [
       {
         "issuer": "xStocks",
-        "symbol": "SPYX",
+        "symbol": "SPYx",
         "mint": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
         "coingeckoId": "sp500-xstock"
       },
       {
         "issuer": "Ondo Finance",
-        "symbol": "SPYON",
+        "symbol": "SPYon",
         "mint": "k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo",
         "coingeckoId": "spdr-s-p-500-etf-ondo-tokenized-etf"
       },
@@ -131,13 +131,13 @@ export const SOLANA_STOCKS: RegistryStock[] = [
     "versions": [
       {
         "issuer": "xStocks",
-        "symbol": "COINX",
+        "symbol": "COINx",
         "mint": "Xs7ZdzSHLU9ftNJsii5fCeJhoRWSC32SQGzGQtePxNu",
         "coingeckoId": "coinbase-xstock"
       },
       {
         "issuer": "Ondo Finance",
-        "symbol": "COINON",
+        "symbol": "COINon",
         "mint": "5u6KDiNJXxX4rGMfYT4BApZQC5CuDNrG6MHkwp1ondo",
         "coingeckoId": "coinbase-ondo-tokenized-stock"
       },
@@ -156,13 +156,13 @@ export const SOLANA_STOCKS: RegistryStock[] = [
     "versions": [
       {
         "issuer": "xStocks",
-        "symbol": "MSTRX",
+        "symbol": "MSTRx",
         "mint": "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ",
         "coingeckoId": "microstrategy-xstock"
       },
       {
         "issuer": "Ondo Finance",
-        "symbol": "MSTRON",
+        "symbol": "MSTRon",
         "mint": "FSz4ouiqXpHuGPcpacZfTzbMjScoj5FfzHkiyu2ondo",
         "coingeckoId": "microstrategy-ondo-tokenized-stock"
       },
@@ -181,13 +181,13 @@ export const SOLANA_STOCKS: RegistryStock[] = [
     "versions": [
       {
         "issuer": "xStocks",
-        "symbol": "GOOGLX",
+        "symbol": "GOOGLx",
         "mint": "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN",
         "coingeckoId": "alphabet-xstock"
       },
       {
         "issuer": "Ondo Finance",
-        "symbol": "GOOGLON",
+        "symbol": "GOOGLon",
         "mint": "bbahNA5vT9WJeYft8tALrH1LXWffjwqVoUbqYa1ondo",
         "coingeckoId": "alphabet-class-a-ondo-tokenized-stock"
       },
@@ -212,13 +212,13 @@ export const SOLANA_STOCKS: RegistryStock[] = [
     "versions": [
       {
         "issuer": "xStocks",
-        "symbol": "AMZNX",
+        "symbol": "AMZNx",
         "mint": "Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg",
         "coingeckoId": "amazon-xstock"
       },
       {
         "issuer": "Ondo Finance",
-        "symbol": "AMZNON",
+        "symbol": "AMZNon",
         "mint": "14Tqdo8V1FhzKsE3W2pFsZCzYPQxxupXRcqw9jv6ondo",
         "coingeckoId": "amazon-ondo-tokenized-stock"
       },
@@ -243,13 +243,13 @@ export const SOLANA_STOCKS: RegistryStock[] = [
     "versions": [
       {
         "issuer": "Ondo Finance",
-        "symbol": "METAON",
+        "symbol": "METAon",
         "mint": "fDxs5y12E7x7jBwCKBXGqt71uJmCWsAQ3Srkte6ondo",
         "coingeckoId": "meta-platforms-ondo-tokenized-stock"
       },
       {
         "issuer": "xStocks",
-        "symbol": "METAX",
+        "symbol": "METAx",
         "mint": "Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu",
         "coingeckoId": "meta-xstock"
       },
@@ -274,13 +274,13 @@ export const SOLANA_STOCKS: RegistryStock[] = [
     "versions": [
       {
         "issuer": "xStocks",
-        "symbol": "HOODX",
+        "symbol": "HOODx",
         "mint": "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg",
         "coingeckoId": "robinhood-xstock"
       },
       {
         "issuer": "Ondo Finance",
-        "symbol": "HOODON",
+        "symbol": "HOODon",
         "mint": "BVdXGvmgi6A9oAiwWvBvP76fyTqcCNRJMM7zMN6ondo",
         "coingeckoId": "robinhood-markets-ondo-tokenized-stock"
       },

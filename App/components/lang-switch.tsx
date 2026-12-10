@@ -1,0 +1,24 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+/** EN | ES that keeps you on the same page, and remembers the choice. */
+export function LangSwitch({ lang }: { lang: string }) {
+  const path = usePathname() ?? `/${lang}`;
+  const rest = path.replace(/^\/(en|es)/, "");
+  return (
+    <nav className="flex rounded-md border border-line p-0.5 text-xs" aria-label="Language">
+      {(["en", "es"] as const).map((l) => (
+        <Link
+          key={l}
+          href={`/${l}${rest}`}
+          onClick={() => { document.cookie = `lang=${l}; path=/; max-age=31536000; samesite=lax`; }}
+          aria-current={l === lang ? "true" : undefined}
+          className={`rounded px-2.5 py-1 uppercase tracking-wider transition-colors duration-150 ${l === lang ? "bg-paper text-ink" : "text-mute hover:text-paper"}`}
+        >
+          {l}
+        </Link>
+      ))}
+    </nav>
+  );
+}

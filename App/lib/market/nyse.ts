@@ -61,3 +61,14 @@ export function marketState(now: Date): { status: "open" | "closed"; lastClose: 
   }
   throw new Error("No NYSE close found in the last 15 days");
 }
+
+/** Next regular-session open strictly after now. */
+export function nextOpen(now: Date): Date {
+  let date = nyDate(now);
+  for (let i = 0; i < 15; i++, date = shiftDays(date, 1)) {
+    if (!isTradingDay(date)) continue;
+    const { open } = sessionOf(date);
+    if (open > now) return open;
+  }
+  throw new Error("No NYSE open found in the next 15 days");
+}

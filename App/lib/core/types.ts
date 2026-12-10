@@ -35,6 +35,7 @@ export interface StockSnapshot {
 
 /** Port: anything that can answer "what tokens track this stock, and at what price". */
 export interface TokenizedStockSource {
+  name: string;
   listVersions(rwaId: string): Promise<{ name: string; symbol: string; versions: StockVersion[] }>;
   priceAt(coinId: string, atUnix: number): Promise<number | null>;
 }
