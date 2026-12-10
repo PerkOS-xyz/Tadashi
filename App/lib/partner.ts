@@ -49,3 +49,28 @@ export async function readStats(days: number) {
   }
   return out;
 }
+
+/** One step of a web visit (lib/funnel.ts), counted per day and per source. Kept 90 days. */
+export async function countFunnel(event: string, source: string) {
+  if (!isSource(source)) return;
+  await kv.incr(`tadashi:funnel:${today()}:${event}:${source}`, 90 * 86_400).catch(() => {});
+}
+
+/** Per day: totals per step, and the same split by source (x, google, direct, aun...). */
+export async function readFunnel(days: number) {
+  const out: { day: string; steps: Record<string, number>; bySource: Record<string, Record<string, number>> }[] = [];
+  for (let i = 0; i < days; i++) {
+    const day = today(new Date(Date.now() - i * 86_400_000));
+    const keys = await kv.keys(`tadashi:funnel:${day}:*`);
+    const steps: Record<string, number> = {};
+    const bySource: Record<string, Record<string, number>> = {};
+    for (const k of keys) {
+      const [, , , event, source] = k.split(":");
+      const n = Number((await kv.get(k)) ?? 0);
+      steps[event] = (steps[event] ?? 0) + n;
+      (bySource[source] ??= {})[event] = n;
+    }
+    out.push({ day, steps, bySource });
+  }
+  return out;
+}

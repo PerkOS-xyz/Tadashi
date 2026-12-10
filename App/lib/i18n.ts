@@ -149,6 +149,22 @@ const en = {
   receiptRaw: "What was hashed",
   receiptNotFound: "No receipt with that id.",
   receiptShare: "Share on X",
+  shareX: "Share on X",
+  shareNative: "Share",
+  shareCopy: "Copy link",
+  shareCopied: "Link copied",
+  shareKicker: "Share this page",
+  shareStockText: (ticker: string, n: number, issuers: string) =>
+    n > 1
+      ? `${ticker} on Solana comes in ${n} versions (${issuers}). Same share, different price and different rules. See which one costs you less for your amount:`
+      : `${ticker} on Solana (${issuers}): what it costs for your amount and what the issuer controls:`,
+  shareDashText: "Every US stock token on Solana in one table: price, who can buy it and what the issuer controls.",
+  stockMetaTitle: (ticker: string, n: number) => `${ticker} on Solana: ${n} tokenized ${n === 1 ? "version" : "versions"} compared · Tadashi`,
+  stockMetaDesc: (ticker: string, name: string, issuers: string) =>
+    `${name} (${ticker}) as a token on Solana from ${issuers}: price against the last close, who can buy each one, what the issuer controls and what it really costs for your amount.`,
+  dashMetaTitle: "Stock tokens on Solana: screener and search · Tadashi",
+  dashMetaDesc: "Every tokenized US stock on Solana in one table: price, 24h volume, gap to the last close, who can buy it and what each issuer can do with your tokens.",
+  receiptMetaTitle: (ticker: string, amount: string) => `Receipt: ${ticker} for ${amount} · Tadashi`,
   howTitle: "How it works",
   howSteps: [
     { title: "Compare at your amount", body: "Real quotes from Jupiter for $50, $500 or any amount: shares you get and the all-in price per share, for every version on Solana." },
@@ -399,6 +415,22 @@ const es: Dict = {
   receiptRaw: "Lo que se selló",
   receiptNotFound: "No hay un recibo con ese id.",
   receiptShare: "Compartir en X",
+  shareX: "Compartir en X",
+  shareNative: "Compartir",
+  shareCopy: "Copiar enlace",
+  shareCopied: "Enlace copiado",
+  shareKicker: "Comparte esta página",
+  shareStockText: (ticker: string, n: number, issuers: string) =>
+    n > 1
+      ? `${ticker} en Solana viene en ${n} versiones (${issuers}). La misma acción, con otro precio y otras reglas. Mira cuál te cuesta menos con tu monto:`
+      : `${ticker} en Solana (${issuers}): cuánto te cuesta con tu monto y qué controla el emisor:`,
+  shareDashText: "Todas las acciones tokenizadas de EE.UU. en Solana en una tabla: precio, quién las puede comprar y qué controla el emisor.",
+  stockMetaTitle: (ticker: string, n: number) => `${ticker} en Solana: ${n === 1 ? "1 versión tokenizada" : `${n} versiones tokenizadas comparadas`} · Tadashi`,
+  stockMetaDesc: (ticker: string, name: string, issuers: string) =>
+    `${name} (${ticker}) como token en Solana de ${issuers}: precio frente al último cierre, quién puede comprar cada una, qué controla el emisor y cuánto te cuesta de verdad con tu monto.`,
+  dashMetaTitle: "Acciones tokenizadas en Solana: tabla y búsqueda · Tadashi",
+  dashMetaDesc: "Todas las acciones de EE.UU. tokenizadas en Solana en una tabla: precio, volumen 24h, diferencia con el último cierre, quién las puede comprar y qué puede hacer cada emisor con tus tokens.",
+  receiptMetaTitle: (ticker: string, amount: string) => `Recibo: ${ticker} con ${amount} · Tadashi`,
   howTitle: "Cómo funciona",
   howSteps: [
     { title: "Compara con tu monto", body: "Cotizaciones reales de Jupiter para $50, $500 o el monto que quieras: cuántas acciones recibes y el precio por acción con todo incluido, para cada versión en Solana." },

@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { DynamicContextProvider, useDynamicContext } from "@dynamic-labs/sdk-react-core";
 import { SolanaWalletConnectors, isSolanaWallet } from "@dynamic-labs/solana";
 import { Connection, VersionedTransaction } from "@solana/web3.js";
+import { track } from "@/components/track";
 import { setWalletState } from "@/lib/wallet-store";
 
 const ENV_ID = process.env.NEXT_PUBLIC_DYNAMIC_ENV_ID || "";
@@ -24,6 +25,8 @@ export default function WalletRoot() {
 function Bridge() {
   const { primaryWallet, setShowAuthFlow, handleLogOut, sdkHasLoaded } = useDynamicContext();
   const address = primaryWallet?.address ?? null;
+  // Counted once per tab; the address itself is never sent.
+  useEffect(() => { if (address) track("wallet_connected", { once: "session" }); }, [address]);
   useEffect(() => {
     setWalletState({
       ready: sdkHasLoaded,

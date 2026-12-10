@@ -7,6 +7,7 @@ import { Gap } from "@/components/gap";
 import { MarketGrid } from "@/components/market-grid";
 import { TokenScreener } from "@/components/token-screener";
 import { Move } from "@/components/move";
+import { ShareButton } from "@/components/share-button";
 import { Sparkline } from "@/components/sparkline";
 import type { Board } from "@/lib/market-board";
 import { useWallet, walletEnabled } from "@/lib/wallet-store";
@@ -88,7 +89,10 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
 
   const header = (
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <h1 className="font-display text-4xl font-bold sm:text-5xl">{t.dashTitle}</h1>
+      <div>
+        <h1 className="font-display text-4xl font-bold sm:text-5xl">{t.dashTitle}</h1>
+        <ShareButton className="mt-3" path={`/${lang}/app`} text={t.shareDashText} copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied }} />
+      </div>
       <div className="relative flex rounded-lg border border-line bg-panel/60 p-1 text-sm" role="tablist">
         {(["basic", "expert"] as const).map((v) => (
           <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => pick(v)}

@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { ReceiptSeal } from "@/components/receipt-seal";
+import { ShareButton } from "@/components/share-button";
+import { TrackView } from "@/components/track";
 import { VerifyButton } from "@/components/verify-button";
 import { dict, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
 import { countStat } from "@/lib/partner";
@@ -9,6 +12,27 @@ import { canonical } from "@/lib/receipt";
 import { redisReceipts } from "@/lib/stores/redis";
 
 type Props = PageProps<"/[lang]/r/[id]">;
+
+/** "Receipt: NVDA for $500" instead of the home page title when the link is shared. */
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { lang: raw, id } = await params;
+  const lang: Lang = isLang(raw) ? raw : "en";
+  const t = dict(lang);
+  const r = /^[0-9a-f]{12}$/.test(id) ? await redisReceipts.load(id).catch(() => null) : null;
+  if (!r) return { robots: { index: false } };
+  const b = r.body as unknown as Body;
+  const title = t.receiptMetaTitle(b.ticker, usd(lang, b.amountUsd, 0));
+  const description = b.best ? t.receiptShareText(b.ticker, usd(lang, b.amountUsd, 0), b.best.symbol, usd(lang, b.best.costPerShareUsd)) : t.metaDescription;
+  return {
+    title,
+    description,
+    alternates: { canonical: `/${lang}/r/${r.id}` },
+    openGraph: { title, description, url: `/${lang}/r/${r.id}`, siteName: "Tadashi", type: "article" },
+    twitter: { card: "summary_large_image", title, description },
+    // Receipts are personal checks: shareable, but not for search results.
+    robots: { index: false, follow: true },
+  };
+}
 
 export default function ReceiptPage({ params, searchParams }: Props) {
   return (
@@ -38,7 +62,6 @@ async function Receipt({ params, searchParams }: Pick<Props, "params" | "searchP
   if (!r) return <p className="text-mute">{t.receiptNotFound}</p>;
   const b = r.body as unknown as Body;
   const text = canonical(r.body);
-  const url = `https://www.tadashi.app/${lang}/r/${r.id}`;
   const share = b.best ? t.receiptShareText(b.ticker, usd(lang, b.amountUsd, 0), b.best.symbol, usd(lang, b.best.costPerShareUsd)) : `${b.ticker} · Tadashi`;
 
   return (
@@ -124,8 +147,8 @@ async function Receipt({ params, searchParams }: Pick<Props, "params" | "searchP
         </details>
       </section>
 
-      <a className="mt-6 inline-block text-sm text-sol-blue hover:underline" target="_blank" rel="noreferrer"
-        href={`https://x.com/intent/post?text=${encodeURIComponent(share)}&url=${encodeURIComponent(url)}`}>{t.receiptShare}</a>
+      <TrackView event="visit_receipt" />
+      <ShareButton className="mt-6" path={`/${lang}/r/${r.id}`} text={share} copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied }} />
     </>
   );
 }

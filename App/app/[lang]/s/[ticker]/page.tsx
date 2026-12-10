@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -8,6 +9,8 @@ import { FeaturedChart } from "@/components/featured-chart";
 import { Gap } from "@/components/gap";
 import { Sparkline } from "@/components/sparkline";
 import { ReceiptButton } from "@/components/receipt-button";
+import { ShareButton } from "@/components/share-button";
+import { TrackView } from "@/components/track";
 import { AMOUNTS, getCheck, parseAmount, type CheckData } from "@/lib/check";
 import { getCompare, stockByTicker } from "@/lib/compare";
 import { getSeries } from "@/lib/market-board";
@@ -20,6 +23,27 @@ export function generateStaticParams() {
 }
 
 type Props = PageProps<"/[lang]/s/[ticker]">;
+
+const issuersOf = (stock: NonNullable<ReturnType<typeof stockByTicker>>) => [...new Set(stock.versions.map((v) => v.issuer))].join(", ");
+
+/** Its own title and description, so a shared link reads "NVDA on Solana: 4 versions" and not the home page. */
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { lang: raw, ticker } = await params;
+  const lang: Lang = isLang(raw) ? raw : "en";
+  const stock = stockByTicker(ticker);
+  if (!stock) return {};
+  const t = dict(lang);
+  const title = t.stockMetaTitle(stock.ticker, stock.versions.length);
+  const description = t.stockMetaDesc(stock.ticker, stock.name, issuersOf(stock));
+  const path = `/${lang}/s/${stock.ticker}`;
+  return {
+    title,
+    description,
+    alternates: { canonical: path, languages: { en: `/en/s/${stock.ticker}`, es: `/es/s/${stock.ticker}` } },
+    openGraph: { title, description, url: path, siteName: "Tadashi", type: "website" },
+    twitter: { card: "summary_large_image", title, description },
+  };
+}
 
 export default function ComparePage({ params, searchParams }: Props) {
   return (
@@ -45,6 +69,13 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
           <Link href={`/${lang}`} className="text-sm text-mute hover:text-paper">← {t.back}</Link>
           <h1 className="mt-4 font-display text-4xl font-bold sm:text-5xl">{t.compareTitle(stock.ticker)}</h1>
           <p className="mt-3 max-w-2xl text-mute">{t.compareBody}</p>
+          <TrackView event="visit_stock" />
+          <ShareButton
+            className="mt-4"
+            path={`/${lang}/s/${stock.ticker}`}
+            text={t.shareStockText(stock.ticker, stock.versions.length, issuersOf(stock))}
+            copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied }}
+          />
           <AmountPicker lang={lang} ticker={stock.ticker} amount={amount} presets={AMOUNTS} labels={{ amountLabel: t.amountLabel, amountCustom: t.amountCustom, amountGo: t.amountGo }} />
         </div>
         <Suspense fallback={<div className="skeleton h-[380px] rounded-xl" />}>

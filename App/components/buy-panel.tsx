@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { track } from "@/components/track";
 import { dict, shares, usd, type Lang } from "@/lib/i18n";
 import { useWallet, walletEnabled } from "@/lib/wallet-store";
 
@@ -42,6 +43,7 @@ export function BuyPanel({ lang, ticker, amount, options }: { lang: Lang; ticker
   const buy = async () => {
     if (!wallet.address) return;
     setStep("preparing"); setSignature(null);
+    track("buy_started");
     try {
       const res = await fetch("/api/buy", {
         method: "POST",
@@ -58,6 +60,7 @@ export function BuyPanel({ lang, ticker, amount, options }: { lang: Lang; ticker
       if (!ex.ok || !exBody.signature) throw new Error(exBody.error ?? "execute failed");
       const sig = exBody.signature as string;
       setSignature(sig); setStep("done");
+      track("buy_done");
       // The receipt of the buy: the server checks the transaction on chain before writing it.
       for (let i = 0; i < 6; i++) {
         const r = await fetch("/api/receipts", {

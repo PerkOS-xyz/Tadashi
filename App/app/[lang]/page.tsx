@@ -13,6 +13,7 @@ import { compactUsd, dict, isLang, nyTime, type Lang } from "@/lib/i18n";
 import { getBoard, getSeries } from "@/lib/market-board";
 import { marketState, nextOpen } from "@/lib/market/nyse";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
+import { TrackView } from "@/components/track";
 
 const FEATURED = "NVDA";
 
@@ -24,6 +25,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
 
   return (
     <main className="pb-12">
+      <TrackView event="visit_home" />
       {/* Full-bleed ticker tape across the top of the page. */}
       <div className="relative left-1/2 w-screen -translate-x-1/2">
         <Suspense fallback={<div className="h-[38px] border-b border-line bg-panel/60" />}>

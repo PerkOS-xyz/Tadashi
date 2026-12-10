@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { track } from "@/components/track";
 import { dict, type Lang } from "@/lib/i18n";
 
 /** Asks the server to recompute this check, hash it and store it; then opens the receipt. */
@@ -12,7 +13,7 @@ export function ReceiptButton({ lang, ticker, amount }: { lang: Lang; ticker: st
     setState("saving");
     const res = await fetch("/api/receipts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ticker, amount }) }).catch(() => null);
     const body = res?.ok ? await res.json() : null;
-    if (body?.id) router.push(`/${lang}/r/${body.id}`);
+    if (body?.id) { track("receipt_made"); router.push(`/${lang}/r/${body.id}`); }
     else setState("error");
   };
   return (
