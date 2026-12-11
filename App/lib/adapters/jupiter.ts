@@ -98,7 +98,11 @@ export async function swapOrder(mint: string, amountUsd: number, taker?: string)
   };
   if (fee) {
     const o = await get(`${base}&referralAccount=${fee.account}&referralFee=${fee.bps}`);
-    if (!/referral/i.test(`${o.error ?? ""} ${o.errorMessage ?? ""}`)) return { ...o, tadashiFeeBps: o.referralAccount ? fee.bps : 0 };
+    if (!/referral/i.test(`${o.error ?? ""} ${o.errorMessage ?? ""}`)) {
+      // Jupiter drops the fee without an error when the referral account has no token account for the fee mint (USDC here).
+      if (o.outAmount && !o.referralAccount) await recordFeeFallback();
+      return { ...o, tadashiFeeBps: o.referralAccount ? fee.bps : 0 };
+    }
     await recordFeeFallback();
   }
   return { ...(await get(base)), tadashiFeeBps: 0 };
@@ -144,4 +148,9 @@ export const jupiterQuotes: SwapQuoteSource = { name: "jupiter-swap-v2", quoteUs
 export async function jupiterPing(): Promise<{ ok: boolean; status: number; keyed: boolean }> {
   const res = await jupFetch(`${PRICE}?ids=So11111111111111111111111111111111111111112`);
   return { ok: res.ok, status: res.status, keyed: Boolean(process.env.JUPITER_API_KEY) };
+}
+
+/** A $10 USDC -> TSLAx order with Tadashi's fee: the fee bps Jupiter actually applied (0 = configured but not taken). */
+export async function feeProbe(): Promise<number> {
+  return (await swapOrder("Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", 10)).tadashiFeeBps;
 }

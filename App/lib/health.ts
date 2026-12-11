@@ -2,7 +2,7 @@ import "server-only";
 // Health of everything Tadashi depends on. Read by /api/health, which a GitHub Action calls every 15 minutes:
 // anything not "ok" fails that run and GitHub notifies the repo owner. Only status codes go out, never messages or secrets.
 import { anchorBalance, anchorEnabled } from "@/lib/adapters/solana-memo";
-import { jupiterPing } from "@/lib/adapters/jupiter";
+import { feeProbe, jupiterPing } from "@/lib/adapters/jupiter";
 import { feeFallbacksThisHour, tadashiFee } from "@/lib/fees";
 import { kv } from "@/lib/stores/redis";
 
@@ -79,10 +79,12 @@ export async function runHealth() {
       const parsed = last ? (JSON.parse(last) as { at: string; routePath: string }) : null;
       return { level: lastHour >= ERRORS_WARN_PER_HOUR ? "warn" : "ok", code: lastHour >= ERRORS_WARN_PER_HOUR ? "many-errors" : "ok", thisHour: lastHour, previousHour: Number(prev ?? 0), last: parsed };
     }),
-    // Tadashi's fee on buys: off means no income; "refused" means Jupiter rejected the referral account and buys went through without it.
+    // Tadashi's fee on buys: off means no income; "not-applied" means Jupiter is not taking it right now; "refused" means Jupiter rejected the referral account and buys went through without it.
     timed(async () => {
       const fee = tadashiFee();
       if (!fee) return { level: "warn", code: "off" };
+      // A live order says whether Jupiter takes the fee (it silently drops it if the USDC referral token account is missing).
+      if ((await feeProbe()) === 0) return { level: "warn", code: "not-applied", bps: fee.bps };
       const refused = await feeFallbacksThisHour();
       return refused > 0 ? { level: "warn", code: "refused", bps: fee.bps, refused } : { level: "ok", code: "ok", bps: fee.bps };
     }),
