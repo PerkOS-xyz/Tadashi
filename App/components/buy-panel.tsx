@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { track } from "@/components/track";
-import { dict, shares, usd, type Lang } from "@/lib/i18n";
+import { dict, feePct, shares, usd, type Lang } from "@/lib/i18n";
 import { useWallet, walletEnabled } from "@/lib/wallet-store";
 
 export interface BuyOption { symbol: string; issuer: string; mint: string; shares: number; costPerShareUsd: number }
@@ -10,7 +10,7 @@ export interface BuyOption { symbol: string; issuer: string; mint: string; share
 type Step = "idle" | "preparing" | "signing" | "sending" | "done" | "failed";
 
 /** Buy one version with the user's own wallet. Non-US only: the server enforces it and the user declares it. */
-export function BuyPanel({ lang, ticker, amount, options }: { lang: Lang; ticker: string; amount: number; options: BuyOption[] }) {
+export function BuyPanel({ lang, ticker, amount, feeBps = 0, options }: { lang: Lang; ticker: string; amount: number; feeBps?: number; options: BuyOption[] }) {
   const t = dict(lang);
   const router = useRouter();
   const wallet = useWallet();
@@ -143,7 +143,8 @@ export function BuyPanel({ lang, ticker, amount, options }: { lang: Lang; ticker
           {signature && <a className="mt-1 block text-sm text-sol-blue hover:underline" href={`https://solscan.io/tx/${signature}`} target="_blank" rel="noreferrer">{t.buyViewTx}</a>}
         </>
       )}
-      <p className="mt-4 text-xs text-mute">{t.buyNote}</p>
+      {feeBps > 0 && <p className="mt-4 text-xs text-paper">{t.buyFee(feePct(feeBps), usd(lang, (amount * feeBps) / 10_000))}</p>}
+      <p className="mt-2 text-xs text-mute">{t.buyNote}</p>
     </section>
   );
 }

@@ -79,7 +79,10 @@ const en = {
   routeVia: "Route",
   listedPrice: "Listed price",
   sharesUnit: "shares",
-  quoteNote: "Quotes from Jupiter Ultra (pools and market makers), refreshed every 30 seconds. The price per share includes Jupiter's 0.1% fee and price impact. The close is an estimate: the median of the most-traded token versions at 4:00 pm ET.",
+  quoteNote: (fee: string | null) =>
+    `Quotes from Jupiter (pools and market makers), refreshed every 30 seconds. The price per share is all-in: price impact and ${fee ? `Tadashi's ${fee} fee (Jupiter keeps part of it and drops its own)` : "Jupiter's 0.1% fee"} are included. The close is an estimate: the median of the most-traded token versions at 4:00 pm ET.`,
+  buyFee: (pct: string, amount: string) => `Tadashi fee: ${pct} (${amount}), already included in what you get. It is how Tadashi pays for itself.`,
+  receiptFee: (pct: string) => `Prices include Tadashi's ${pct} fee on buys.`,
   issuerOnly: "Issuer-approved wallets only",
   issuerOnlyHint: "New holders start frozen: the issuer has to approve your wallet first. A normal purchase would fail.",
   pausedLabel: "Transfers paused",
@@ -345,7 +348,10 @@ const es: Dict = {
   routeVia: "Ruta",
   listedPrice: "Precio listado",
   sharesUnit: "acciones",
-  quoteNote: "Cotizaciones de Jupiter Ultra (pools y market makers), actualizadas cada 30 segundos. El precio por acción incluye la comisión de 0.1% de Jupiter y el impacto en precio. El cierre es un estimado: la mediana de las versiones más negociadas a las 4:00 pm ET.",
+  quoteNote: (fee: string | null) =>
+    `Cotizaciones de Jupiter (pools y market makers), actualizadas cada 30 segundos. El precio por acción ya incluye todo: el impacto en precio y ${fee ? `la comisión de ${fee} de Tadashi (Jupiter se queda con una parte y no cobra la suya)` : "la comisión de 0.1% de Jupiter"}. El cierre es un estimado: la mediana de las versiones más negociadas a las 4:00 pm ET.`,
+  buyFee: (pct: string, amount: string) => `Comisión de Tadashi: ${pct} (${amount}), ya incluida en lo que recibes. Así se mantiene Tadashi.`,
+  receiptFee: (pct: string) => `Los precios incluyen la comisión de ${pct} de Tadashi en compras.`,
   issuerOnly: "Solo wallets aprobadas por el emisor",
   issuerOnlyHint: "Las wallets nuevas quedan congeladas hasta que el emisor las aprueba. Una compra normal fallaría.",
   pausedLabel: "Transferencias pausadas",
@@ -544,6 +550,9 @@ export function usd(lang: Lang, n: number, digits = 2) {
 export function compactUsd(lang: Lang, n: number) {
   return new Intl.NumberFormat(LOCALE[lang], { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", notation: "compact", maximumFractionDigits: 1 }).format(n);
 }
+
+/** 50 → "0.5%", 125 → "1.25%" */
+export const feePct = (bps: number) => `${(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
 
 export function pct(n: number) {
   const s = Math.abs(n).toFixed(1);

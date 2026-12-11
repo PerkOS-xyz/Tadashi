@@ -15,7 +15,7 @@ import { AMOUNTS, getCheck, parseAmount, type CheckData } from "@/lib/check";
 import { getCompare, stockByTicker } from "@/lib/compare";
 import { getSeries } from "@/lib/market-board";
 import { nextOpen } from "@/lib/market/nyse";
-import { compactUsd, dict, gapPhrase, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
+import { compactUsd, dict, feePct, gapPhrase, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
 export function generateStaticParams() {
@@ -125,6 +125,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
     .filter((r) => r.quote.available)
     .sort((a, b) => (a.quote.costPerShareUsd ?? Infinity) - (b.quote.costPerShareUsd ?? Infinity));
   const blocked = data.rows.filter((r) => !r.quote.available);
+  const feeBps = Math.max(0, ...buyable.map((r) => r.quote.tadashiFeeBps ?? 0));
   const controlsLine = (r: (typeof data.rows)[number]) =>
     r.controls
       ? [r.controls.canFreeze && t.ctrlFreeze, r.controls.canMoveAnyBalance && t.ctrlMove, r.controls.canPause && t.ctrlPause, r.controls.transferHookActive && t.ctrlHook]
@@ -247,13 +248,14 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
             </ul>
           </>
         )}
-        <p className="mt-4 max-w-2xl text-xs text-mute">{t.quoteNote}</p>
+        <p className="mt-4 max-w-2xl text-xs text-mute">{t.quoteNote(feeBps ? feePct(feeBps) : null)}</p>
         <div className="mt-6"><ReceiptButton lang={lang} ticker={ticker} amount={amount} /></div>
       </section>
       <BuyPanel
         lang={lang}
         ticker={ticker}
         amount={amount}
+        feeBps={feeBps}
         options={buyable
           .filter((r) => r.quote.shares && r.quote.costPerShareUsd)
           .map((r) => ({ symbol: r.symbol, issuer: r.issuer, mint: r.mint as string, shares: r.quote.shares as number, costPerShareUsd: r.quote.costPerShareUsd as number }))}

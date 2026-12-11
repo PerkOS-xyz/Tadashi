@@ -37,9 +37,11 @@ export function checkReceiptBody(c: CheckData, now: Date, trade?: { signature: s
       costGapPct: round(r.costGapPct, 3),
       priceImpactPct: round(r.quote.priceImpactPct, 4),
       route: r.quote.route,
+      feeBps: r.quote.feeBps ?? null,
     })),
+    tadashiFeeBps: Math.max(0, ...c.rows.map((r) => r.quote.tadashiFeeBps ?? 0)),
     best: c.best ? { symbol: c.best.symbol, issuer: c.best.issuer, mint: c.best.mint, costPerShareUsd: round(c.best.quote.costPerShareUsd, 4) } : null,
-    sources: { close: "CoinGecko", quotes: "Jupiter swap v1", mintControls: "Solana mainnet RPC" },
+    sources: { close: "CoinGecko", quotes: "Jupiter swap v2", mintControls: "Solana mainnet RPC" },
     trade: trade ?? null,
   };
 }

@@ -1,10 +1,12 @@
 import "server-only";
-// Jupiter adapters: Price API v3 (SolanaPriceSource) and Ultra quotes/execution (SwapQuoteSource).
+// Jupiter adapters: Price API v3 (SolanaPriceSource) and Swap V2 order/execute (SwapQuoteSource). Swap V2 replaced Ultra
+// (same request and response shapes) and is where the referral fee lives (lib/fees.ts).
 // Base api.jup.ag (lite-api.jup.ag is being retired). JUPITER_API_KEY, when set, goes in x-api-key:
 // keyless is 0.5 requests/s, the free key 1/s, paid plans 10/s and up (developers.jup.ag/portal).
 import { cacheLife } from "next/cache";
 import type { SolanaPriceSource, SwapQuote, SwapQuoteSource } from "@/lib/core/types";
 import { mintUnits } from "@/lib/adapters/solana-rpc";
+import { recordFeeFallback, tadashiFee } from "@/lib/fees";
 
 const BASE = "https://api.jup.ag";
 const PRICE = `${BASE}/price/v3`;
@@ -63,14 +65,16 @@ export const jupiter: SolanaPriceSource = {
   },
 };
 
-const ULTRA = `${BASE}/ultra/v1`;
+const SWAP = `${BASE}/swap/v2`;
 
-interface UltraOrder {
+interface SwapOrder {
   outAmount?: string;
   priceImpactPct?: string;
   router?: string;
   swapType?: string;
   feeBps?: number;
+  feeMint?: string;
+  referralAccount?: string | null;
   routePlan?: { swapInfo?: { label?: string } }[];
   transaction?: string | null;
   requestId?: string;
@@ -78,20 +82,32 @@ interface UltraOrder {
   error?: string;
 }
 
-/** A Jupiter Ultra order: AMM routes and RFQ market makers (JupiterZ). With a taker it also carries the transaction. */
-export async function ultraOrder(mint: string, amountUsd: number, taker?: string): Promise<UltraOrder> {
+/**
+ * A Jupiter Swap V2 order: AMM routes and RFQ market makers (JupiterZ). With a taker it also carries the transaction.
+ * Carries Tadashi's fee when configured; `tadashiFeeBps` says whether it was applied (0 if Jupiter refused the account).
+ */
+export async function swapOrder(mint: string, amountUsd: number, taker?: string): Promise<SwapOrder & { tadashiFeeBps: number }> {
   const raw = Math.round(amountUsd * 1e6);
-  const t = taker ? `&taker=${taker}` : "";
-  const res = await jupFetch(`${ULTRA}/order?inputMint=${USDC_MINT}&outputMint=${mint}&amount=${raw}${t}`);
-  // Rate limits and server errors are not "no route": throw so nothing wrong gets cached or shown as a fact.
-  if (res.status === 429 || res.status >= 500) throw new Error(`Jupiter Ultra ${res.status}`);
-  return (await res.json()) as UltraOrder;
+  const base = `${SWAP}/order?inputMint=${USDC_MINT}&outputMint=${mint}&amount=${raw}${taker ? `&taker=${taker}` : ""}`;
+  const fee = tadashiFee();
+  const get = async (url: string) => {
+    const res = await jupFetch(url);
+    // Rate limits and server errors are not "no route": throw so nothing wrong gets cached or shown as a fact.
+    if (res.status === 429 || res.status >= 500) throw new Error(`Jupiter swap ${res.status}`);
+    return (await res.json()) as SwapOrder;
+  };
+  if (fee) {
+    const o = await get(`${base}&referralAccount=${fee.account}&referralFee=${fee.bps}`);
+    if (!/referral/i.test(`${o.error ?? ""} ${o.errorMessage ?? ""}`)) return { ...o, tadashiFeeBps: o.referralAccount ? fee.bps : 0 };
+    await recordFeeFallback();
+  }
+  return { ...(await get(base)), tadashiFeeBps: 0 };
 }
 
-/** Sends a signed Ultra transaction through Jupiter, which lands it (and co-signs RFQ fills). */
-export async function ultraExecute(signedTransaction: string, requestId: string): Promise<{ status?: string; signature?: string; error?: string; code?: number }> {
+/** Sends a signed Swap V2 transaction through Jupiter, which lands it (and co-signs RFQ fills). */
+export async function swapExecute(signedTransaction: string, requestId: string): Promise<{ status?: string; signature?: string; error?: string; code?: number }> {
   // Not retried: executing twice must never happen. Jupiter dedupes by requestId, but one call is the rule.
-  const res = await fetch(`${ULTRA}/execute`, {
+  const res = await fetch(`${SWAP}/execute`, {
     method: "POST",
     headers: headers({ "content-type": "application/json" }),
     cache: "no-store",
@@ -105,7 +121,7 @@ async function quoteUsdc(mint: string, amountUsd: number): Promise<SwapQuote> {
   cacheLife({ stale: 30, revalidate: 30, expire: 120 });
   const base: SwapQuote = { mint, amountUsd, available: false, shares: null, costPerShareUsd: null, priceImpactPct: null, route: [] };
   {
-    const [units, q] = await Promise.all([mintUnits(mint), ultraOrder(mint, amountUsd)]);
+    const [units, q] = await Promise.all([mintUnits(mint), swapOrder(mint, amountUsd)]);
     if (!q.outAmount || !units) return { ...base, reason: q.outAmount ? "error" : "no-route" };
     const shares = (Number(q.outAmount) / 10 ** units.decimals) * units.multiplier;
     const labels = (q.routePlan ?? []).map((r) => r.swapInfo?.label).filter((l): l is string => Boolean(l));
@@ -116,11 +132,13 @@ async function quoteUsdc(mint: string, amountUsd: number): Promise<SwapQuote> {
       costPerShareUsd: shares > 0 ? amountUsd / shares : null,
       priceImpactPct: q.priceImpactPct != null ? Math.abs(Number(q.priceImpactPct)) * 100 : null,
       route: q.swapType === "rfq" ? [`RFQ (${q.router ?? "market maker"})`] : [...new Set(labels)],
+      feeBps: q.feeBps ?? null,
+      tadashiFeeBps: q.tadashiFeeBps,
     };
   }
 }
 
-export const jupiterQuotes: SwapQuoteSource = { name: "jupiter-ultra", quoteUsdc };
+export const jupiterQuotes: SwapQuoteSource = { name: "jupiter-swap-v2", quoteUsdc };
 
 /** For the health check: one price lookup (wrapped SOL), not cached. */
 export async function jupiterPing(): Promise<{ ok: boolean; status: number; keyed: boolean }> {

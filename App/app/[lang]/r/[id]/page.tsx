@@ -6,7 +6,7 @@ import { ReceiptSeal } from "@/components/receipt-seal";
 import { ShareButton } from "@/components/share-button";
 import { TrackView } from "@/components/track";
 import { VerifyButton } from "@/components/verify-button";
-import { dict, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
+import { dict, feePct, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
 import { countStat } from "@/lib/partner";
 import { canonical } from "@/lib/receipt";
 import { redisReceipts } from "@/lib/stores/redis";
@@ -49,6 +49,7 @@ interface Body {
   best: { symbol: string; issuer: string; costPerShareUsd: number } | null;
   versions: { symbol: string; issuer: string; available: boolean; blocked: string | null; shares: number | null; costPerShareUsd: number | null; costGapPct: number | null }[];
   trade: { signature: string; wallet: string } | null;
+  tadashiFeeBps?: number;
 }
 
 async function Receipt({ params, searchParams }: Pick<Props, "params" | "searchParams">) {
@@ -80,6 +81,7 @@ async function Receipt({ params, searchParams }: Pick<Props, "params" | "searchP
         )}
       </p>
       <p className="mt-3 max-w-2xl text-sm text-mute">{t.receiptPurpose}</p>
+      {b.tadashiFeeBps ? <p className="mt-1 max-w-2xl text-sm text-mute">{t.receiptFee(feePct(b.tadashiFeeBps))}</p> : null}
 
       <p className="mt-6 max-w-2xl rounded-lg border border-sol-purple/50 bg-sol-purple/10 px-5 py-4">
         {b.best ? t.receiptBest(b.best.symbol, b.best.issuer, usd(lang, b.best.costPerShareUsd)) : t.receiptNoBest}

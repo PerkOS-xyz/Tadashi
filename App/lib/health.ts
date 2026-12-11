@@ -3,6 +3,7 @@ import "server-only";
 // anything not "ok" fails that run and GitHub notifies the repo owner. Only status codes go out, never messages or secrets.
 import { anchorBalance, anchorEnabled } from "@/lib/adapters/solana-memo";
 import { jupiterPing } from "@/lib/adapters/jupiter";
+import { feeFallbacksThisHour, tadashiFee } from "@/lib/fees";
 import { kv } from "@/lib/stores/redis";
 
 type Level = "ok" | "warn" | "down";
@@ -35,7 +36,7 @@ export async function recordServerError(routePath: string, routeType: string) {
 
 export async function runHealth() {
   const rpc = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
-  const [redis, coingecko, jupiter, solana, anchor, errors] = await Promise.all([
+  const [redis, coingecko, jupiter, solana, anchor, errors, fees] = await Promise.all([
     timed(async () => {
       await kv.set("tadashi:health:ping", String(Date.now()), 120);
       return (await kv.get("tadashi:health:ping")) ? { level: "ok", code: "ok" } : { level: "down", code: "no-read" };
@@ -78,8 +79,15 @@ export async function runHealth() {
       const parsed = last ? (JSON.parse(last) as { at: string; routePath: string }) : null;
       return { level: lastHour >= ERRORS_WARN_PER_HOUR ? "warn" : "ok", code: lastHour >= ERRORS_WARN_PER_HOUR ? "many-errors" : "ok", thisHour: lastHour, previousHour: Number(prev ?? 0), last: parsed };
     }),
+    // Tadashi's fee on buys: off means no income; "refused" means Jupiter rejected the referral account and buys went through without it.
+    timed(async () => {
+      const fee = tadashiFee();
+      if (!fee) return { level: "warn", code: "off" };
+      const refused = await feeFallbacksThisHour();
+      return refused > 0 ? { level: "warn", code: "refused", bps: fee.bps, refused } : { level: "ok", code: "ok", bps: fee.bps };
+    }),
   ]);
-  const checks = { redis, coingecko, jupiter, solana, anchor, errors };
+  const checks = { redis, coingecko, jupiter, solana, anchor, errors, fees };
   const levels = Object.values(checks).map((c) => c.level);
   const status: Level = levels.includes("down") ? "down" : levels.includes("warn") ? "warn" : "ok";
   return { status, at: new Date().toISOString(), checks };

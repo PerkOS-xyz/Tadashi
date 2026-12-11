@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { ultraOrder } from "@/lib/adapters/jupiter";
+import { swapOrder } from "@/lib/adapters/jupiter";
 import { mintUnits, solanaRpc } from "@/lib/adapters/solana-rpc";
 import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/check";
 import { stockByTicker } from "@/lib/compare";
@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   const controls = await solanaRpc.controls(mint).catch(() => null);
   if (controls?.frozenByDefault || controls?.paused) return Response.json({ error: "not-buyable" }, { status: 409 });
 
-  const order = await ultraOrder(mint, amount, wallet);
+  const order = await swapOrder(mint, amount, wallet);
   if (!order.outAmount) return Response.json({ error: "no-route" }, { status: 409 });
   if (!order.transaction || !order.requestId) return Response.json({ error: order.errorMessage ?? order.error ?? "no-transaction" }, { status: 409 });
   const units = await mintUnits(mint);
@@ -39,5 +39,7 @@ export async function POST(req: Request) {
     costPerShareUsd: shares ? amount / shares : null,
     priceImpactPct: Math.abs(Number(order.priceImpactPct ?? 0)) * 100,
     type: order.swapType ?? null,
+    feeBps: order.feeBps ?? null,
+    tadashiFeeBps: order.tadashiFeeBps,
   });
 }

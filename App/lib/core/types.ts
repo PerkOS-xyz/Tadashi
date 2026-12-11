@@ -77,6 +77,8 @@ export interface SwapQuote {
   priceImpactPct: number | null;
   route: string[];
   reason?: "no-route" | "error";
+  feeBps?: number | null; // every fee in the quote, in basis points (Jupiter's, or Tadashi's when on)
+  tadashiFeeBps?: number; // Tadashi's share of that, 0 when off
 }
 
 /** Port: quotes for buying a mint with USDC. */
