@@ -1,6 +1,6 @@
 import "server-only";
 // Anchor adapter: one Memo-program transaction per receipt root, paid by the app's own key.
-// ANCHOR_SECRET_KEY (JSON array) is the paying key. ANCHOR_NETWORK ("mainnet" | "devnet") picks the network;
+// ANCHOR_SECRET_KEY (JSON byte array or base58 wallet export) is the paying key. ANCHOR_NETWORK ("mainnet" | "devnet") picks the network;
 // ANCHOR_RPC_URL overrides the node (otherwise SOLANA_RPC_URL on mainnet, or the public node of that network).
 import { Connection, Keypair, PublicKey, Transaction, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
 import type { Anchor } from "@/lib/core/types";
@@ -14,10 +14,36 @@ const RPC =
   process.env.ANCHOR_RPC_URL ||
   (NETWORK === "mainnet" ? process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com" : "https://api.devnet.solana.com");
 
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+/** Base58 to bytes (the format Phantom and Solflare export private keys in). */
+function fromBase58(text: string): Uint8Array {
+  const bytes: number[] = [];
+  for (const ch of text) {
+    let carry = B58.indexOf(ch);
+    if (carry < 0) throw new Error("ANCHOR_SECRET_KEY: not base58");
+    for (let i = 0; i < bytes.length; i++) {
+      carry += bytes[i] * 58;
+      bytes[i] = carry & 0xff;
+      carry >>= 8;
+    }
+    while (carry > 0) {
+      bytes.push(carry & 0xff);
+      carry >>= 8;
+    }
+  }
+  for (const ch of text) {
+    if (ch !== "1") break;
+    bytes.push(0);
+  }
+  return Uint8Array.from(bytes.reverse());
+}
+
+/** The paying key: a JSON byte array (solana-keygen) or a base58 string (wallet export). */
 function key(): Keypair | null {
-  const raw = process.env.ANCHOR_SECRET_KEY;
+  const raw = process.env.ANCHOR_SECRET_KEY?.trim();
   if (!raw) return null;
-  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(raw) as number[]));
+  return Keypair.fromSecretKey(raw.startsWith("[") ? Uint8Array.from(JSON.parse(raw) as number[]) : fromBase58(raw));
 }
 
 export const anchorEnabled = () => Boolean(process.env.ANCHOR_SECRET_KEY);
