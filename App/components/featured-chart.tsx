@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import NumberFlow from "@number-flow/react";
 import { Area, AreaChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
@@ -21,6 +21,8 @@ export function FeaturedChart(props: {
   single?: boolean;
 }) {
   const { lang, initial, estCloses, copy, tickers, names } = props;
+  // Unique per chart: the stock page renders one for phones and one for desktop, and SVG ids must not repeat.
+  const gid = `fc-${useId().replace(/:/g, "")}`;
   const [ticker, setTicker] = useState(props.ticker);
   const [range, setRange] = useState<Range>("1d");
   const [cache, setCache] = useState<Record<string, [number, number][]>>({ [`${props.ticker}:1d`]: initial });
@@ -109,7 +111,7 @@ export function FeaturedChart(props: {
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data} margin={{ top: 6, right: 4, bottom: 0, left: 4 }}>
               <defs>
-                <linearGradient id="fc" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0" stopColor={color} stopOpacity={0.28} />
                   <stop offset="1" stopColor={color} stopOpacity={0} />
                 </linearGradient>
@@ -129,7 +131,7 @@ export function FeaturedChart(props: {
                   label={{ value: copy.estClose + " $" + estClose.toFixed(2), fill: "var(--sol-blue)", fontSize: 11, position: "insideTopLeft" }}
                 />
               )}
-              <Area type="monotone" dataKey="p" stroke={color} strokeWidth={2} fill="url(#fc)" animationDuration={900} />
+              <Area type="monotone" dataKey="p" stroke={color} strokeWidth={2} fill={`url(#${gid})`} animationDuration={900} />
               {data.length > 0 && (
                 <ReferenceDot
                   x={data[data.length - 1].t}

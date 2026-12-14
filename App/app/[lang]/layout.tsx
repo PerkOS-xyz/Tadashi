@@ -7,7 +7,7 @@ import "../globals.css";
 import { CommandPalette } from "@/components/command-palette";
 import { ConnectButton } from "@/components/connect-button";
 import { LangSwitch } from "@/components/lang-switch";
-import { NavTabs } from "@/components/nav-tabs";
+import { MobileNav, NavTabs } from "@/components/nav-tabs";
 import { WalletIsland } from "@/components/wallet-island";
 import { dict, isLang, LANGS } from "@/lib/i18n";
 
@@ -95,6 +95,9 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
             </div>
           </div>
         </footer>
+        <Suspense fallback={null}>
+          <MobileNav lang={lang} labels={{ market: t.navMarket, dashboard: t.navDashboard }} />
+        </Suspense>
         <WalletIsland />
       </body>
     </html>

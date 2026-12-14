@@ -5,6 +5,7 @@ import { jupiterQuotes } from "@/lib/adapters/jupiter";
 import { solanaRpc } from "@/lib/adapters/solana-rpc";
 import { getCompare } from "@/lib/compare";
 import type { SwapQuote } from "@/lib/core/types";
+import { dataChecks } from "@/lib/guard";
 
 export const AMOUNTS = [50, 500, 5000] as const;
 export const MIN_AMOUNT = 10;
@@ -58,7 +59,8 @@ export async function getCheck(ticker: string, amountUsd: number, now: Date) {
         .sort((a, b) => a.extraUsd - b.extraUsd)
     : [];
   const ties = runnersUp.filter((r) => r.extraUsd < tieLimit);
-  return { ...compare, amountUsd, rows, best, runnersUp, ties };
+  const guard = dataChecks(rows, compare.market);
+  return { ...compare, amountUsd, rows, best, runnersUp, ties, guard };
 }
 
 export type CheckData = NonNullable<Awaited<ReturnType<typeof getCheck>>>;

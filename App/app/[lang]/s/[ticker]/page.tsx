@@ -13,9 +13,11 @@ import { ShareButton } from "@/components/share-button";
 import { TrackView } from "@/components/track";
 import { AMOUNTS, getCheck, parseAmount, type CheckData } from "@/lib/check";
 import { getCompare, stockByTicker } from "@/lib/compare";
+import { getCurve } from "@/lib/curve";
+import { isSuspect, type Flag } from "@/lib/guard";
 import { getSeries } from "@/lib/market-board";
 import { nextOpen } from "@/lib/market/nyse";
-import { compactUsd, dict, feePct, gapPhrase, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
+import { compactUsd, dict, feePct, gapPhrase, isLang, nyTime, pct, shares, usd, type Lang } from "@/lib/i18n";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
 export function generateStaticParams() {
@@ -78,13 +80,24 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
           />
           <AmountPicker lang={lang} ticker={stock.ticker} amount={amount} presets={AMOUNTS} labels={{ amountLabel: t.amountLabel, amountCustom: t.amountCustom, amountGo: t.amountGo }} />
         </div>
-        <Suspense fallback={<div className="skeleton h-[380px] rounded-xl" />}>
-          <StockChart lang={lang} ticker={stock.ticker} name={stock.name} />
-        </Suspense>
+        {/* On phones the answer comes first; the chart moves below the comparison. */}
+        <div className="hidden lg:block">
+          <Suspense fallback={<div className="skeleton h-[380px] rounded-xl" />}>
+            <StockChart lang={lang} ticker={stock.ticker} name={stock.name} />
+          </Suspense>
+        </div>
       </div>
       {adjusted && <p className="mt-2 text-sm text-mute">{t.amountAdjusted(usd(lang, amount, 0))}</p>}
       <Suspense key={amount} fallback={<AskingJupiter lang={lang} />}>
         <CheckBody lang={lang} ticker={stock.ticker} amount={amount} />
+      </Suspense>
+      <div className="mt-12 lg:hidden">
+        <Suspense fallback={<div className="skeleton h-[380px] rounded-xl" />}>
+          <StockChart lang={lang} ticker={stock.ticker} name={stock.name} />
+        </Suspense>
+      </div>
+      <Suspense fallback={<CurveLoading lang={lang} />}>
+        <AmountCurve lang={lang} ticker={stock.ticker} amount={amount} />
       </Suspense>
     </>
   );
@@ -116,7 +129,8 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
   const data = await getCheck(ticker, amount, new Date()).catch(() => null);
   if (!data) return <p className="mt-10 rounded-lg border border-line px-4 py-3 text-mute">{t.errorPrices}</p>;
 
-  const { reference, market, best, ties, runnersUp } = data;
+  const { reference, market, best, ties, runnersUp, guard } = data;
+  const bestSuspect = best?.mint ? isSuspect(guard.flags[best.mint]) : false;
   const closed = market === "closed";
   const gapWord = (g: number) => gapPhrase(lang, g);
   const extraFor = new Map(runnersUp.map((r) => [r.row.mint, r.extraUsd]));
@@ -151,6 +165,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
           {ties.length > 0 && <> {t.verdictTie(ties.map((x) => `${x.row.symbol} (${x.row.issuer})`).join(", "), usd(lang, ties[ties.length - 1].extraUsd), ties.length)}</>}
           {best?.costGapPct != null && closed && <> {t.verdictBuyGap(gapWord(best.costGapPct), usd(lang, Math.abs((amount * best.costGapPct) / 100)))}</>}
         </p>
+        {bestSuspect && best && <p className="mt-2 text-sm text-amber-300">⚠ {t.verdictSuspect(best.symbol)}</p>}
         {closed && best?.costGapPct != null && Math.abs(best.costGapPct) >= 0.5 && (
           <p className="mt-2 text-sm text-mute">{t.driftNote(nyTime(lang, data.nextOpen))}</p>
         )}
@@ -167,6 +182,8 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
           </details>
         </section>
       )}
+
+      <ChecksPanel lang={lang} checks={guard.checks} blocked={blocked.length} />
 
       <section className="mt-10">
         <div className="hidden grid-cols-[1.5fr_1fr_1.1fr_1fr] gap-4 border-b border-line pb-3 text-xs uppercase tracking-wider text-mute sm:grid">
@@ -191,6 +208,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
                     <p className="flex flex-wrap items-center gap-2">
                       <span className="num font-medium">{r.symbol}</span>
                       {isBest && <span className="rounded bg-sol-green/15 px-1.5 py-0.5 text-xs text-sol-green shadow-[0_0_14px_-4px_var(--sol-green)]">{t.cheapest}</span>}
+                      {r.mint && isSuspect(guard.flags[r.mint]) && <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-xs text-amber-300">⚠ {t.flagBadge}</span>}
                     </p>
                     <p className="flex items-center gap-2 text-sm text-mute">
                       {r.issuer}
@@ -219,6 +237,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
                   </div>
                   <span className="num w-40 shrink-0 text-right text-xs text-mute">{isBest ? "" : extra != null ? t.vsBestShort(usd(lang, extra)) : ""}</span>
                 </div>
+                {r.mint && guard.flags[r.mint] && <FlagLines lang={lang} flags={guard.flags[r.mint]} />}
                 {controlsLine(r) && <p className="mt-1 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
                 <Details lang={lang} r={r} />
               </li>
@@ -261,6 +280,132 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
           .map((r) => ({ symbol: r.symbol, issuer: r.issuer, mint: r.mint as string, shares: r.quote.shares as number, costPerShareUsd: r.quote.costPerShareUsd as number }))}
       />
     </>
+  );
+}
+
+function FlagLines({ lang, flags }: { lang: Lang; flags: Flag[] }) {
+  const t = dict(lang);
+  const text = (f: Flag) =>
+    f.kind === "peers" ? t.flagPeers(gapPhrase(lang, f.pct))
+    : f.kind === "listed" ? t.flagListed(gapPhrase(lang, f.pct))
+    : f.kind === "thin" ? t.flagThin(`${f.pct.toFixed(1)}%`)
+    : t.flagFar(gapPhrase(lang, f.pct));
+  return (
+    <ul className="mt-2 space-y-0.5 text-xs text-amber-300">
+      {flags.map((f) => <li key={f.kind}>⚠ {text(f)}</li>)}
+    </ul>
+  );
+}
+
+/** Tadashi's own checks on this comparison, in plain words: what agreed and what to look at. */
+function ChecksPanel({ lang, checks, blocked }: { lang: Lang; checks: CheckData["guard"]["checks"]; blocked: number }) {
+  const t = dict(lang);
+  const items: { status: "pass" | "warn" | "na"; text: string }[] = [
+    { status: checks.peers, text: t.checkPeers[checks.peers] },
+    { status: checks.listed, text: t.checkListed[checks.listed] },
+    { status: checks.depth, text: t.checkDepth[checks.depth] },
+    { status: checks.close, text: t.checkClose[checks.close] },
+    { status: "pass", text: t.checkRules(blocked) },
+  ];
+  const icon = { pass: "✓", warn: "⚠", na: "·" } as const;
+  const color = { pass: "text-sol-green", warn: "text-amber-300", na: "text-mute" } as const;
+  return (
+    <section className="mt-8 max-w-2xl rounded-xl border border-line bg-panel/60 px-5 py-4">
+      <h2 className="text-xs uppercase tracking-wider text-mute">{t.checksTitle}</h2>
+      <ul className="mt-3 space-y-1.5 text-sm">
+        {items.map((it) => (
+          <li key={it.text} className="flex gap-2">
+            <span className={`w-4 shrink-0 text-center ${color[it.status]}`} aria-hidden>{icon[it.status]}</span>
+            <span className={it.status === "warn" ? "text-amber-200" : "text-paper"}>{it.text}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-xs text-mute">{t.checksNote}</p>
+    </section>
+  );
+}
+
+/** The same versions at $50, $500 and $5,000: what the size of a buy does to the price per share. */
+async function AmountCurve({ lang, ticker, amount }: { lang: Lang; ticker: string; amount: number }) {
+  await connection();
+  const t = dict(lang);
+  const data = await getCurve(ticker, new Date()).catch(() => null);
+  if (!data || data.rows.length === 0) return null;
+  const { amounts, rows, lowest } = data;
+  const sym = (mint: string | null) => rows.find((r) => r.mint === mint)?.symbol ?? null;
+  const first = rows.find((r) => r.mint === lowest[0]);
+  // A few cents apart is a tie (same rule as the verdict): the $50 leader still "leads" at an amount if it is that close.
+  const leaders = amounts.map((a, i) => {
+    const lead = rows.find((r) => r.mint === lowest[i]);
+    const mine = first?.cells[i];
+    const top = lead?.cells[i];
+    if (first && mine && top && a * (mine.costPerShareUsd / top.costPerShareUsd - 1) < Math.max(0.25, a * 0.001)) return first.symbol;
+    return sym(lowest[i]);
+  });
+  const sameLowest = leaders.every((x) => x && x === leaders[0]);
+  const spread = first?.cells[0] && first.cells[amounts.length - 1]
+    ? (first.cells[amounts.length - 1]!.costPerShareUsd / first.cells[0]!.costPerShareUsd - 1) * 100
+    : null;
+  return (
+    <section className="rise mt-14">
+      <h2 className="font-display text-2xl font-bold">{t.curveTitle}</h2>
+      <p className="mt-2 max-w-2xl text-sm text-mute">{t.curveBody}</p>
+      <p className="mt-3 max-w-2xl text-sm text-paper">
+        {sameLowest && leaders[0]
+          ? t.curveSame(leaders[0])
+          : t.curveSwitch(amounts.map((a, i) => `${leaders[i] ?? "—"} (${usd(lang, a, 0)})`).join(", "))}
+        {first && spread != null && Math.abs(spread) >= 0.01 && (
+          <> {t.curveSpread(first.symbol, usd(lang, amounts[0], 0), usd(lang, amounts[amounts.length - 1], 0), `${spread > 0 ? "+" : "−"}${Math.abs(spread).toFixed(2)}%`)}</>
+        )}
+      </p>
+      <div className="mt-5">
+        <table className="w-full table-fixed text-xs sm:text-sm">
+          <thead>
+            <tr className="border-b border-line text-xs uppercase tracking-wider text-mute">
+              <th className="w-[30%] py-2 pr-2 text-left font-normal sm:pr-4">{t.issuer}</th>
+              {amounts.map((a) => (
+                <th key={a} className={`py-2 pl-2 text-right font-normal sm:pl-4 ${a === amount ? "text-paper" : ""}`}>
+                  {usd(lang, a, 0)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.mint} className="border-b border-line">
+                <td className="py-3 pr-2 sm:pr-4">
+                  <span className="num font-medium">{r.symbol}</span>
+                  <span className="block truncate text-[11px] text-mute sm:text-xs">{r.issuer}</span>
+                </td>
+                {r.cells.map((c, i) => (
+                  <td key={i} className={`py-3 pl-2 text-right align-top sm:pl-4 ${amounts[i] === amount ? "bg-sol-purple/[0.06]" : ""}`}>
+                    {c ? (
+                      <>
+                        <span className={`num block ${lowest[i] === r.mint ? "text-sol-green" : ""}`}>{usd(lang, c.costPerShareUsd)}</span>
+                        {c.costGapPct != null && <span className="num block text-[11px] text-mute sm:text-xs">{pct(c.costGapPct)}</span>}
+                        {lowest[i] === r.mint && <span className="mt-1 inline-block rounded bg-sol-green/15 px-1 py-0.5 text-[10px] text-sol-green">{t.curveLowest}</span>}
+                      </>
+                    ) : (
+                      <span className="num text-mute">—</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-mute">{t.curvePerShare} · {t.colVsClose}</p>
+    </section>
+  );
+}
+
+function CurveLoading({ lang }: { lang: Lang }) {
+  return (
+    <div className="mt-14 space-y-3" aria-busy>
+      <p className="text-sm text-mute">{dict(lang).curveLoading}</p>
+      <div className="skeleton h-40 rounded-xl" />
+    </div>
   );
 }
 

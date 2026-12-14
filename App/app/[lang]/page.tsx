@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { FeaturedChart } from "@/components/featured-chart";
@@ -16,6 +17,8 @@ import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 import { TrackView } from "@/components/track";
 
 const FEATURED = "NVDA";
+/** A real receipt anchored on Solana mainnet (NVDA, $500, 11 Dec 2026): shows the end of the flow without a wallet. */
+const SAMPLE_RECEIPT = "7b5fe5b2124e";
 
 export default async function Home({ params }: PageProps<"/[lang]">) {
   const { lang: raw } = await params;
@@ -61,6 +64,18 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
               </span>
             ))}
           </p>
+          <div className="mt-6 rounded-xl border border-sol-green/30 bg-sol-green/[0.05] px-4 py-3">
+            <p className="text-xs uppercase tracking-wider text-sol-green">{t.judgeTitle}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Link href={`/${lang}/s/NVDA?amount=500`} className="rounded-full bg-sol-green px-3.5 py-1.5 text-sm font-medium text-ink hover:brightness-110">
+                {t.judgeCheck} →
+              </Link>
+              <Link href={`/${lang}/r/${SAMPLE_RECEIPT}`} className="rounded-full border border-line px-3.5 py-1.5 text-sm text-paper hover:border-sol-green/60">
+                {t.judgeReceipt} →
+              </Link>
+            </div>
+            <p className="mt-2 text-xs text-mute">{t.judgeNote}</p>
+          </div>
           <Suspense fallback={<div className="skeleton mt-6 h-10" />}>
             <MarketPill lang={lang} />
           </Suspense>
