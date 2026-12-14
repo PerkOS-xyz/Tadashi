@@ -150,7 +150,7 @@ sequenceDiagram
     Note over U,C: Later, anyone can verify it
     U->>W: Verify in your browser
     W->>W: Hash the text shown and compare with the fingerprint
-    W->>C: getTransaction on public nodes, not through Tadashi
+    W->>C: getTransaction on Solana nodes, not through Tadashi
     C-->>W: The memo with the same fingerprint
 ```
 
@@ -278,6 +278,7 @@ Open http://localhost:3000.
   - `JUPITER_API_KEY` for higher Jupiter rate limits;
   - `TADASHI_REFERRAL_ACCOUNT` and `TADASHI_FEE_BPS` for the buy fee (no fee if unset);
   - `SOLANA_RPC_URL` for your own Solana RPC. Recommended for anything public: without it the app uses public nodes, which rate-limit.
+  - `NEXT_PUBLIC_SOLANA_RPC_URL` for the node the visitor's browser asks (the Verify button and the wallet). It is visible to anyone, so use a separate key limited to your domain. Without it the browser asks public nodes, and the server reads the receipt if none answers.
 
 Without the optional ones, the check still works; saving receipts and connecting a wallet are turned off.
 
