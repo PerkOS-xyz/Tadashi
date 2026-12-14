@@ -1,6 +1,7 @@
 import "server-only";
 // The summary a partner (the Aun bot) turns into a reply, including a ready short line that fits on X.
 import type { CheckData } from "@/lib/check";
+import { buyFact, issuerFact, priceFact, shortIssuer, summaryState, verdictText } from "@/lib/summary";
 
 const MAX_LINE = 180;
 
@@ -17,51 +18,51 @@ export interface ReceiptSummary {
   ties: { symbol: string; issuer: string; extraUsdForAmount: number }[];
   blocked: { symbol: string; issuer: string; reason: string }[];
   anchored: boolean;
+  /** The check's answer in plain words: the sentence and the three facts shown on the page. */
+  answer: { verdict: string; canBuy: string; issuerCan: string | null; price: string | null };
   shortLine: string;
   shortLineLevel: number;
   shortLineAlt: string;
 }
 
-const money = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const amountText = (n: number) => "$" + n.toLocaleString("en-US");
-const signed = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}%`;
 
 function weekday(iso: string, lang: "en" | "es") {
   return new Intl.DateTimeFormat(lang === "es" ? "es-MX" : "en-US", { timeZone: "America/New_York", weekday: "short" }).format(new Date(iso)).replace(".", "");
 }
 
-/** Five levels, longest first; each drops one thing. Level 5 always fits. */
-function lines(c: CheckData, lang: "en" | "es", wd: string | null): string[] {
+/**
+ * Five levels, longest first; each drops one thing. Level 5 always fits.
+ * The line is the check's answer (lib/summary.ts): how many tokens a normal wallet can buy and what the issuer can do.
+ * It never names a token to buy.
+ */
+function lines(c: CheckData, lang: "en" | "es"): string[] {
+  const es = lang === "es";
+  const s = c.summary;
+  const verdict = verdictText(lang, s);
+  if (summaryState(s) !== "ok") return [verdict, verdict, verdict, verdict, verdict];
+  const first = verdict.split(". ")[0].replace(/\.?$/, ".");
+  const approval = s.tokens.find((t) => t.why === "approval");
+  const blocked = approval
+    ? es ? ` El de ${shortIssuer(approval.issuer)} no se puede comprar con una wallet normal.` : ` The one from ${shortIssuer(approval.issuer)} can't be bought with a normal wallet.`
+    : "";
+  const g = s.best?.gapPct;
   const amt = amountText(c.amountUsd);
-  const best = c.best;
-  if (!best || !best.quote.costPerShareUsd) {
-    const none = lang === "es" ? `Ahora no se puede comprar ninguna versión de ${c.stock.ticker} en Solana con ${amt}.` : `No ${c.stock.ticker} version can be bought on Solana right now for ${amt}.`;
-    return [none, none, none, none, none];
-  }
-  const cost = money(best.quote.costPerShareUsd);
-  const gap = c.market === "closed" && best.costGapPct != null && wd ? best.costGapPct : null;
-  const tieNames = c.ties.map((t) => t.row.symbol + (c.ties.filter((x) => x.row.symbol === t.row.symbol).length > 1 ? ` (${t.row.issuer})` : ""));
-  const maxTie = c.ties.length ? money(Math.max(...c.ties.map((t) => t.extraUsd))) : "";
-  const join = (names: string[]) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} ${lang === "es" ? "y" : "and"} ${names.at(-1)}`);
-  const plural = c.ties.length > 1;
-
-  if (lang === "es") {
-    const head = `${best.symbol} es el menor costo total con ${amt}: ${cost} por acción`;
-    const gapPart = gap != null ? `, ${signed(gap)} vs. el cierre est. del ${wd}` : "";
-    const tiesFull = c.ties.length ? ` ${join(tieNames)} ${plural ? "cuestan" : "cuesta"} casi lo mismo (≤${maxTie}).` : "";
-    const tiesShort = c.ties.length ? ` ${tieNames[0]}${c.ties.length > 1 ? ` y ${c.ties.length - 1} más` : ""} ${plural ? "cuestan" : "cuesta"} casi lo mismo.` : "";
-    return [`${head}${gapPart}.${tiesFull}`, `${head}.${tiesFull}`, `${head}.${tiesShort}`, `${head}.`, `${best.symbol}: menor costo total con ${amt}, ${cost}/acción.`];
-  }
-  const head = `${best.symbol} is the lowest total for ${amt}: ${cost}/share`;
-  const gapPart = gap != null ? `, ${signed(gap)} vs ${wd}'s est. close` : "";
-  const tiesFull = c.ties.length ? ` ${join(tieNames)} ${plural ? "cost" : "costs"} about the same (≤${maxTie}).` : "";
-  const tiesShort = c.ties.length ? ` ${tieNames[0]}${c.ties.length > 1 ? ` and ${c.ties.length - 1} other${c.ties.length > 2 ? "s" : ""}` : ""} ${plural ? "cost" : "costs"} about the same.` : "";
-  return [`${head}${gapPart}.${tiesFull}`, `${head}.${tiesFull}`, `${head}.${tiesShort}`, `${head}.`, `${best.symbol}: lowest total for ${amt}, ${cost}/share.`];
+  const price =
+    g != null && Math.abs(g) >= 0.05
+      ? es ? ` Con ${amt} pagas ${Math.abs(g).toFixed(1)}% ${g > 0 ? "sobre" : "bajo"} el cierre estimado.` : ` For ${amt} you pay ${Math.abs(g).toFixed(1)}% ${g > 0 ? "over" : "under"} the estimated close.`
+      : "";
+  const n = s.tokens.filter((t) => t.buyable).length;
+  const m = s.tokens.length;
+  const tiny = es
+    ? `${c.stock.ticker} en Solana: ${n} de ${m} ${m === 1 ? "token se puede" : "tokens se pueden"} comprar con una wallet normal.`
+    : `${c.stock.ticker} on Solana: ${n} of ${m} token${m === 1 ? "" : "s"} can be bought with a normal wallet.`;
+  return [`${verdict}${blocked}${price}`, `${verdict}${blocked}`, verdict, first, tiny];
 }
 
 export function buildSummary(c: CheckData, r: { id: string; root: string; anchored: boolean }, lang: "en" | "es", source?: string): ReceiptSummary {
   const wd = c.reference ? weekday(c.reference.closeAt, lang) : null;
-  const all = lines(c, lang, wd);
+  const all = lines(c, lang);
   let level = all.findIndex((l) => l.length <= MAX_LINE);
   if (level < 0) level = 4;
   const best = c.best;
@@ -83,6 +84,7 @@ export function buildSummary(c: CheckData, r: { id: string; root: string; anchor
       .filter((x) => !x.quote.available)
       .map((x) => ({ symbol: x.symbol, issuer: x.issuer, reason: x.blocked ?? x.quote.reason ?? "no-route" })),
     anchored: r.anchored,
+    answer: { verdict: verdictText(lang, c.summary), canBuy: buyFact(lang, c.summary), issuerCan: issuerFact(lang, c.summary), price: priceFact(lang, c.summary) },
     shortLine: all[level],
     shortLineLevel: level + 1,
     shortLineAlt: all[Math.min(4, level + 1)],

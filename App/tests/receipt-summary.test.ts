@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import type { CheckData } from "@/lib/check";
+import { buildSummary } from "@/lib/receipt-summary";
+import type { Summary, SummaryToken } from "@/lib/summary";
+
+// The line a partner (the bot on X) posts: the check's answer, never a token to buy.
+const tok = (issuer: string, symbol: string, o: Partial<SummaryToken> = {}): SummaryToken => ({
+  issuer, symbol, buyable: true, why: null, powers: { freeze: true, move: true, pause: true }, ...o,
+});
+const nvda: Summary = {
+  ticker: "NVDA", name: "Nvidia", amountUsd: 500, closed: true,
+  tokens: [
+    tok("xStocks", "NVDAx"),
+    tok("Ondo Finance", "NVDAon", { powers: { freeze: true, move: false, pause: true } }),
+    tok("Backpack Securities", "NVDA"),
+    tok("Securitize", "NVDA", { buyable: false, why: "approval" }),
+  ],
+  best: { issuer: "Ondo Finance", symbol: "NVDAon", costPerShareUsd: 128.41, gapPct: 0.4 },
+  spreadUsd: 0.09,
+};
+const check = (summary: Summary): CheckData =>
+  ({ stock: { ticker: summary.ticker, name: summary.name }, amountUsd: summary.amountUsd, market: "closed", reference: null, best: null, ties: [], rows: [], summary }) as unknown as CheckData;
+const seal = { id: "a25a4a83ec70", root: "a25a4a83ec70aea0", anchored: true };
+
+describe("the line a partner posts (lib/receipt-summary.ts)", () => {
+  it("is the check's answer and fits in 180 characters", () => {
+    const es = buildSummary(check(nvda), seal, "es", "x");
+    expect(es.shortLine).toBe("Puedes comprar 3 de los 4 tokens de Nvidia con una wallet normal. En 2 de ellos, el emisor puede sacarlos de tu wallet. El de Securitize no se puede comprar con una wallet normal.");
+    expect(es.shortLine.length).toBeLessThanOrEqual(180);
+    expect(es.url).toBe("https://www.tadashi.app/es/r/a25a4a83ec70?s=x");
+    const en = buildSummary(check(nvda), seal, "en");
+    expect(en.shortLine).toBe("You can buy 3 of the 4 Nvidia tokens with a normal wallet. On 2 of them, the issuer can move the tokens out of your wallet.");
+    expect(en.shortLine.length).toBeLessThanOrEqual(180);
+  });
+
+  it("adds the price fact when there is room", () => {
+    const tsla: Summary = { ...nvda, ticker: "TSLA", name: "Tesla", tokens: nvda.tokens.slice(0, 3) };
+    expect(buildSummary(check(tsla), seal, "es").shortLine).toBe("Puedes comprar los 3 tokens de Tesla con una wallet normal. En 2 de ellos, el emisor puede sacarlos de tu wallet. Con $500 pagas 0.4% sobre el cierre estimado.");
+  });
+
+  it("never says which token to buy or which is cheapest", () => {
+    for (const lang of ["en", "es"] as const) {
+      const s = buildSummary(check(nvda), seal, lang);
+      const text = [s.shortLine, s.shortLineAlt, s.answer.verdict].join(" ");
+      expect(text).not.toMatch(/lowest total|cheapest|menor costo|más barat|best|mejor|recommend|recomend/i);
+    }
+  });
+
+  it("carries the sentence and the three facts for partners that want more than one line", () => {
+    const s = buildSummary(check(nvda), seal, "es");
+    expect(s.answer.verdict).toContain("Puedes comprar 3 de los 4");
+    expect(s.answer.canBuy).toContain("Securitize");
+    expect(s.answer.issuerCan).toContain("congelar");
+    expect(s.answer.price).toContain("cierre estimado");
+  });
+
+  it("says so when no quote arrived, instead of inventing an answer", () => {
+    const down: Summary = { ...nvda, tokens: nvda.tokens.map((t) => ({ ...t, buyable: false, why: "error" as const })), best: null, spreadUsd: null };
+    expect(buildSummary(check(down), seal, "es").shortLine).toBe("No pudimos cotizar NVDA ahora: Jupiter no respondió a tiempo. Eso no dice nada del token.");
+  });
+});
