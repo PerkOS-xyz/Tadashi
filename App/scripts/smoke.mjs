@@ -131,18 +131,25 @@ async function verifyReceipt(id, label) {
   const sig = (html.match(/solscan\.io\/tx\/([1-9A-HJ-NP-Za-km-z]{60,90})/) ?? [])[1];
   if (!sig) return warn(`${label}: not anchored yet`);
   const devnet = /cluster=devnet/.test(html);
-  const rpc = devnet ? "https://api.devnet.solana.com" : "https://api.mainnet-beta.solana.com";
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const res = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [sig, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }] }) }).catch(() => null);
-    const tx = res?.ok ? (await res.json())?.result : null;
-    if (tx) {
-      const memo = JSON.stringify(tx.transaction?.message?.instructions ?? []) + JSON.stringify(tx.meta?.logMessages ?? []);
-      check(tx.meta?.err === null && memo.includes(root), `${label}: the fingerprint is on Solana ${devnet ? "devnet" : "mainnet"}`, sig.slice(0, 16) + "…");
-      return;
+  // Asked the way the Verify button asks: with the site as Origin, on the same nodes and in the same order
+  // (lib/anchor-verify.ts). Some public nodes refuse browser requests, so at least one of them must answer.
+  const nodes = devnet ? ["https://api.devnet.solana.com"] : ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
+  const refused = [];
+  for (const node of nodes) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await fetch(node, { method: "POST", headers: { "content-type": "application/json", origin: "https://www.tadashi.app" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [sig, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }] }) }).catch(() => null);
+      const tx = res?.ok ? (await res.json().catch(() => null))?.result : null;
+      if (tx) {
+        const memos = (tx.transaction?.message?.instructions ?? []).filter((i) => i.program === "spl-memo").map((i) => String(i.parsed));
+        check(tx.meta?.err === null && memos.includes(`tadashi:${root}`), `${label}: the fingerprint is on Solana ${devnet ? "devnet" : "mainnet"}, read as a browser would`, `${new URL(node).host} · ${sig.slice(0, 12)}…`);
+        if (refused.length) ok(`${label}: nodes that refused a browser request`, refused.join(", "));
+        return;
+      }
+      if (res && !res.ok) { refused.push(`${new URL(node).host} (HTTP ${res.status})`); break; }
+      await sleep(3000);
     }
-    await sleep(3000);
   }
-  warn(`${label}: the public Solana node didn't return the transaction (rate limit); try again`);
+  fail(`${label}: no public Solana node returned the transaction to a browser`, refused.join(", "));
 }
 
 await section("A receipt, end to end", async () => {

@@ -9,7 +9,8 @@ import { track } from "@/components/track";
 import { setWalletState } from "@/lib/wallet-store";
 
 const ENV_ID = process.env.NEXT_PUBLIC_DYNAMIC_ENV_ID || "";
-const RPC = process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
+// The official public node refuses requests that come from a browser (HTTP 403); this one accepts them.
+const RPC = process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "https://solana-rpc.publicnode.com";
 
 export default function WalletRoot() {
   if (!ENV_ID) return null;
