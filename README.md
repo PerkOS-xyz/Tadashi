@@ -53,7 +53,7 @@ Around that answer:
 - **What your amount changes:** the same tokens quoted at $50, $500 and $5,000, side by side. It loads when you ask for it, to keep the number of quotes per visit low.
 - **A receipt** you can seal and share: see [Receipts](#receipts).
 - **Sharing:** a card with one fact and no prices, and a ready-to-paste text for chat groups.
-- **A dashboard** after connecting a wallet: your stock tokens valued now and against the last close, in a Basic view (one sentence per holding) or an Expert view (a table).
+- **A check of the tokens you already hold.** Connect a wallet, or paste any wallet address (nothing is connected or signed; what a wallet holds is public on Solana). You get one sentence, for example "You hold 3 stock tokens. On 2 of them, the issuer can move the tokens out of your wallet", then each token with what its issuer can do, its value now and its gap to the last close. Basic view (cards) or Expert view (a table).
 - **Buying** the token you chose, from your own wallet: see [Buying](#buying-optional). It is optional.
 
 The check, the receipt and the dashboard are free. The app is in English and Spanish, and works on a phone.
@@ -287,7 +287,7 @@ Without the optional ones, the check still works; saving receipts and connecting
 | Route | What it returns |
 |---|---|
 | `GET /api/stock/{rwaId}` | Solana tokens of a stock and the close reference (e.g. `/api/stock/nvidia`) |
-| `GET /api/holdings?owner=<address>` | Stock tokens a wallet holds, valued, plus its USDC |
+| `GET /api/holdings?owner=<address>` | Stock tokens a wallet holds, valued, with what each issuer can do, plus its USDC |
 | `POST /api/receipts` | `{ ticker, amount, trade? }` → a stored, hashed, anchored receipt. With a partner key (`x-tadashi-key`) it also returns a short summary, used by the X bot |
 | `POST /api/buy/execute` | Sends a swap your wallet has signed through Jupiter |
 | `GET /api/health` | Status of every provider, the anchor wallet and the buy fee |
@@ -310,13 +310,13 @@ npm run smoke       # read-only smoke test of the live site
 | File | What it proves |
 |---|---|
 | `check.test.ts` | Each token is classified correctly (buyable, approved wallets only, paused, no route, no quote, rules not read); a blocked token is never the "lowest", even with a lower quote; ties |
-| `summary.test.ts` | The sentence and the three facts, in English and Spanish; a missing quote is never called "can't be bought"; no text recommends a token; receipts old and new |
+| `summary.test.ts` | The sentence and the three facts, in English and Spanish; a missing quote is never called "can't be bought"; no text recommends a token; receipts old and new; the sentence for a wallet's holdings |
 | `guard.test.ts` | The data checks and their limits |
 | `solana-rpc.test.ts` | Reads move on to the next node on a rate limit, and a failed read is never taken for "no rules" |
 | `receipt.test.ts` | Deterministic JSON and the fingerprint, checked against Web Crypto (the Verify button) |
 | `anchor-verify.test.ts` | The Verify button's read of Solana: several nodes at once, a refusal is never reported as "not on Solana", the server fallback |
 | `nyse.test.ts` | Market hours, weekends, holidays, early closes, daylight saving time, overnight trading |
-| `holdings.test.ts` | A wallet's tokens valued with the issuer's multiplier |
+| `holdings.test.ts` | A wallet's tokens valued with the issuer's multiplier, with the issuer's powers; an unread mint is never "no powers" |
 | `rules.test.ts` | Countries where buying is blocked, the fee range, free-text requests, the registry of 36 tokens |
 
 **Smoke test** (`App/scripts/smoke.mjs`): against a running site, it checks the pages in both languages, three live checks, the share cards, every API, and a real receipt end to end: the text shown hashes to the fingerprint, and the same fingerprint is in a Memo transaction read from a public Solana node.

@@ -106,7 +106,7 @@ export async function rawBalances(owner: string, mints: Set<string>): Promise<Ma
  */
 export async function verifyBuy(signature: string, wallet: string, mint: string): Promise<bigint | null> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a parsed transaction, read field by field below
-  const tx = await rpcRead<any>("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]).catch(() => null);
+  const tx = await rpcRead<any>("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "confirmed" }]).catch(() => null);
   if (!tx || tx.meta?.err) return null;
   const keys = tx.transaction?.message?.accountKeys as { pubkey: string; signer: boolean }[] | undefined;
   if (!keys?.some((k) => k.pubkey === wallet && k.signer)) return null;

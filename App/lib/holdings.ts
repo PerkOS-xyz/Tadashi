@@ -1,7 +1,7 @@
 import "server-only";
-// A wallet's stock tokens, valued now and set against the last close.
+// A wallet's stock tokens: what the issuer can do with each one (read from the mint), valued now and set against the last close.
 import { jupiter } from "@/lib/adapters/jupiter";
-import { mintUnits, rawBalances, USDC_MINT_ADDRESS } from "@/lib/adapters/solana-rpc";
+import { mintUnits, rawBalances, solanaRpc, USDC_MINT_ADDRESS } from "@/lib/adapters/solana-rpc";
 import { getCompare } from "@/lib/compare";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
@@ -24,6 +24,8 @@ export async function getHoldings(owner: string, now: Date) {
       const units = await mintUnits(mint).catch(() => null);
       const amount = units ? (Number(amt) / 10 ** units.decimals) * units.multiplier : null;
       const compare = await getCompare(stock.ticker, now).catch(() => null);
+      // The same read the check uses. null means the mint could not be read right now, never "no powers".
+      const c = await solanaRpc.controls(mint).catch(() => null);
       const priceUsd = prices.get(mint)?.usdPrice ?? compare?.versions.find((v) => v.mint === mint)?.priceUsd ?? null;
       const ref = compare?.reference?.priceUsd ?? null;
       return {
@@ -37,6 +39,7 @@ export async function getHoldings(owner: string, now: Date) {
         valueUsd: amount != null && priceUsd != null ? amount * priceUsd : null,
         gapPct: ref && priceUsd ? (priceUsd / ref - 1) * 100 : null,
         market: compare?.market ?? null,
+        powers: c ? { freeze: c.canFreeze, pause: c.canPause, move: c.canMoveAnyBalance } : null,
       };
     }),
   );

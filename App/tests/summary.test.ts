@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buyFact, chatText, issuerFact, priceFact, shortIssuer, summaryFromReceipt, summaryState, verdictText, type Summary, type SummaryToken } from "@/lib/summary";
+import { buyFact, chatText, issuerFact, priceFact, shortIssuer, summaryFromReceipt, summaryState, verdictText, walletVerdict, type Summary, type SummaryToken } from "@/lib/summary";
 
 const tok = (issuer: string, symbol: string, o: Partial<SummaryToken> = {}): SummaryToken => ({
   issuer, symbol, buyable: true, why: null, powers: { freeze: true, move: true, pause: true }, ...o,
@@ -118,5 +118,30 @@ describe("the sentence and the three facts (lib/summary.ts)", () => {
     const old = summaryFromReceipt({ ...body, name: undefined, versions: body.versions.map((v) => ({ ...v, powers: undefined })) });
     expect(verdictText("en", old)).toBe("You can buy 2 of the 3 NVDA tokens with a normal wallet.");
     expect(issuerFact("en", old)).toBeNull();
+  });
+});
+
+describe("the sentence for a wallet (lib/summary.ts)", () => {
+  const can = { powers: { freeze: true, move: true, pause: true } };
+  const cant = { powers: { freeze: true, move: false, pause: true } };
+  const unread = { powers: null };
+
+  it("counts in how many holdings the issuer can move the tokens out", () => {
+    expect(walletVerdict("es", [can, cant, can])).toBe("Tienes 3 tokens de acciones. En 2 de ellos, el emisor puede sacarlos de tu wallet.");
+    expect(walletVerdict("en", [can, can])).toBe("You hold 2 stock tokens. On all of them, the issuer can move the tokens out of your wallet.");
+    expect(walletVerdict("es", [cant, cant])).toBe("Tienes 2 tokens de acciones. En ninguno el emisor puede sacarlos de tu wallet.");
+    expect(walletVerdict("en", [cant])).toBe("You hold 1 stock token. The issuer can't move it out of your wallet.");
+  });
+
+  it("talks about \"this wallet\" when the address was pasted, not connected", () => {
+    expect(walletVerdict("es", [can], false)).toBe("Esta wallet tiene 1 token de acción. El emisor puede sacarlo de esta wallet.");
+    expect(walletVerdict("en", [can, cant], false)).toBe("This wallet holds 2 stock tokens. On 1 of them, the issuer can move the tokens out of this wallet.");
+  });
+
+  it("never turns unread rules into a claim", () => {
+    expect(walletVerdict("es", [unread])).toBe("Tienes 1 token de acción. No pudimos leer sus reglas en Solana ahora.");
+    expect(walletVerdict("es", [cant, unread])).toBe("Tienes 2 tokens de acciones. Leímos las reglas de 1 de los 2. En ese, el emisor no puede sacarlo de tu wallet.");
+    expect(walletVerdict("en", [can, can, unread])).toBe("You hold 3 stock tokens. We could read the rules of 2 of the 3. On all of those, the issuer can move the tokens out of your wallet.");
+    expect(walletVerdict("es", [can, cant, unread])).toBe("Tienes 3 tokens de acciones. Leímos las reglas de 2 de los 3. En 1 de esos, el emisor puede sacarlos de tu wallet.");
   });
 });

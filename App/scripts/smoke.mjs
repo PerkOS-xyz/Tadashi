@@ -101,6 +101,16 @@ await section("APIs", async () => {
   check(market.data?.rows?.length === 10 && ["open", "closed"].includes(market.data?.market?.status), "the market board", market.data?.market?.status);
   const hold = await json("/api/holdings?owner=6jZ5cZtcPkCyUea1A9dgtKSLxKTi9rokpEweaufYzADW");
   check(hold.status === 200 && Array.isArray(hold.data?.holdings), "holdings of a public address", `HTTP ${hold.status} ${hold.status === 200 ? "" : String(hold.body).slice(0, 120)}`);
+  // A public wallet that held stock tokens on 14 Dec 2026. If it sold them, this is a warning, not a failure.
+  const held = await json("/api/holdings?owner=CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED");
+  const hs = held.data?.holdings ?? [];
+  if (held.status !== 200) fail("a wallet with stock tokens", `HTTP ${held.status}`);
+  else if (!hs.length) warn("a wallet with stock tokens", "the sample wallet holds none now; pick another one");
+  else {
+    ok("a wallet with stock tokens", `${hs.length} tokens, $${Math.round(held.data.totalUsd)}`);
+    check(hs.every((h) => h.valueUsd > 0 && h.amount > 0), "every holding has an amount and a value");
+    check(hs.some((h) => h.powers && typeof h.powers.move === "boolean"), "holdings say what the issuer can do", `${hs.filter((h) => h.powers).length} of ${hs.length} read`);
+  }
   const badAddr = await json("/api/holdings?owner=not-an-address");
   check(badAddr.status === 400, "holdings rejects a bad address", `HTTP ${badAddr.status}`);
   const buy = await json("/api/buy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ticker: "NVDA", amount: 500 }) });

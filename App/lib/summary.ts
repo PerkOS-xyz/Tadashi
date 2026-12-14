@@ -157,6 +157,34 @@ export function priceFact(lang: Lang, s: Summary): string | null {
   return parts.join(" ");
 }
 
+/** The one sentence for a wallet: how many stock tokens it holds, and in how many the issuer can move them out. */
+export function walletVerdict(lang: Lang, held: { powers: TokenPowers | null }[], own = true): string {
+  const es = lang === "es";
+  const n = held.length;
+  const known = held.filter((h) => h.powers);
+  const m = known.length;
+  const k = known.filter((h) => h.powers!.move).length;
+  const w = es ? (own ? "tu wallet" : "esta wallet") : own ? "your wallet" : "this wallet";
+  const first = es
+    ? `${own ? "Tienes" : "Esta wallet tiene"} ${n} ${n === 1 ? "token de acción" : "tokens de acciones"}.`
+    : `${own ? "You hold" : "This wallet holds"} ${n} stock token${n === 1 ? "" : "s"}.`;
+  // Rules that could not be read are never counted as "the issuer can't".
+  if (!m) return es ? `${first} No pudimos leer sus reglas en Solana ahora.` : `${first} We couldn't read their rules on Solana right now.`;
+  const all = m === n;
+  const lead = all ? "" : es ? ` Leímos las reglas de ${m} de los ${n}.` : ` We could read the rules of ${m} of the ${n}.`;
+  const one = es
+    ? `${all ? "El" : "En ese, el"} emisor ${k ? "puede" : "no puede"} sacarlo de ${w}.`
+    : `${all ? "The" : "On that one, the"} issuer ${k ? "can" : "can't"} move it out of ${w}.`;
+  const many = es
+    ? k === 0 ? `En ninguno${all ? "" : " de esos"} el emisor puede sacarlos de ${w}.`
+      : k === m ? `En todos${all ? "" : " esos"}, el emisor puede sacarlos de ${w}.`
+      : `En ${k} de ${all ? "ellos" : "esos"}, el emisor puede sacarlos de ${w}.`
+    : k === 0 ? `On none of ${all ? "them" : "those"} can the issuer move the tokens out of ${w}.`
+      : k === m ? `On all of ${all ? "them" : "those"}, the issuer can move the tokens out of ${w}.`
+      : `On ${k} of ${all ? "them" : "those"}, the issuer can move the tokens out of ${w}.`;
+  return `${first}${lead} ${m === 1 ? one : many}`;
+}
+
 /** A short text for a chat group: what the check found, then the link. */
 export function chatText(lang: Lang, s: Summary): string {
   const es = lang === "es";

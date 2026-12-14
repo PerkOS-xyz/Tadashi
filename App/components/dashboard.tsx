@@ -13,6 +13,7 @@ import type { Board } from "@/lib/market-board";
 import { useWallet, walletEnabled } from "@/lib/wallet-store";
 import { dict, gapPhrase, shares, type Lang } from "@/lib/i18n";
 import type { HoldingsData } from "@/lib/holdings";
+import { walletVerdict } from "@/lib/summary";
 import type { TokenBoard } from "@/lib/token-board";
 import { stockMatches, tokenMatches } from "@/lib/token-search";
 
@@ -29,10 +30,29 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
   const t = dict(lang);
   const wallet = useWallet();
   const { connect } = wallet;
-  // Local development only: ?preview=<address> shows any wallet's dashboard without connecting it.
-  const preview = useSyncExternalStore(noSubscribe, readPreview, () => null);
-  const address = preview ?? wallet.address;
-  const ready = Boolean(preview) || wallet.ready;
+  // Any wallet can be checked without connecting it: what an address holds is public on Solana.
+  // It comes from ?wallet=<address> (a link someone shared) or from the field below.
+  const fromUrl = useSyncExternalStore(noSubscribe, readWalletParam, () => null);
+  const [typed, setTyped] = useState<string | null>(null); // "" means the pasted wallet was closed
+  const pasted = typed === "" ? null : (typed ?? fromUrl);
+  const own = !pasted;
+  const address = pasted ?? wallet.address;
+  const ready = Boolean(pasted) || wallet.ready;
+  const [draft, setDraft] = useState("");
+  const [badAddress, setBadAddress] = useState(false);
+  const openWallet = (e: React.FormEvent) => {
+    e.preventDefault();
+    const a = draft.trim();
+    if (!SOLANA_ADDRESS.test(a)) { setBadAddress(true); return; }
+    setBadAddress(false);
+    setTyped(a);
+    try { window.history.replaceState(null, "", `?wallet=${a}`); } catch { /* the page still works without the link */ }
+  };
+  const closeWallet = () => {
+    setTyped("");
+    setDraft("");
+    try { window.history.replaceState(null, "", window.location.pathname); } catch { /* same */ }
+  };
 
   const storedView = useSyncExternalStore(noSubscribe, readStoredView, () => null);
   const [chosen, setChosen] = useState<View | null>(null);
@@ -90,7 +110,8 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
   const header = (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="font-display text-4xl font-bold sm:text-5xl">{t.dashTitle}</h1>
+        <h1 className="font-display text-4xl font-bold sm:text-5xl">{own || !address ? t.dashTitle : t.dashOther(`${address.slice(0, 4)}…${address.slice(-4)}`)}</h1>
+        {!own && <button type="button" onClick={closeWallet} className="mt-2 text-sm text-purple-light hover:underline">← {t.dashOtherClear}</button>}
         <ShareButton className="mt-3" path={`/${lang}/app`} text={t.shareDashText} copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied }} />
       </div>
       <div className="relative flex rounded-lg border border-line bg-panel/60 p-1 text-sm" role="tablist">
@@ -191,6 +212,22 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
       <section className="beam relative mt-6 flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-line bg-panel/80 p-6 shadow-[0_0_80px_-30px_var(--sol-purple)]">
         <p className="max-w-xl text-mute">{t.dashConnectFirst}</p>
         <button type="button" onClick={connect} className="btn-shine rounded-md bg-sol-purple px-4 py-2 font-medium text-white hover:bg-sol-purple/85">{t.connect}</button>
+        <form onSubmit={openWallet} className="w-full border-t border-line pt-4">
+          <label htmlFor="paste-wallet" className="block text-sm text-mute">{t.dashPaste}</label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <input
+              id="paste-wallet"
+              value={draft}
+              onChange={(e) => { setDraft(e.target.value); setBadAddress(false); }}
+              placeholder={t.dashPastePlaceholder}
+              autoComplete="off"
+              spellCheck={false}
+              className="num min-w-0 flex-1 rounded-md border border-line bg-ink px-3 py-2 text-sm outline-none placeholder:text-mute focus:border-sol-purple/60"
+            />
+            <button type="submit" className="rounded-md border border-line px-4 py-2 text-sm hover:border-mute">{t.dashPasteGo}</button>
+          </div>
+          {badAddress && <p className="mt-2 text-sm text-amber-300" role="alert">{t.dashPasteBad}</p>}
+        </form>
       </section>,
     );
   }
@@ -201,13 +238,16 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
     return shell(
       <section className="beam relative mt-6 overflow-hidden rounded-2xl border border-line bg-panel/80 p-6 shadow-[0_0_80px_-30px_var(--sol-purple)]">
         <span className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-sol-purple/20 blur-3xl" aria-hidden />
-        <p className="max-w-2xl text-lg">{t.dashNone}</p>
+        <p className="max-w-2xl text-lg">{own ? t.dashNone : t.dashEmpty}</p>
         <p className="num mt-3 text-4xl font-medium text-mute"><NumberFlow value={0} format={{ style: "currency", currency: "USD" }} /></p>
       </section>,
     );
   }
 
   const gapWord = (g: number) => gapPhrase(lang, g);
+  // What the issuer can do with a held token, read from its mint. null: the mint could not be read right now.
+  const issuerCan = (h: (typeof data.holdings)[number]) =>
+    h.powers ? [h.powers.freeze && t.ctrlFreeze, h.powers.move && t.ctrlMove, h.powers.pause && t.ctrlPause].filter(Boolean).join(" · ") || t.ctrlNone : null;
   // The portfolio's 24h move: each holding's move, weighted by its value now.
   const weighted = data.holdings.reduce(
     (acc, h) => {
@@ -229,7 +269,8 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
       {/* Portfolio panel: total that counts up, 24h move, and the allocation bar growing by stock. */}
       <section className="beam relative mt-6 overflow-hidden rounded-2xl border border-line bg-panel/80 p-6 shadow-[0_0_80px_-30px_var(--sol-purple)]">
         <span className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-sol-purple/20 blur-3xl" aria-hidden />
-        <p className="text-sm text-mute">{t.dashTotalShort(data.holdings.length)}</p>
+        <p className="max-w-2xl font-display text-xl leading-snug sm:text-2xl">{walletVerdict(lang, data.holdings, own)}</p>
+        <p className="mt-4 text-sm text-mute">{t.dashTotalShort(data.holdings.length)}</p>
         <p className="mt-1 flex flex-wrap items-baseline gap-3">
           <span className="num text-4xl font-medium sm:text-5xl"><NumberFlow value={data.totalUsd} format={money} /></span>
           {portfolioMove != null && <Move value={portfolioMove} className="text-base" />}
@@ -277,6 +318,12 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
                       </span>
                       <Move value={c} className="text-xs" />
                     </div>
+                    <p className="mt-3">
+                      {h.powers
+                        ? <span className={`rounded px-1.5 py-0.5 text-xs ${h.powers.move ? "bg-amber-400/15 text-amber-300" : "bg-line text-paper"}`}>{h.powers.move ? (own ? t.tagMove : t.tagMoveOther) : own ? t.tagNoMove : t.tagNoMoveOther}</span>
+                        : <span className="rounded bg-line px-1.5 py-0.5 text-xs text-paper">{t.dashRulesUnread}</span>}
+                    </p>
+                    {issuerCan(h) && <p className="mt-2 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {issuerCan(h)}</p>}
                     <p className="num mt-3 text-2xl">{h.valueUsd != null ? <NumberFlow value={h.valueUsd} format={money} /> : "—"}</p>
                     <p className="mt-1 text-sm text-mute">
                       {h.amount != null ? `${shares(lang, h.amount)} ${h.symbol}` : ""}
@@ -293,7 +340,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
           </motion.ul>
         ) : (
           <motion.div key="expert" className="mt-6 overflow-x-auto rounded-xl border border-line" exit={reduce ? undefined : { opacity: 0, y: -6 }} {...enter(0)}>
-            <table className="w-full min-w-[720px] text-left text-sm">
+            <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="bg-panel/80 text-xs uppercase tracking-wider text-mute">
                 <tr className="border-b border-line">
                   <th className="px-4 py-3 font-normal">{t.colHolding}</th>
@@ -302,6 +349,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
                   <th className="px-4 py-3 text-right font-normal">{t.colPrice}</th>
                   <th className="px-4 py-3 text-right font-normal">{t.colValue}</th>
                   <th className="px-4 py-3 font-normal">{t.colVsClose}</th>
+                  <th className="px-4 py-3 font-normal">{t.colIssuerCan}</th>
                 </tr>
               </thead>
               <tbody>
@@ -318,6 +366,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
                     <td className="num px-4 py-3 text-right">{h.priceUsd != null ? <NumberFlow value={h.priceUsd} format={money} /> : "—"}</td>
                     <td className="num px-4 py-3 text-right">{h.valueUsd != null ? <NumberFlow value={h.valueUsd} format={money} /> : "—"}</td>
                     <td className="px-4 py-3">{h.market === "closed" ? <Gap value={h.gapPct} /> : <Move value={changeOf(h.ticker)} className="text-xs" />}</td>
+                    <td className="px-4 py-3 text-xs text-paper">{issuerCan(h) ?? t.dashRulesUnread}</td>
                   </motion.tr>
                 ))}
               </tbody>
@@ -337,9 +386,10 @@ function spotMove(e: React.PointerEvent<HTMLElement>) {
 }
 
 const noSubscribe = () => () => {};
-function readPreview(): string | null {
-  if (process.env.NODE_ENV !== "development") return null;
-  return new URLSearchParams(window.location.search).get("preview");
+const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+function readWalletParam(): string | null {
+  const a = new URLSearchParams(window.location.search).get("wallet") ?? "";
+  return SOLANA_ADDRESS.test(a) ? a : null;
 }
 function readStoredView(): string | null {
   try { return localStorage.getItem(VIEW_KEY); } catch { return null; }

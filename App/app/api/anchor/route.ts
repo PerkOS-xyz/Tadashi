@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   const sig = url.searchParams.get("sig") ?? "";
   const network = url.searchParams.get("network") === "devnet" ? "devnet" : "mainnet";
   if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) return Response.json({ error: "invalid signature" }, { status: 400 });
-  const params = [sig, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }];
+  const params = [sig, { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "confirmed" }];
   try {
     type Tx = { meta?: { err?: unknown } | null; transaction?: { message?: { instructions?: { program?: string; parsed?: unknown }[] } } } | null;
     let tx: Tx;

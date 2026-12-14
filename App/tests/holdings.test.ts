@@ -5,6 +5,7 @@ const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const NVDAX = "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh";
 const balances = new Map<string, bigint>();
 let asked: string[] = [];
+let controls: Record<string, unknown> | null = { canFreeze: true, canPause: true, canMoveAnyBalance: true, transferHookActive: false, frozenByDefault: false, paused: false };
 
 vi.mock("@/lib/adapters/solana-rpc", () => ({
   USDC_MINT_ADDRESS: USDC,
@@ -13,6 +14,7 @@ vi.mock("@/lib/adapters/solana-rpc", () => ({
     return new Map(balances);
   },
   mintUnits: async () => ({ decimals: 8, multiplier: 1.002 }),
+  solanaRpc: { controls: async () => controls },
 }));
 vi.mock("@/lib/adapters/jupiter", () => ({ jupiter: { prices: async () => new Map([[NVDAX, { usdPrice: 128 }]]) } }));
 vi.mock("@/lib/compare", () => ({ getCompare: async () => ({ market: "closed", reference: { priceUsd: 127.5 }, versions: [] }) }));
@@ -44,6 +46,22 @@ describe("a wallet's stock tokens (lib/holdings.ts)", () => {
     expect(nvda.valueUsd).toBeCloseTo(256.512, 6);
     expect(nvda.gapPct).toBeCloseTo((128 / 127.5 - 1) * 100, 6);
     expect(h.totalUsd).toBeCloseTo(256.512, 6);
+  });
+
+  it("says what the issuer can do with each holding, read from the mint", async () => {
+    balances.clear();
+    balances.set(NVDAX, BigInt(200_000_000));
+    const h = await getHoldings(OWNER, new Date());
+    expect(h.holdings[0].powers).toEqual({ freeze: true, pause: true, move: true });
+  });
+
+  it("does not turn an unread mint into \"no powers\"", async () => {
+    balances.clear();
+    balances.set(NVDAX, BigInt(200_000_000));
+    controls = null;
+    const h = await getHoldings(OWNER, new Date());
+    expect(h.holdings[0].powers).toBeNull();
+    controls = { canFreeze: true, canPause: true, canMoveAnyBalance: true, transferHookActive: false, frozenByDefault: false, paused: false };
   });
 
   it("leaves out dust under one cent", async () => {

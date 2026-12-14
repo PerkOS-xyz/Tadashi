@@ -45,7 +45,7 @@ export async function findAnchor(
         method: "POST",
         headers: { "content-type": "application/json" },
         signal: timeout(timeoutMs),
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }] }),
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "confirmed" }] }),
       });
       if (!res.ok) return "none"; // refused or rate-limited: this node told us nothing
       const body = (await res.json()) as { result?: ParsedTx | null; error?: unknown };
