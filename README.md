@@ -20,6 +20,7 @@
 - [How Solana is used](#how-solana-is-used)
 - [Architecture](#architecture)
 - [Run it](#run-it)
+- [Tests](#tests)
 - [What's new since Dec 1](#whats-new-since-dec-1)
 
 ## The problem
@@ -49,7 +50,7 @@ Around that answer:
 
 - **One card per issuer** ("the Ondo one", "the xStocks one") with facts as tags. No token is called "recommended". "Lowest total cost right now" only appears when the difference is more than a tie.
 - **Tadashi's checks** (`App/lib/guard.ts`, Tadashi's own rules): do the tokens agree with each other (within 5%), does each live quote match its listed price (within 10%, which catches a stale price or a bad split), is there enough depth for the amount (price impact under 1%), and, while the market is open, is each token near the close. A token that fails is marked "Check before buying", with the reason.
-- **What your amount changes:** the same tokens quoted at $50, $500 and $5,000, side by side.
+- **What your amount changes:** the same tokens quoted at $50, $500 and $5,000, side by side. It loads when you ask for it, to keep the number of quotes per visit low.
 - **A receipt** you can seal and share: see [Receipts](#receipts).
 - **Sharing:** a card with one fact and no prices, and a ready-to-paste text for chat groups.
 - **A dashboard** after connecting a wallet: your stock tokens valued now and against the last close, in a Basic view (one sentence per holding) or an Expert view (a table).
@@ -81,11 +82,13 @@ flowchart TD
 
 ### How each token is classified
 
-A quote alone is not enough: if new holders start frozen or transfers are paused, a normal wallet can't receive the token even when a price exists. And a quote that never arrived says nothing about the token, so it is never shown as "can't be bought".
+A quote alone is not enough: if new holders start frozen or transfers are paused, a normal wallet can't receive the token even when a price exists. A quote that never arrived says nothing about the token, so it is never shown as "can't be bought". And a token whose rules could not be read is never counted as "can be bought".
 
 ```mermaid
 flowchart TD
-    S["One token of the stock"] --> Q1{"Does the mint create<br/>new accounts frozen?"}
+    S["One token of the stock"] --> Q0{"Could the token's rules<br/>be read on Solana?"}
+    Q0 -- no --> R0["Unknown:<br/>rules not read right now.<br/>Never counted as buyable"]
+    Q0 -- yes --> Q1{"Does the mint create<br/>new accounts frozen?"}
     Q1 -- yes --> R1["Can't buy:<br/>issuer-approved wallets only"]
     Q1 -- no --> Q2{"Are transfers paused?"}
     Q2 -- yes --> R2["Can't buy:<br/>transfers paused"]
@@ -102,6 +105,7 @@ The reasons, as the app words them:
 - **Transfers paused** by the issuer.
 - **No route on Jupiter** right now, not from a pool and not from a market maker.
 - **No quote right now:** Jupiter didn't answer in time. This is not a fact about the token.
+- **Rules not read right now:** no Solana node answered. Also not a fact about the token; it is shown apart, with "Try again".
 
 The code is in `App/lib/check.ts` (the check), `App/lib/summary.ts` (the sentence and the three facts, in both languages) and `App/lib/guard.ts` (the data checks).
 
@@ -202,7 +206,7 @@ All calls run on the server (`App/lib/adapters/coingecko.ts`, `App/lib/order-flo
 | What | How |
 |---|---|
 | Cost for your amount | A real Jupiter quote (Swap API v2) from USDC to each token, so the price per share includes route and pool depth |
-| Which tokens can be bought | The mint is read with `getAccountInfo` (Token-2022 extensions): frozen-by-default accounts, permanent delegate, pausable transfers |
+| Which tokens can be bought | The mint is read with `getAccountInfo` (Token-2022 extensions): frozen-by-default accounts, permanent delegate, pausable transfers. Reads try each configured node in turn and are only cached when a node answered |
 | Buying | The server builds an unsigned Jupiter swap; the user's wallet (Dynamic) signs and sends it. Tadashi never holds keys or funds |
 | Verifying a buy | `getTransaction` confirms the swap on chain before it goes into a receipt |
 | Dashboard | `getTokenAccountsByOwner` (SPL and Token-2022) lists the stock tokens and USDC a wallet holds |
@@ -249,6 +253,7 @@ Provider calls run on the server only (`import "server-only"`); keys never reach
 | `Contracts/` | Solana programs (receipts use the Memo program today) |
 | `Docs/` | Mockups and screenshots |
 | `Scripts/` | Research scripts (weekend premium) |
+| `.github/workflows/` | Tests on every push, and a health check of the live site every 15 minutes |
 
 In `App/lib/`, the pieces of a check: `check.ts` (quotes and rules per token), `summary.ts` (the sentence and the three facts), `guard.ts` (data checks), `receipt.ts` (hash and store), `market/nyse.ts` (calendar), `registry/solana-versions.ts` (the 36 tokens).
 
@@ -270,7 +275,7 @@ Open http://localhost:3000.
   - `ANCHOR_SECRET_KEY` and `ANCHOR_NETWORK` (`devnet` or `mainnet`) for anchoring receipts;
   - `JUPITER_API_KEY` for higher Jupiter rate limits;
   - `TADASHI_REFERRAL_ACCOUNT` and `TADASHI_FEE_BPS` for the buy fee (no fee if unset);
-  - `SOLANA_RPC_URL` for your own RPC.
+  - `SOLANA_RPC_URL` for your own Solana RPC. Recommended for anything public: without it the app uses public nodes, which rate-limit.
 
 Without the optional ones, the check still works; saving receipts and connecting a wallet are turned off.
 
@@ -285,6 +290,39 @@ Without the optional ones, the check still works; saving receipts and connecting
 | `GET /api/health` | Status of every provider, the anchor wallet and the buy fee |
 | `POST /api/buy` | An unsigned Jupiter swap for your wallet (blocked for US visitors) |
 | `GET /api/cron/close-snapshot` | The close-history job (needs `CRON_SECRET`) |
+
+## Tests
+
+```bash
+cd App
+npm test            # unit tests: no network, providers are mocked
+npm run typecheck   # Next route types, then tsc
+npm run lint
+npm run smoke       # read-only smoke test of the live site
+```
+
+**Unit tests** (`App/tests/`, Vitest) cover the logic of a check:
+
+| File | What it proves |
+|---|---|
+| `check.test.ts` | Each token is classified correctly (buyable, approved wallets only, paused, no route, no quote, rules not read); a blocked token is never the "lowest", even with a lower quote; ties |
+| `summary.test.ts` | The sentence and the three facts, in English and Spanish; a missing quote is never called "can't be bought"; no text recommends a token; receipts old and new |
+| `guard.test.ts` | The data checks and their limits |
+| `solana-rpc.test.ts` | Reads move on to the next node on a rate limit, and a failed read is never taken for "no rules" |
+| `receipt.test.ts` | Deterministic JSON and the fingerprint, checked against Web Crypto (the Verify button) |
+| `nyse.test.ts` | Market hours, weekends, holidays, early closes, daylight saving time, overnight trading |
+| `holdings.test.ts` | A wallet's tokens valued with the issuer's multiplier |
+| `rules.test.ts` | Countries where buying is blocked, the fee range, free-text requests, the registry of 36 tokens |
+
+**Smoke test** (`App/scripts/smoke.mjs`): against a running site, it checks the pages in both languages, three live checks, the share cards, every API, and a real receipt end to end: the text shown hashes to the fingerprint, and the same fingerprint is in a Memo transaction read from a public Solana node.
+
+```bash
+node scripts/smoke.mjs                         # https://www.tadashi.app
+node scripts/smoke.mjs http://localhost:3000   # a local server
+node scripts/smoke.mjs --receipt               # also creates one real receipt and verifies it
+```
+
+**On every push**, GitHub Actions runs lint, types and the unit tests (`.github/workflows/test.yml`). A second workflow reads `/api/health` on the live site every 15 minutes (`.github/workflows/health.yml`).
 
 ## What's next
 
