@@ -33,17 +33,35 @@ There is no free stock-price source that allows showing prices in a public app, 
 
 Tadashi also keeps its **own history**: every 5 minutes from 30 minutes before to 15 minutes after each close, a cron job saves the Jupiter price of all 36 tracked Solana versions.
 
-## Data
+## How CoinGecko API is used
 
-| What | Source |
+CoinGecko is where Tadashi learns which tokens exist for each stock and what they trade at. Every screen with a price says "CoinGecko" next to the data.
+
+| Endpoint | What it drives in the app |
 |---|---|
-| Which tokens track each stock, issuer and mint | CoinGecko `GET /rwas/{id}?tokens=true` (seeded into `App/lib/registry/solana-versions.ts`) |
-| Listed price and 24h volume of each version | CoinGecko `GET /coins/markets` |
-| Price at the close (the reference) | CoinGecko `GET /coins/{id}/market_chart/range` |
-| Cost for your amount, and the buy | Jupiter quote and swap API |
-| Live prices for the close history | Jupiter Price API v3 |
-| Mint controls, decimals, balances, buy verification | Solana mainnet JSON-RPC |
-| Receipt anchor | Solana Memo program (devnet for now) |
+| `GET /rwas/{id}?tokens=true` | The list of tokenized versions of each stock: issuer, CoinGecko id and Solana mint. It seeds `App/lib/registry/solana-versions.ts` (36 Solana versions of 10 stocks) |
+| `GET /coins/markets` | Listed price and 24h volume of each version in the comparison, and the "most traded" marker |
+| `GET /coins/{id}/market_chart/range` | The price of each version at 4:00 pm ET, used to measure the last close (see above) |
+| `GET /rwas/{id}/market_chart` | The 1-day and 7-day charts of each stock on the landing page and the stock page |
+| `GET /coins/{id}/market_chart` | The 1-day chart of a single version |
+| `GET /onchain/networks/solana/tokens/{mint}/trades` | Live order flow: the latest real DEX trades of the tracked stock tokens on Solana |
+| `GET /ping` | Health check (`/api/health`) |
+
+All calls run on the server (`App/lib/adapters/coingecko.ts`, `App/lib/order-flow.ts`) with responses cached; the key never reaches the browser. The "cheapest version" and gap labels are Tadashi's own calculations, not CoinGecko ratings.
+
+## How Solana is used
+
+| What | How |
+|---|---|
+| Cost for your amount | A real Jupiter quote (Swap API v2) from USDC to each version, so the price per share includes route and pool depth |
+| Which versions can be bought | The mint is read with `getAccountInfo` (Token-2022 extensions): frozen-by-default accounts, permanent delegate, pausable transfers |
+| Buying | The server builds an unsigned Jupiter swap; the user's wallet (Dynamic) signs and sends it. Tadashi never holds keys or funds |
+| Verifying a buy | `getTransaction` confirms the swap on chain before it goes into a receipt |
+| Dashboard | `getTokenAccountsByOwner` (SPL and Token-2022) lists the stock tokens and USDC a wallet holds |
+| Receipts | The SHA-256 hash of each check is written with the Memo program on **Solana mainnet**; `/r/<id>` links to the transaction and re-checks the hash in the browser |
+| Close history | Jupiter Price API v3, every 5 minutes around each close, for all 36 versions |
+
+**Fee.** Buys through Tadashi carry a 0.5% fee, taken by Jupiter's referral program and included in the price shown before you sign. Comparing, receipts and the dashboard are free.
 
 ## Architecture
 
@@ -83,7 +101,9 @@ Open http://localhost:3000.
 - **Optional:**
   - `KV_REST_API_URL` / `KV_REST_API_TOKEN` for receipts and the close history;
   - `NEXT_PUBLIC_DYNAMIC_ENV_ID` for wallet connect;
-  - `ANCHOR_SECRET_KEY` for anchoring receipts;
+  - `ANCHOR_SECRET_KEY` and `ANCHOR_NETWORK` (`devnet` or `mainnet`) for anchoring receipts;
+  - `JUPITER_API_KEY` for higher Jupiter rate limits;
+  - `TADASHI_REFERRAL_ACCOUNT` and `TADASHI_FEE_BPS` for the buy fee (no fee if unset);
   - `SOLANA_RPC_URL` for your own RPC.
 
 Without the optional ones, comparing still works; saving receipts and connecting a wallet are turned off.
