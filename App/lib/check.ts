@@ -4,13 +4,12 @@ import { coingecko } from "@/lib/adapters/coingecko";
 import { jupiterQuotes } from "@/lib/adapters/jupiter";
 import { solanaRpc } from "@/lib/adapters/solana-rpc";
 import { getCompare } from "@/lib/compare";
+import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
 import type { SwapQuote } from "@/lib/core/types";
 import { dataChecks } from "@/lib/guard";
 import type { Summary } from "@/lib/summary";
 
-export const AMOUNTS = [50, 500, 5000] as const;
-export const MIN_AMOUNT = 10;
-export const MAX_AMOUNT = 100_000;
+export { AMOUNTS, MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
 
 /** The amount to check, kept inside the range; `adjusted` says the visitor asked for something else. */
 export function parseAmount(raw: string | string[] | undefined): { amount: number; adjusted: boolean } {

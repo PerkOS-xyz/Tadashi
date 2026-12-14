@@ -8,7 +8,7 @@ export function NavTabs({ lang, labels }: { lang: string; labels: { market: stri
   const onDash = path.startsWith(`/${lang}/app`);
   const onHow = path.startsWith(`/${lang}/how`);
   // Contact and Terms belong to no tab.
-  const onMarket = !onDash && !onHow && !/^\/[a-z]{2}\/(contact|terms)(\/|$)/.test(path);
+  const onMarket = !onDash && !onHow && !/^\/[a-z]{2}\/(contact|terms|developers)(\/|$)/.test(path);
   const tab = (href: string, label: string, active: boolean) => (
     <Link
       href={href}
@@ -33,7 +33,7 @@ export function MobileNav({ lang, labels }: { lang: string; labels: { market: st
   const onDash = path.startsWith(`/${lang}/app`);
   const onHow = path.startsWith(`/${lang}/how`);
   // Contact and Terms belong to no tab.
-  const onMarket = !onDash && !onHow && !/^\/[a-z]{2}\/(contact|terms)(\/|$)/.test(path);
+  const onMarket = !onDash && !onHow && !/^\/[a-z]{2}\/(contact|terms|developers)(\/|$)/.test(path);
   const tab = (href: string, label: string, active: boolean) => (
     <Link
       href={href}

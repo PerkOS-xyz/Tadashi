@@ -4,6 +4,7 @@
 //   node scripts/smoke.mjs                      → https://www.tadashi.app
 //   node scripts/smoke.mjs http://localhost:3000
 //   node scripts/smoke.mjs --receipt            → also creates one real receipt and verifies it (writes to the store and to Solana)
+//   TADASHI_API_KEY=tds_… node scripts/smoke.mjs → also checks the paid API's real answers (4 calls counted on that key)
 import { createHash } from "node:crypto";
 
 const args = process.argv.slice(2);
@@ -51,7 +52,7 @@ await section("Pages", async () => {
   check(robots.status === 200 && /sitemap/i.test(robots.body), "robots.txt");
   const map = await get("/sitemap.xml");
   const urls = (map.body.match(/<loc>/g) ?? []).length;
-  check(map.status === 200 && urls >= 28, "sitemap.xml", `${urls} urls`);
+  check(map.status === 200 && urls >= 30, "sitemap.xml", `${urls} urls`);
   for (const [path, words] of [
     ["/en/how", ["Can you buy it?", "What can the issuer do?", "estimated close", "fee"]],
     ["/es/how", ["¿Se puede comprar?", "¿Qué puede hacer el emisor?", "cierre estimado", "comisión"]],
@@ -59,13 +60,16 @@ await section("Pages", async () => {
     ["/es/contact", ["contact@perkos.xyz", "PerkOS LLC"]],
     ["/en/terms", ["Not financial advice", "US persons", "PerkOS LLC"]],
     ["/es/terms", ["No es asesoría financiera", "personas de EE. UU.", "PerkOS LLC"]],
+    ["/en/developers", ["/api/v1/check", "/api/v1/tokens", "/api/v1/wallet/", "/api/v1/usage", "$49", "$149", "contact@perkos.xyz"]],
+    ["/es/developers", ["/api/v1/check", "Planes", "$49", "$149", "llamadas al mes", "contact@perkos.xyz"]],
   ]) {
     const r = await get(path);
     const text = unescape(r.body);
     const missing = words.filter((w) => !text.includes(w));
-    check(r.status === 200 && !missing.length && !text.includes("{fee}"), path, missing.length ? `missing: ${missing.join(", ")}` : `HTTP ${r.status}`);
+    const leftover = /\{fee\}|\{(trial|starter|pro)\.\w+\}|\{stocks\}|\{tokens\}/.test(text);
+    check(r.status === 200 && !missing.length && !leftover, path, missing.length ? `missing: ${missing.join(", ")}` : leftover ? "a placeholder was left unfilled" : `HTTP ${r.status}`);
   }
-  check(["/en/how", "/en/contact", "/en/terms"].every((h) => en.body.includes(`href="${h}"`)), "the landing links to How it works, Contact and Terms");
+  check(["/en/how", "/en/contact", "/en/terms", "/en/developers"].every((h) => en.body.includes(`href="${h}"`)), "the landing links to How it works, Contact, Terms and the API");
   const unknown = await get("/en/s/ZZZZ");
   check(unknown.status === 404, "an unknown stock answers 404", `HTTP ${unknown.status}`);
 });
@@ -175,6 +179,38 @@ async function verifyReceipt(id, label) {
   }
   fail(`${label}: no public Solana node returned the transaction to a browser`, refused.join(", "));
 }
+
+await section("The paid API (/api/v1)", async () => {
+  const spec = await json("/api/v1/openapi.json");
+  const paths = Object.keys(spec.data?.paths ?? {});
+  check(spec.status === 200 && paths.length === 5 && paths.includes("/api/v1/check"), "openapi.json", `${paths.length} routes`);
+  for (const path of ["/api/v1/check?ticker=NVDA&amount=500", "/api/v1/tokens", "/api/v1/tokens/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", "/api/v1/wallet/CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED", "/api/v1/usage"]) {
+    const r = await json(path);
+    check(r.status === 401 && r.data?.error?.code === "unauthorized", `closed without a key: ${path.split("?")[0]}`, `HTTP ${r.status}`);
+  }
+  const bad = await json("/api/v1/check?ticker=NVDA", { headers: { authorization: `Bearer tds_${"0".repeat(40)}` } });
+  check(bad.status === 401, "a key nobody was given is refused", `HTTP ${bad.status}`);
+  // With a key (TADASHI_API_KEY in the environment) the real answers are checked too. Each call counts against that key.
+  const key = process.env.TADASHI_API_KEY;
+  if (!key) return ok("with a key", "skipped: set TADASHI_API_KEY to test real answers");
+  const auth = { headers: { authorization: `Bearer ${key}` } };
+  const c = await json("/api/v1/check?ticker=NVDA&amount=500", auth);
+  const tokens = c.data?.tokens ?? [];
+  if (c.status !== 200) fail("a check with a key", `HTTP ${c.status} ${c.data?.error?.code ?? ""}`);
+  else {
+    ok("a check with a key", `${tokens.filter((t) => t.canBuy).length} of ${tokens.length} can be bought · plan ${c.headers.get("x-tadashi-plan")}, ${c.headers.get("x-quota-remaining")} calls left this month`);
+    check(tokens.length >= 3 && tokens.every((t) => typeof t.canBuy === "boolean" && (t.canBuy ? t.quote?.costPerShareUsd > 0 && t.reason === null : t.quote === null && typeof t.reason === "string")), "every token says whether it can be bought, with a quote or a reason");
+    check(tokens.every((t) => t.issuerCan === null || ["freeze", "pause", "moveOutOfWallet"].every((k) => typeof t.issuerCan[k] === "boolean")), "issuer powers are true, false, or null when unread");
+    check(typeof c.data.answer?.verdict === "string" && c.data.answer.verdict.length > 20 && !/\bbest\b|recommend/i.test(JSON.stringify(c.data.answer)), "the answer in words", c.data.answer?.verdict?.slice(0, 70));
+    if (c.data.estimatedClose) check(c.data.estimatedClose.source === "tadashi" && c.data.estimatedClose.priceUsd > 0, "the estimated close is Tadashi's own sample", `$${c.data.estimatedClose.priceUsd.toFixed(2)} from ${c.data.estimatedClose.sampleSize} tokens`);
+    else warn("the estimated close", "no sample for the last close: the gap is not reported");
+    check(!/coingecko/i.test(JSON.stringify(c.data)), "no CoinGecko data in the answer");
+  }
+  const list = await json("/api/v1/tokens", auth);
+  check(list.status === 200 && list.data?.count >= 30 && list.data.tokens.some((t) => t.access === "issuer-approval"), "the token list with its rules", `${list.data?.count} tokens, ${list.data?.unread} unread`);
+  const usage = await json("/api/v1/usage", auth);
+  check(usage.status === 200 && usage.data?.month?.used >= 2 && usage.data.plan?.callsPerMonth > 0, "usage counts the calls just made", `${usage.data?.month?.used} this month`);
+});
 
 await section("A receipt, end to end", async () => {
   await verifyReceipt(SAMPLE_RECEIPT, "sample");

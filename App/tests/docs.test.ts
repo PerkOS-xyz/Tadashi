@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { API_PATHS } from "@/lib/api/openapi";
+import { formatCount, PLAN_IDS, PLANS } from "@/lib/api/plans";
 import { CONTACT_EMAIL, DOC_SLUGS, docHref, getDoc, isDocSlug, type Doc } from "@/lib/content/docs";
+import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
 const LANGS = ["en", "es"] as const;
 const text = (d: Doc) =>
-  [d.metaTitle, d.metaDesc, d.kicker, d.title, d.lead, d.updated ?? "", d.cta?.label ?? "", ...d.sections.flatMap((s) => [s.title, ...(s.body ?? []), ...(s.list ?? []), s.quote ?? "", s.note ?? "", s.link?.label ?? "", ...(s.items ?? []).flatMap((i) => [i.term, i.body, i.link?.label ?? ""])])].join("\n");
+  [d.metaTitle, d.metaDesc, d.kicker, d.title, d.lead, d.updated ?? "", d.cta?.label ?? "", ...d.sections.flatMap((s) => [s.title, ...(s.body ?? []), ...(s.list ?? []), s.quote ?? "", s.code ?? "", s.note ?? "", s.link?.label ?? "", ...(s.items ?? []).flatMap((i) => [i.term, i.body, i.link?.label ?? ""])])].join("\n");
 const links = (d: Doc) => [d.cta, ...d.sections.flatMap((s) => [s.link, ...(s.items ?? []).map((i) => i.link)])].filter((l) => l !== undefined);
 
-describe("the long pages: How it works, Contact, Terms (lib/content/docs.ts)", () => {
+describe("the long pages: How it works, Contact, Terms, API (lib/content/docs.ts)", () => {
   it("both languages have the same sections, in the same order and with the same shape", () => {
     for (const slug of DOC_SLUGS) {
       const en = getDoc(slug, "en", "0.5%");
@@ -16,6 +19,8 @@ describe("the long pages: How it works, Contact, Terms (lib/content/docs.ts)", (
         const o = es.sections[i];
         expect([o.body?.length, o.items?.length, o.list?.length, Boolean(o.quote), Boolean(o.note), o.link?.href]).toEqual([s.body?.length, s.items?.length, s.list?.length, Boolean(s.quote), Boolean(s.note), s.link?.href]);
         expect(o.items?.map((x) => x.link?.href)).toEqual(s.items?.map((x) => x.link?.href));
+        // Code is not translated: the same command and the same answer in both languages.
+        expect(o.code).toBe(s.code);
       });
     }
   });
@@ -52,13 +57,13 @@ describe("the long pages: How it works, Contact, Terms (lib/content/docs.ts)", (
   });
 
   it("every link goes somewhere real: an app page, a full address or the contact email", () => {
-    const APP_PATHS = /^\/(app|how|contact|terms|s\/[A-Z]+\?amount=\d+|r\/[0-9a-f]{12})$/;
+    const APP_PATHS = /^\/(app|how|contact|terms|developers|s\/[A-Z]+\?amount=\d+|r\/[0-9a-f]{12})$/;
     for (const lang of LANGS) {
       for (const slug of DOC_SLUGS) {
         for (const l of links(getDoc(slug, lang, "0.5%"))) {
           expect(l.label.length).toBeGreaterThan(2);
           if (l.href.startsWith("mailto:")) expect(l.href).toBe(`mailto:${CONTACT_EMAIL}`);
-          else if (l.href.startsWith("http")) expect(l.href).toMatch(/^https:\/\/(x\.com|github\.com)\//);
+          else if (l.href.startsWith("http")) expect(l.href).toMatch(/^https:\/\/(x\.com\/|github\.com\/|www\.tadashi\.app\/api\/v1\/openapi\.json$)/);
           else expect(l.href).toMatch(APP_PATHS);
         }
       }
@@ -72,7 +77,36 @@ describe("the long pages: How it works, Contact, Terms (lib/content/docs.ts)", (
     expect(docHref("es", `mailto:${CONTACT_EMAIL}`)).toBe(`mailto:${CONTACT_EMAIL}`);
   });
 
-  it("only knows its three pages", () => {
+  it("the API page shows the plans' prices and limits the server enforces, with no placeholder left", () => {
+    for (const lang of LANGS) {
+      const t = text(getDoc("developers", lang, "0.5%"));
+      for (const id of PLAN_IDS) {
+        expect(t).toContain(formatCount(PLANS[id].perMonth));
+        expect(t).toMatch(new RegExp(`\\b${PLANS[id].perMinute} (a minute|por minuto)`));
+      }
+      expect(t).toContain("$49");
+      expect(t).toContain("$149");
+      // {mint} and {address} are part of the routes' names; anything else in braces would be a forgotten placeholder.
+      expect(t.replaceAll("{mint}", "").replaceAll("{address}", "")).not.toMatch(/\{[a-z]+(\.[a-zA-Z]+)?\}/);
+      expect(t).toContain(`${SOLANA_STOCKS.length} `);
+    }
+  });
+
+  it("the API page documents every route, and its examples are real JSON", () => {
+    const d = getDoc("developers", "en", "0.5%");
+    const t = text(d);
+    for (const p of API_PATHS) expect(t).toContain(p);
+    const codes = d.sections.map((s) => s.code).filter((c): c is string => Boolean(c));
+    expect(codes.length).toBeGreaterThanOrEqual(5);
+    for (const c of codes) {
+      const start = c.indexOf("\n{") >= 0 ? c.indexOf("\n{") + 1 : c.startsWith("{") ? 0 : -1;
+      if (start >= 0) expect(() => JSON.parse(c.slice(start))).not.toThrow();
+    }
+    // Never a real key in an example.
+    expect(t).not.toMatch(/tds_[0-9a-f]{40}/);
+  });
+
+  it("only knows its four pages", () => {
     expect(DOC_SLUGS.every(isDocSlug)).toBe(true);
     expect(isDocSlug("privacy")).toBe(false);
   });

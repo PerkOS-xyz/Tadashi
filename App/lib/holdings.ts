@@ -5,7 +5,7 @@ import { mintUnits, rawBalances, solanaRpc, USDC_MINT_ADDRESS } from "@/lib/adap
 import { getCompare } from "@/lib/compare";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
-export const isSolanaAddress = (a: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a);
+export { isSolanaAddress } from "@/lib/core/inputs";
 
 export async function getHoldings(owner: string, now: Date) {
   const index = new Map(SOLANA_STOCKS.flatMap((s) => s.versions.map((v) => [v.mint, { stock: s, version: v }] as const)));

@@ -85,11 +85,12 @@ interface SwapOrder {
 /**
  * A Jupiter Swap V2 order: AMM routes and RFQ market makers (JupiterZ). With a taker it also carries the transaction.
  * Carries Tadashi's fee when configured; `tadashiFeeBps` says whether it was applied (0 if Jupiter refused the account).
+ * `withFee: false` asks for the order as Jupiter gives it to anyone, without Tadashi's fee (what the paid API reports).
  */
-export async function swapOrder(mint: string, amountUsd: number, taker?: string): Promise<SwapOrder & { tadashiFeeBps: number }> {
+export async function swapOrder(mint: string, amountUsd: number, taker?: string, withFee = true): Promise<SwapOrder & { tadashiFeeBps: number }> {
   const raw = Math.round(amountUsd * 1e6);
   const base = `${SWAP}/order?inputMint=${USDC_MINT}&outputMint=${mint}&amount=${raw}${taker ? `&taker=${taker}` : ""}`;
-  const fee = tadashiFee();
+  const fee = withFee ? tadashiFee() : null;
   const get = async (url: string) => {
     const res = await jupFetch(url);
     // Rate limits and server errors are not "no route": throw so nothing wrong gets cached or shown as a fact.
@@ -123,9 +124,20 @@ export async function swapExecute(signedTransaction: string, requestId: string):
 async function quoteUsdc(mint: string, amountUsd: number): Promise<SwapQuote> {
   "use cache";
   cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  return buildQuote(mint, amountUsd, true);
+}
+
+/** The same quote without Tadashi's buy fee: what the buyer pays through Jupiter anywhere else. For the paid API. */
+async function quoteUsdcPlain(mint: string, amountUsd: number): Promise<SwapQuote> {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  return buildQuote(mint, amountUsd, false);
+}
+
+async function buildQuote(mint: string, amountUsd: number, withFee: boolean): Promise<SwapQuote> {
   const base: SwapQuote = { mint, amountUsd, available: false, shares: null, costPerShareUsd: null, priceImpactPct: null, route: [] };
   {
-    const [units, q] = await Promise.all([mintUnits(mint), swapOrder(mint, amountUsd)]);
+    const [units, q] = await Promise.all([mintUnits(mint), swapOrder(mint, amountUsd, undefined, withFee)]);
     if (!q.outAmount || !units) return { ...base, reason: q.outAmount ? "error" : "no-route" };
     const shares = (Number(q.outAmount) / 10 ** units.decimals) * units.multiplier;
     const labels = (q.routePlan ?? []).map((r) => r.swapInfo?.label).filter((l): l is string => Boolean(l));
@@ -143,6 +155,7 @@ async function quoteUsdc(mint: string, amountUsd: number): Promise<SwapQuote> {
 }
 
 export const jupiterQuotes: SwapQuoteSource = { name: "jupiter-swap-v2", quoteUsdc };
+export const jupiterPlainQuotes: SwapQuoteSource = { name: "jupiter-swap-v2", quoteUsdc: quoteUsdcPlain };
 
 /** For the health check: one price lookup (wrapped SOL), not cached. */
 export async function jupiterPing(): Promise<{ ok: boolean; status: number; keyed: boolean }> {

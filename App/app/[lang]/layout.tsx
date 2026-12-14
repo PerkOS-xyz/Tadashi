@@ -88,6 +88,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
               <p className="text-xs uppercase tracking-wider text-mute">{t.footerHelp}</p>
               <ul className="mt-3 space-y-2">
                 <li><Link href={`/${lang}/how`} className="hover:text-purple-light">{t.navHow}</Link></li>
+                <li><Link href={`/${lang}/developers`} className="hover:text-purple-light">{t.navApi}</Link></li>
                 <li><Link href={`/${lang}/contact`} className="hover:text-purple-light">{t.navContact}</Link></li>
                 <li><Link href={`/${lang}/terms`} className="hover:text-purple-light">{t.navTerms}</Link></li>
                 <li><a href="https://github.com/PerkOS-xyz/Tadashi" target="_blank" rel="noreferrer" className="hover:text-purple-light">GitHub ↗</a></li>

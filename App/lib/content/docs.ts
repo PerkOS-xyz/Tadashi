@@ -1,6 +1,9 @@
-// The long-form pages: How it works, Contact and Terms. Plain text in both languages, kept out of lib/i18n.ts
-// because it is prose, not interface labels. `{fee}` is replaced with the buy fee the server is running with.
+// The long-form pages: How it works, Contact, Terms and the API page. Plain text in both languages, kept out of
+// lib/i18n.ts because it is prose, not interface labels. `{fee}` is replaced with the buy fee the server is running
+// with, and the API plans' prices and limits with the ones in lib/api/plans.ts.
+import { formatCount, PLAN_IDS, PLANS } from "@/lib/api/plans";
 import type { Lang } from "@/lib/i18n";
+import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
 export interface DocLink { href: string; label: string }
 export interface DocItem { term: string; body: string; link?: DocLink }
@@ -13,6 +16,8 @@ export interface DocSection {
   list?: string[];
   /** A quoted example, in the app's own words. */
   quote?: string;
+  /** A command or an answer, shown as code. The same in every language. */
+  code?: string;
   note?: string;
   link?: DocLink;
 }
@@ -28,7 +33,7 @@ export interface Doc {
   sections: DocSection[];
 }
 
-export const DOC_SLUGS = ["how", "contact", "terms"] as const;
+export const DOC_SLUGS = ["how", "contact", "terms", "developers"] as const;
 export type DocSlug = (typeof DOC_SLUGS)[number];
 
 export const CONTACT_EMAIL = "contact@perkos.xyz";
@@ -320,6 +325,7 @@ const contact: Record<Lang, Doc> = {
         id: "api",
         title: "The API",
         body: ["The same check can run inside your wallet, bot or app. Tell us what you are building and roughly how many checks a day you need."],
+        link: { href: "/developers", label: "See the API and its plans" },
       },
       {
         id: "cant",
@@ -366,6 +372,7 @@ const contact: Record<Lang, Doc> = {
         id: "api",
         title: "La API",
         body: ["La misma revisión puede correr dentro de tu wallet, bot o app. Cuéntanos qué estás construyendo y más o menos cuántas revisiones al día necesitas."],
+        link: { href: "/developers", label: "Ver la API y sus planes" },
       },
       {
         id: "cant",
@@ -490,6 +497,15 @@ const terms: Record<Lang, Doc> = {
           "Don't present Tadashi's results as advice or as a guarantee.",
           "For automated use, ask us for access to the API. We may limit or block traffic that harms the service.",
         ],
+      },
+      {
+        id: "api",
+        title: "The API",
+        body: [
+          "The API needs a key. A key is for one customer: don't share it, publish it or resell it. Each plan has a limit of calls, and we may switch off a key that is used to get around the limits or to harm the service.",
+          "Everything these terms say about the data, about advice and about liability applies to the API too.",
+        ],
+        link: { href: "/developers", label: "The API and its plans" },
       },
       {
         id: "code",
@@ -620,6 +636,15 @@ const terms: Record<Lang, Doc> = {
         ],
       },
       {
+        id: "api",
+        title: "La API",
+        body: [
+          "La API necesita una clave. Una clave es para un solo cliente: no la compartas, no la publiques ni la revendas. Cada plan tiene un límite de llamadas, y podemos apagar una clave que se use para saltarse los límites o para dañar el servicio.",
+          "Todo lo que estos términos dicen sobre los datos, la asesoría y la responsabilidad vale también para la API.",
+        ],
+        link: { href: "/developers", label: "La API y sus planes" },
+      },
+      {
         id: "code",
         title: "El código",
         body: ["El código de Tadashi es abierto, con licencia MIT, en GitHub. El nombre Tadashi y su sello pertenecen a PerkOS LLC."],
@@ -645,23 +670,390 @@ const terms: Record<Lang, Doc> = {
   },
 };
 
-const DOCS: Record<DocSlug, Record<Lang, Doc>> = { how, contact, terms };
+const API_ORIGIN = "https://www.tadashi.app";
+const CODE_FIRST = `curl -H "Authorization: Bearer tds_your_key" \\
+  "${API_ORIGIN}/api/v1/check?ticker=NVDA&amount=500"`;
+/** A real answer of 14 Dec 2026, shortened: two of Nvidia's four tokens. */
+const CODE_CHECK = `{
+  "ticker": "NVDA",
+  "name": "Nvidia",
+  "amountUsd": 500,
+  "asOf": "2026-12-14T20:30:47.046Z",
+  "cached": false,
+  "market": "open",
+  "lastClose": "2026-12-11T21:00:00.000Z",
+  "estimatedClose": { "priceUsd": 127.59, "closeAt": "2026-12-11T21:00:00.000Z", "sampleSize": 3, "source": "tadashi" },
+  "tokens": [
+    {
+      "mint": "gEGtLTPNQ7jcg25zTetkbmF7teoDLcrfTnQfmn2ondo",
+      "symbol": "NVDAon",
+      "issuer": "Ondo Finance",
+      "canBuy": true,
+      "reason": null,
+      "issuerCan": { "freeze": true, "pause": true, "moveOutOfWallet": false },
+      "rules": { "newHoldersStartFrozen": false, "transfersPaused": false, "transferHook": false },
+      "quote": { "shares": 3.9823, "costPerShareUsd": 125.56, "priceImpactPct": 0.03, "route": ["RFQ (jupiterz)"], "feeBps": 10 },
+      "gapVsEstimatedClosePct": -1.6,
+      "flags": []
+    },
+    {
+      "mint": "6yqHep7MGiy3tTkQv54BkjiATGdVszWZCp36j1VPCsF3",
+      "symbol": "NVDA",
+      "issuer": "Securitize",
+      "canBuy": false,
+      "reason": "issuer-approval",
+      "issuerCan": { "freeze": true, "pause": true, "moveOutOfWallet": true },
+      "rules": { "newHoldersStartFrozen": true, "transfersPaused": false, "transferHook": false },
+      "quote": null,
+      "gapVsEstimatedClosePct": null,
+      "flags": []
+    }
+  ],
+  "lowest": { "symbol": "NVDAx", "issuer": "xStocks", "costPerShareUsd": 125.52, "gapVsEstimatedClosePct": -1.6 },
+  "spreadUsd": 0.3,
+  "answer": {
+    "state": "ok",
+    "verdict": "You can buy 3 of the 4 Nvidia tokens with a normal wallet. On 2 of them, the issuer can move the tokens out of your wallet.",
+    "canBuy": "Yes: the ones from xStocks, Ondo and Backpack. The one from Securitize, no: issuer-approved wallets only. A normal purchase would fail.",
+    "issuerCan": "All of them can freeze your tokens and pause transfers. xStocks, Backpack and Securitize can also move them out of your wallet; Ondo can't.",
+    "price": "1.6% below the estimated close: about $8.11 of your $500, fees included. Among the 3 you can buy, the difference is cents."
+  },
+  "page": "${API_ORIGIN}/en/s/NVDA?amount=500"
+}`;
+const CODE_TOKENS = `curl -H "Authorization: Bearer tds_your_key" "${API_ORIGIN}/api/v1/tokens?ticker=TSLA"
+
+{
+  "asOf": "2026-12-14T20:32:03.143Z",
+  "stocks": 1,
+  "count": 4,
+  "unread": 0,
+  "tokens": [
+    {
+      "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+      "symbol": "TSLAx",
+      "issuer": "xStocks",
+      "ticker": "TSLA",
+      "stock": "Tesla",
+      "access": "open",
+      "issuerCan": { "freeze": true, "pause": true, "moveOutOfWallet": true },
+      "rules": { "newHoldersStartFrozen": false, "transfersPaused": false, "transferHook": false }
+    }
+  ]
+}`;
+const CODE_WALLET = `curl -H "Authorization: Bearer tds_your_key" \\
+  "${API_ORIGIN}/api/v1/wallet/CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED"`;
+const CODE_USAGE = `curl -H "Authorization: Bearer tds_your_key" "${API_ORIGIN}/api/v1/usage"
+
+{
+  "plan": { "id": "starter", "name": "Starter", "callsPerMonth": {starter.monthRaw}, "callsPerMinute": {starter.minute} },
+  "month": { "used": 1250, "remaining": {starter.left}, "resetsAt": "2027-01-01T00:00:00.000Z" },
+  "days": [{ "day": "2026-12-14", "calls": 310 }]
+}`;
+const CODE_ERROR = `{ "error": { "code": "rate-limited", "message": "Too many calls this minute for your plan. Wait and try again." } }`;
+const ASK_KEY = `mailto:${CONTACT_EMAIL}`;
+const OPENAPI_URL = `${API_ORIGIN}/api/v1/openapi.json`;
+
+const developers: Record<Lang, Doc> = {
+  en: {
+    metaTitle: "API · Tadashi",
+    metaDesc: "The check Tadashi runs on a tokenized stock on Solana, as data for your wallet, bot or app: can a normal wallet buy it, what the issuer can do, and the price against the estimated close.",
+    kicker: "API",
+    title: "The check, inside your own product",
+    lead: "The check tadashi.app runs on a tokenized stock, as data: can a normal wallet buy this token, what can its issuer do to it, and how far is its price from the estimated close. For wallets, bots, trackers and apps that show stock tokens on Solana.",
+    cta: { href: ASK_KEY, label: "Ask for a key" },
+    sections: [
+      {
+        id: "what",
+        title: "What one call answers",
+        body: ["Someone about to buy a tokenized stock has three questions. One call answers them for every token of a stock, with the numbers and with sentences ready to show."],
+        items: [
+          { term: "Can a normal wallet buy it?", body: "Some tokens only work in wallets their issuer approved, and a purchase from any other wallet fails. Others have transfers paused. The API says which ones can be bought right now and why the others can't." },
+          { term: "What can the issuer do?", body: "Freeze the tokens, pause transfers, or move them out of a wallet. Tadashi reads it from the token's own rules on Solana." },
+          { term: "What does it cost for this amount?", body: "A real quote for the dollars you pass, per share, set against the estimated close of the stock." },
+        ],
+        note: "Tadashi covers {stocks} stocks and {tokens} tokens today. The API lists them.",
+      },
+      {
+        id: "start",
+        title: "Your first call",
+        body: ["Send your key in the Authorization header. Call the API from your server, never from a browser or from an app's own code: whoever sees the key can use it."],
+        code: CODE_FIRST,
+        note: "Answers are JSON. Times are ISO 8601 in UTC. Money is in US dollars.",
+      },
+      {
+        id: "check",
+        title: "Check a stock",
+        body: ["GET /api/v1/check takes a stock and an amount. It returns every token of that stock: whether it can be bought, what its issuer can do, a quote for that amount, and the answer in words."],
+        list: [
+          "ticker (required): the stock, for example NVDA or TSLA.",
+          "amount: US dollars to buy with, from 10 to 100,000. Default 500. The price depends on it, because a bigger buy moves the price more.",
+          "lang: en or es, the language of the sentences in answer. Default en.",
+        ],
+        code: CODE_CHECK,
+        note: "A check for the same stock and amount is reused for up to 30 seconds. cached says when that happened, and asOf says when the check was computed.",
+      },
+      {
+        id: "read",
+        title: "How to read the answer",
+        items: [
+          { term: "canBuy and reason", body: "canBuy is true when a normal wallet can buy the token right now, for that amount. When it is false, reason says why: issuer-approval (only wallets the issuer approved), paused, or no-route (Jupiter finds no way to buy it). Two reasons mean Tadashi could not find out, and say nothing about the token: rules-unread and quote-unavailable. Show those as \"try again\", never as a no." },
+          { term: "issuerCan", body: "freeze, pause and moveOutOfWallet, each true or false. It is null when the token's rules could not be read. Null never means the issuer can do nothing." },
+          { term: "quote", body: "What Jupiter quotes for that amount: the shares you would get, the cost per share, how much the buy moves the price, and the route. Jupiter's own fee is inside the price. Tadashi's buy fee is not: tadashi.app adds {fee} when someone buys there, so the page shows a slightly higher price than the API." },
+          { term: "estimatedClose and gapVsEstimatedClosePct", body: "The estimated close is Tadashi's own number: the median price of the stock's tokens in the sample Tadashi takes when the US market closes. The gap is the quoted cost per share against it, in percent. While the US market is closed, the gap is what you pay over or under the last close. While it is open, most of the gap is the stock moving during the day. market says which one applies." },
+          { term: "flags", body: "Tadashi's own data checks on a token. peers: 5% or more away from the stock's other tokens. thin: the buy moves the price 1% or more. far: 5% or more from the estimated close while the US market is open. An empty list means none applied." },
+          { term: "answer", body: "The same sentences tadashi.app shows: one verdict and the three facts. They state facts and never name a token to buy. You can show them as they are." },
+        ],
+      },
+      {
+        id: "tokens",
+        title: "List tokens and their rules",
+        body: ["GET /api/v1/tokens returns every token Tadashi covers, with who can hold it and what its issuer can do. Add ?ticker=TSLA for one stock, or ask for one token with GET /api/v1/tokens/{mint}. It carries no prices and no quotes, so it is quick: use it to label the tokens in a list."],
+        code: CODE_TOKENS,
+        note: "access is open (any wallet can hold it), issuer-approval (only wallets the issuer approved), paused, or unknown (the rules could not be read right now).",
+      },
+      {
+        id: "wallet",
+        title: "Check what a wallet holds",
+        body: [
+          "GET /api/v1/wallet/{address} returns the stock tokens a Solana address holds: how many, what they are worth at Jupiter's price, and what the issuer can do to each one.",
+          "It reads public data. Nobody connects a wallet or signs anything.",
+        ],
+        code: CODE_WALLET,
+      },
+      {
+        id: "usage",
+        title: "Limits and usage",
+        body: ["Every answer carries your limits in its headers. GET /api/v1/usage shows the calls you made this month and each day, and asking for it is not counted as a call."],
+        list: [
+          "x-ratelimit-limit and x-ratelimit-remaining: calls per minute.",
+          "x-quota-limit and x-quota-remaining: calls this month.",
+          "x-quota-reset: when the month starts again. Months are calendar months in UTC.",
+        ],
+        code: CODE_USAGE,
+        note: "A call Tadashi could not answer (an error 502 or 503) is not counted.",
+      },
+      {
+        id: "errors",
+        title: "Errors",
+        body: ["An error is JSON with a code and a message."],
+        code: CODE_ERROR,
+        list: [
+          "400 invalid-request: something in the request is wrong. The message says what.",
+          "401 unauthorized: no key, or a key Tadashi doesn't know.",
+          "403 key-disabled: the key was switched off.",
+          "404 not-covered: a stock or token Tadashi doesn't cover.",
+          "429 rate-limited: over your calls per minute. 429 quota-exceeded: the month is used up. The retry-after header says how many seconds to wait.",
+          "502 upstream-unavailable: Solana or Jupiter didn't answer. 503 busy: too many new checks at once. Wait a few seconds and try again.",
+        ],
+      },
+      {
+        id: "plans",
+        title: "Plans",
+        body: ["One call is one request to any endpoint. Every plan gets the same data."],
+        items: [
+          { term: "Trial · free", body: "{trial.month} calls a month, {trial.minute} a minute. To try the API and build your integration." },
+          { term: "Starter · {starter.price} a month", body: "{starter.month} calls a month, {starter.minute} a minute." },
+          { term: "Pro · {pro.price} a month", body: "{pro.month} calls a month, {pro.minute} a minute." },
+        ],
+        note: "Need more than Pro? Write to us.",
+      },
+      {
+        id: "key",
+        title: "How to get a key",
+        body: [
+          "Write to us and say what you are building and which plan you want. We answer with a trial key, so you can test first. Keys are given by hand for now.",
+          "When you move to a paid plan, we send the payment details by email.",
+          "A key is yours alone. Keep it private, and tell us if it leaks: we switch it off and give you a new one.",
+        ],
+        link: { href: ASK_KEY, label: CONTACT_EMAIL },
+      },
+      {
+        id: "not",
+        title: "What the API is not",
+        list: [
+          "It is not investment advice. It states facts read at one moment and never says what to buy.",
+          "It is not a price feed. A quote is for one amount at one moment, and it changes.",
+          "It doesn't buy or sell, and it never touches anyone's funds.",
+          "It doesn't say what a token gives its holder. That is in each issuer's terms.",
+          "It comes without a promise of uptime for now. When Solana or Jupiter don't answer, the API says so instead of guessing.",
+        ],
+        link: { href: "/terms", label: "Terms of use" },
+      },
+      {
+        id: "machines",
+        title: "For machines",
+        body: ["The whole API is described in OpenAPI 3.1, so a code generator or an agent can read it without this page."],
+        link: { href: OPENAPI_URL, label: "openapi.json" },
+      },
+    ],
+  },
+  es: {
+    metaTitle: "API · Tadashi",
+    metaDesc: "La revisión que Tadashi hace de una acción tokenizada en Solana, como datos para tu wallet, bot o app: si una wallet normal puede comprarla, qué puede hacer el emisor y el precio frente al cierre estimado.",
+    kicker: "API",
+    title: "La revisión, dentro de tu propio producto",
+    lead: "La revisión que tadashi.app hace de una acción tokenizada, como datos: si una wallet normal puede comprar el token, qué puede hacerle su emisor y qué tan lejos está su precio del cierre estimado. Para wallets, bots, trackers y apps que muestran tokens de acciones en Solana.",
+    cta: { href: ASK_KEY, label: "Pedir una clave" },
+    sections: [
+      {
+        id: "what",
+        title: "Qué responde una llamada",
+        body: ["Quien va a comprar una acción tokenizada tiene tres preguntas. Una llamada las responde para todos los tokens de una acción, con los números y con frases listas para mostrar."],
+        items: [
+          { term: "¿Una wallet normal puede comprarlo?", body: "Algunos tokens solo funcionan en wallets que su emisor aprobó, y una compra desde cualquier otra wallet falla. Otros tienen las transferencias pausadas. La API dice cuáles se pueden comprar ahora y por qué los demás no." },
+          { term: "¿Qué puede hacer el emisor?", body: "Congelar los tokens, pausar las transferencias o sacarlos de una wallet. Tadashi lo lee de las reglas del propio token en Solana." },
+          { term: "¿Cuánto cuesta con este monto?", body: "Una cotización real para los dólares que mandas, por acción, comparada con el cierre estimado de la acción." },
+        ],
+        note: "Tadashi cubre hoy {stocks} acciones y {tokens} tokens. La API los lista.",
+      },
+      {
+        id: "start",
+        title: "Tu primera llamada",
+        body: ["Manda tu clave en el encabezado Authorization. Llama a la API desde tu servidor, nunca desde un navegador ni desde el código de una app: quien ve la clave puede usarla."],
+        code: CODE_FIRST,
+        note: "Las respuestas son JSON. Las horas van en ISO 8601, en UTC. El dinero va en dólares de EE. UU.",
+      },
+      {
+        id: "check",
+        title: "Revisar una acción",
+        body: ["GET /api/v1/check recibe una acción y un monto. Devuelve todos los tokens de esa acción: si se pueden comprar, qué puede hacer su emisor, una cotización para ese monto y la respuesta en palabras."],
+        list: [
+          "ticker (obligatorio): la acción, por ejemplo NVDA o TSLA.",
+          "amount: dólares con los que se compra, de 10 a 100,000. Por defecto 500. El precio depende del monto, porque una compra más grande mueve más el precio.",
+          "lang: en o es, el idioma de las frases de answer. Por defecto en.",
+        ],
+        code: CODE_CHECK,
+        note: "Una revisión de la misma acción y el mismo monto se reutiliza hasta 30 segundos. cached dice cuándo pasó eso, y asOf dice cuándo se calculó la revisión.",
+      },
+      {
+        id: "read",
+        title: "Cómo leer la respuesta",
+        items: [
+          { term: "canBuy y reason", body: "canBuy es true cuando una wallet normal puede comprar el token ahora, con ese monto. Cuando es false, reason dice por qué: issuer-approval (solo wallets que el emisor aprobó), paused (en pausa) o no-route (Jupiter no encuentra cómo comprarlo). Dos razones significan que Tadashi no pudo averiguarlo, y no dicen nada del token: rules-unread y quote-unavailable. Muéstralas como \"intenta de nuevo\", nunca como un no." },
+          { term: "issuerCan", body: "freeze (congelar), pause (pausar) y moveOutOfWallet (sacar de la wallet), cada uno true o false. Es null cuando no se pudieron leer las reglas del token. Null nunca significa que el emisor no puede hacer nada." },
+          { term: "quote", body: "Lo que Jupiter cotiza para ese monto: las acciones que recibirías, el costo por acción, cuánto mueve el precio la compra y la ruta. La comisión de Jupiter ya está dentro del precio. La comisión de compra de Tadashi no: tadashi.app suma {fee} cuando alguien compra ahí, así que la página muestra un precio un poco más alto que la API." },
+          { term: "estimatedClose y gapVsEstimatedClosePct", body: "El cierre estimado es un número propio de Tadashi: la mediana del precio de los tokens de la acción en la muestra que Tadashi toma cuando cierra el mercado de EE. UU. La diferencia (gap) es el costo por acción cotizado frente a ese cierre, en porcentaje. Con el mercado de EE. UU. cerrado, la diferencia es lo que pagas por encima o por debajo del último cierre. Con el mercado abierto, casi toda la diferencia es la acción moviéndose durante el día. market dice cuál de los dos casos aplica." },
+          { term: "flags", body: "Las revisiones de datos propias de Tadashi sobre un token. peers: 5% o más lejos de los otros tokens de la acción. thin: la compra mueve el precio 1% o más. far: 5% o más lejos del cierre estimado con el mercado de EE. UU. abierto. Una lista vacía significa que ninguna aplicó." },
+          { term: "answer", body: "Las mismas frases que muestra tadashi.app: un veredicto y los tres datos. Dicen hechos y nunca nombran un token para comprar. Puedes mostrarlas tal cual." },
+        ],
+      },
+      {
+        id: "tokens",
+        title: "Listar los tokens y sus reglas",
+        body: ["GET /api/v1/tokens devuelve todos los tokens que Tadashi cubre, con quién puede tenerlos y qué puede hacer su emisor. Agrega ?ticker=TSLA para una sola acción, o pide un token con GET /api/v1/tokens/{mint}. No trae precios ni cotizaciones, así que responde rápido: úsalo para etiquetar los tokens de una lista."],
+        code: CODE_TOKENS,
+        note: "access es open (cualquier wallet puede tenerlo), issuer-approval (solo wallets que el emisor aprobó), paused (en pausa) o unknown (no se pudieron leer las reglas ahora).",
+      },
+      {
+        id: "wallet",
+        title: "Revisar lo que tiene una wallet",
+        body: [
+          "GET /api/v1/wallet/{address} devuelve los tokens de acciones que tiene una dirección de Solana: cuántos, cuánto valen al precio de Jupiter y qué puede hacer el emisor con cada uno.",
+          "Lee datos públicos. Nadie conecta una wallet ni firma nada.",
+        ],
+        code: CODE_WALLET,
+      },
+      {
+        id: "usage",
+        title: "Límites y uso",
+        body: ["Cada respuesta trae tus límites en los encabezados. GET /api/v1/usage muestra las llamadas que hiciste este mes y cada día, y pedirlo no cuenta como llamada."],
+        list: [
+          "x-ratelimit-limit y x-ratelimit-remaining: llamadas por minuto.",
+          "x-quota-limit y x-quota-remaining: llamadas de este mes.",
+          "x-quota-reset: cuándo empieza de nuevo el mes. Los meses son meses de calendario, en UTC.",
+        ],
+        code: CODE_USAGE,
+        note: "Una llamada que Tadashi no pudo responder (un error 502 o 503) no se cuenta.",
+      },
+      {
+        id: "errors",
+        title: "Errores",
+        body: ["Un error es JSON con un código y un mensaje."],
+        code: CODE_ERROR,
+        list: [
+          "400 invalid-request: algo en la llamada está mal. El mensaje dice qué.",
+          "401 unauthorized: falta la clave, o Tadashi no la conoce.",
+          "403 key-disabled: la clave fue apagada.",
+          "404 not-covered: una acción o un token que Tadashi no cubre.",
+          "429 rate-limited: pasaste tus llamadas por minuto. 429 quota-exceeded: se acabaron las del mes. El encabezado retry-after dice cuántos segundos esperar.",
+          "502 upstream-unavailable: Solana o Jupiter no respondieron. 503 busy: demasiadas revisiones nuevas a la vez. Espera unos segundos e intenta de nuevo.",
+        ],
+      },
+      {
+        id: "plans",
+        title: "Planes",
+        body: ["Una llamada es una petición a cualquier ruta. Todos los planes reciben los mismos datos."],
+        items: [
+          { term: "Trial · gratis", body: "{trial.month} llamadas al mes, {trial.minute} por minuto. Para probar la API y armar tu integración." },
+          { term: "Starter · {starter.price} al mes", body: "{starter.month} llamadas al mes, {starter.minute} por minuto." },
+          { term: "Pro · {pro.price} al mes", body: "{pro.month} llamadas al mes, {pro.minute} por minuto." },
+        ],
+        note: "¿Necesitas más que Pro? Escríbenos.",
+      },
+      {
+        id: "key",
+        title: "Cómo pedir una clave",
+        body: [
+          "Escríbenos y cuéntanos qué estás construyendo y qué plan quieres. Te respondemos con una clave de prueba, para que pruebes primero. Por ahora las claves se entregan a mano.",
+          "Cuando pases a un plan de pago, te mandamos los datos de pago por correo.",
+          "Una clave es solo tuya. Mantenla privada y avísanos si se filtra: la apagamos y te damos una nueva.",
+        ],
+        link: { href: ASK_KEY, label: CONTACT_EMAIL },
+      },
+      {
+        id: "not",
+        title: "Lo que la API no es",
+        list: [
+          "No es asesoría de inversión. Dice hechos leídos en un momento y nunca dice qué comprar.",
+          "No es una fuente de precios. Una cotización vale para un monto en un momento, y cambia.",
+          "No compra ni vende, y nunca toca los fondos de nadie.",
+          "No dice qué le da un token a quien lo tiene. Eso está en los términos de cada emisor.",
+          "Por ahora no promete un tiempo de servicio. Cuando Solana o Jupiter no responden, la API lo dice en vez de adivinar.",
+        ],
+        link: { href: "/terms", label: "Términos de uso" },
+      },
+      {
+        id: "machines",
+        title: "Para máquinas",
+        body: ["Toda la API está descrita en OpenAPI 3.1, así que un generador de código o un agente puede leerla sin esta página."],
+        link: { href: OPENAPI_URL, label: "openapi.json" },
+      },
+    ],
+  },
+};
+
+const DOCS: Record<DocSlug, Record<Lang, Doc>> = { how, contact, terms, developers };
 
 export const isDocSlug = (s: string): s is DocSlug => (DOC_SLUGS as readonly string[]).includes(s);
 
-/** The page in one language, with `{fee}` filled in everywhere. */
+/** What the pages fill in besides the fee: the plans' prices and limits, and how much Tadashi covers. */
+const FACTS: [string, string][] = [
+  ...PLAN_IDS.flatMap((id): [string, string][] => [
+    [`{${id}.price}`, `$${PLANS[id].priceUsd}`],
+    [`{${id}.month}`, formatCount(PLANS[id].perMonth)],
+    [`{${id}.monthRaw}`, String(PLANS[id].perMonth)],
+    [`{${id}.left}`, String(PLANS[id].perMonth - 1250)],
+    [`{${id}.minute}`, String(PLANS[id].perMinute)],
+  ]),
+  ["{stocks}", String(SOLANA_STOCKS.length)],
+  ["{tokens}", String(SOLANA_STOCKS.reduce((n, s) => n + s.versions.length, 0))],
+];
+
+/** The page in one language, with `{fee}` and the plans' numbers filled in everywhere. */
 export function getDoc(slug: DocSlug, lang: Lang, fee: string): Doc {
-  const fill = (s: string) => s.replaceAll("{fee}", fee);
+  const fill = (s: string) => FACTS.reduce((t, [k, v]) => t.replaceAll(k, v), s.replaceAll("{fee}", fee));
   const d = DOCS[slug][lang];
   return {
     ...d,
     lead: fill(d.lead),
     sections: d.sections.map((s) => ({
       ...s,
+      title: fill(s.title),
       body: s.body?.map(fill),
       list: s.list?.map(fill),
       note: s.note ? fill(s.note) : undefined,
-      items: s.items?.map((i) => ({ ...i, body: fill(i.body) })),
+      code: s.code ? fill(s.code) : undefined,
+      items: s.items?.map((i) => ({ ...i, term: fill(i.term), body: fill(i.body) })),
     })),
   };
 }

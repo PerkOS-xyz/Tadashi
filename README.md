@@ -16,6 +16,7 @@
 - [How the "last close" is measured](#how-the-last-close-is-measured)
 - [Receipts](#receipts)
 - [Buying (optional)](#buying-optional)
+- [The API](#the-api)
 - [How CoinGecko API is used](#how-coingecko-api-is-used)
 - [How Solana is used](#how-solana-is-used)
 - [Architecture](#architecture)
@@ -55,6 +56,7 @@ Around that answer:
 - **Sharing:** a card with one fact and no prices, and a ready-to-paste text for chat groups.
 - **A check of the tokens you already hold.** Connect a wallet, or paste any wallet address (nothing is connected or signed; what a wallet holds is public on Solana). You get one sentence, for example "You hold 3 stock tokens. On 2 of them, the issuer can move the tokens out of your wallet", then each token with what its issuer can do, its value now and its gap to the last close. Basic view (cards) or Expert view (a table).
 - **Buying** the token you chose, from your own wallet: see [Buying](#buying-optional). It is optional.
+- **An API** for wallets, bots and apps that want to run the check inside their own product: see [The API](#the-api).
 - **Three plain pages:** [How it works](https://www.tadashi.app/en/how) (the check explained without jargon: what a tokenized stock is, what each fact means, what the issuer's powers are, what "estimated close" means), [Contact](https://www.tadashi.app/en/contact) and [Terms of use](https://www.tadashi.app/en/terms).
 
 The check, the receipt and the dashboard are free. The app is in English and Spanish, and works on a phone.
@@ -188,6 +190,34 @@ sequenceDiagram
 - **Fee:** buys through Tadashi carry a 0.5% fee, taken by Jupiter's referral program and included in the price shown before you sign.
 - **Where:** blocked on the server for visitors from the US, the UK, Canada and Australia.
 
+## The API
+
+The same check as data, for products that show or sell stock tokens on Solana. It is the paid part of Tadashi; the web page stays free. Documentation and plans: [tadashi.app/en/developers](https://www.tadashi.app/en/developers). Machine-readable: [`/api/v1/openapi.json`](https://www.tadashi.app/api/v1/openapi.json).
+
+```bash
+curl -H "Authorization: Bearer tds_your_key" "https://www.tadashi.app/api/v1/check?ticker=NVDA&amount=500"
+```
+
+| Route | What it returns |
+|---|---|
+| `GET /api/v1/check?ticker=&amount=&lang=` | Every token of a stock: can a normal wallet buy it (and why not), what its issuer can do, a quote for that amount, the gap to the estimated close, Tadashi's data flags, and the answer in words (English or Spanish) |
+| `GET /api/v1/tokens` · `?ticker=` · `/{mint}` | The covered tokens with their rules read from the mint: who can hold them and what the issuer can do. No prices |
+| `GET /api/v1/wallet/{address}` | The stock tokens an address holds, valued, with what the issuer can do to each |
+| `GET /api/v1/usage` | The key's plan and the calls used this month and per day. Not counted |
+
+- **Built only from what Tadashi reads itself.** The token list is Tadashi's registry, the rules come from each mint on Solana, the price from a Jupiter quote, and the estimated close from the samples Tadashi takes at the NYSE close (`App/lib/api/close.ts`). No CoinGecko data is passed on; a unit test follows the imports of every API route to keep it that way.
+- **Same rules as the page.** A test runs the page's check and the API's check on the same quotes and rules and compares the answers. One difference, on purpose: the API's quote leaves out Tadashi's buy fee, because the caller's users don't buy on tadashi.app.
+- **Keys.** One per customer, `tds_` plus 40 hex characters. Only the SHA-256 of a key is stored. Keys are created, listed and switched off with `npm run api-keys` (`App/scripts/api-keys.mjs`); nothing in the web app can mint one.
+- **Plans and limits** live in one table (`App/lib/api/plans.ts`) that the server, the docs page and the OpenAPI file all read: Trial (free, 500 calls a month, 10 a minute), Starter ($49 a month, 10,000 and 30), Pro ($149 a month, 100,000 and 120). Every answer carries the limits in its headers (`x-ratelimit-*`, `x-quota-*`).
+- **What is counted.** One request is one call. A call refused by a limit, or one Tadashi could not answer (502, 503), is not counted against the month.
+- **It can't starve the page.** A check for the same stock and amount is reused for 30 seconds, and new checks share a per-minute budget (`API_FRESH_PER_MINUTE`, default 20). Over it, the API answers `503 busy` with `retry-after` instead of using up the Jupiter capacity the web page needs.
+
+```bash
+npm run api-keys -- create --name "Acme Wallet" --plan starter   # prints the key once
+npm run api-keys -- list
+npm run api-keys -- disable k_1a2b3c4d
+```
+
 ## How CoinGecko API is used
 
 CoinGecko is where Tadashi learns which tokens exist for each stock and what they trade at. Every block that shows this data says "Data by CoinGecko API".
@@ -258,7 +288,7 @@ Provider calls run on the server only (`import "server-only"`); keys never reach
 | `Scripts/` | Research scripts (weekend premium) |
 | `.github/workflows/` | Tests on every push, and a health check of the live site every 15 minutes |
 
-In `App/lib/`, the pieces of a check: `check.ts` (quotes and rules per token), `summary.ts` (the sentence and the three facts), `guard.ts` (data checks), `receipt.ts` (hash and store), `market/nyse.ts` (calendar), `registry/solana-versions.ts` (the 36 tokens), `content/docs.ts` (the text of How it works, Contact and Terms, in both languages).
+In `App/lib/`, the pieces of a check: `check.ts` (quotes and rules per token), `summary.ts` (the sentence and the three facts), `guard.ts` (data checks), `receipt.ts` (hash and store), `market/nyse.ts` (calendar), `registry/solana-versions.ts` (the 36 tokens), `content/docs.ts` (the text of How it works, Contact, Terms and the API page, in both languages), `api/` (the paid API: plans, keys, the gate with its limits, the check built without market-data providers, the OpenAPI description).
 
 ## Run it
 
@@ -277,6 +307,7 @@ Open http://localhost:3000.
   - `NEXT_PUBLIC_DYNAMIC_ENV_ID` for wallet connect;
   - `ANCHOR_SECRET_KEY` and `ANCHOR_NETWORK` (`devnet` or `mainnet`) for anchoring receipts;
   - `JUPITER_API_KEY` for higher Jupiter rate limits;
+  - `API_FRESH_PER_MINUTE` for how many new checks a minute the paid API may compute (default 20; raise it with a bigger Jupiter plan);
   - `TADASHI_REFERRAL_ACCOUNT` and `TADASHI_FEE_BPS` for the buy fee (no fee if unset);
   - `SOLANA_RPC_URL` for your own Solana RPC. Recommended for anything public: without it the app uses public nodes, which rate-limit.
   - `NEXT_PUBLIC_SOLANA_RPC_URL` for the node the visitor's browser asks (the Verify button and the wallet). It is visible to anyone, so use a separate key limited to your domain. Without it the browser asks public nodes, and the server reads the receipt if none answers.
@@ -295,6 +326,7 @@ Without the optional ones, the check still works; saving receipts and connecting
 | `GET /api/anchor?sig=<signature>` | A receipt's anchor transaction read from Solana by the server (the Verify button's fallback) |
 | `POST /api/buy` | An unsigned Jupiter swap for your wallet (blocked for US visitors) |
 | `GET /api/cron/close-snapshot` | The close-history job (needs `CRON_SECRET`) |
+| `GET /api/v1/…` | The paid API, with a key: see [The API](#the-api) |
 
 ## Tests
 
@@ -320,9 +352,10 @@ npm run smoke       # read-only smoke test of the live site
 | `holdings.test.ts` | A wallet's tokens valued with the issuer's multiplier, with the issuer's powers; an unread mint is never "no powers" |
 | `rules.test.ts` | Countries where buying is blocked, the fee range, free-text requests, the registry of 36 tokens |
 | `receipt-summary.test.ts` | The one-line answer the X bot posts: the sentence of the check in both languages, within the length limit, never "lowest" or "best"; what it says when Jupiter doesn't answer |
-| `docs.test.ts` | How it works, Contact and Terms: the same sections in both languages, the buy fee shown is the one the server runs with, no advice wording, every link goes to a real page |
+| `docs.test.ts` | How it works, Contact, Terms and the API page: the same sections in both languages, the buy fee shown is the one the server runs with, the plans' prices and limits are the ones the server enforces, every API route is documented, the examples are valid JSON, no advice wording, every link goes to a real page |
+| `api.test.ts` | The paid API: a call without a key or with a switched-off key is refused; the limits per minute and per month; refused and failed calls are not counted; each customer is counted apart; the estimated close from Tadashi's own samples (and no close rather than a wrong one); the API's check agrees with the page's check; an unread mint is never "no powers"; recent checks are reused and new ones share a budget; the OpenAPI file matches the routes; no API route imports a market-data provider |
 
-**Smoke test** (`App/scripts/smoke.mjs`): against a running site, it checks the pages in both languages (the landing, How it works, Contact and Terms), three live checks, the share cards, every API, and a real receipt end to end: the text shown hashes to the fingerprint, and the same fingerprint is in a Memo transaction read from a public Solana node.
+**Smoke test** (`App/scripts/smoke.mjs`): against a running site, it checks the pages in both languages (the landing, How it works, Contact, Terms and the API page), three live checks, the share cards, every API, that the paid API is closed without a key (and, with `TADASHI_API_KEY` set, its real answers), and a real receipt end to end: the text shown hashes to the fingerprint, and the same fingerprint is in a Memo transaction read from a public Solana node.
 
 ```bash
 node scripts/smoke.mjs                         # https://www.tadashi.app
@@ -335,7 +368,7 @@ node scripts/smoke.mjs --receipt               # also creates one real receipt a
 ## What's next
 
 - "1 token = X shares" as a visible line, after dividends and splits.
-- The check as a documented API for wallets, bots and apps.
+- Receipts and pay-per-call access for the API.
 - The X bot answering with the share card.
 
 ## What's new since Dec 1

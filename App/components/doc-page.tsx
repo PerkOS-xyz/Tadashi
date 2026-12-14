@@ -28,7 +28,7 @@ function DocAnchor({ lang, link, className }: { lang: Lang; link: DocLink; class
   return <Link href={href} className={className}>{link.label} <span aria-hidden>→</span></Link>;
 }
 
-/** A long-form page: a numbered index on the side, then the sections. Used by How it works, Contact and Terms. */
+/** A long-form page: a numbered index on the side, then the sections. Used by How it works, Contact, Terms and the API page. */
 export function DocPage({ lang, doc, indexLabel }: { lang: Lang; doc: Doc; indexLabel: string }) {
   return (
     <main className="pb-12">
@@ -45,7 +45,7 @@ export function DocPage({ lang, doc, indexLabel }: { lang: Lang; doc: Doc; index
         )}
       </header>
 
-      <div className="mt-12 grid gap-10 lg:grid-cols-[230px_minmax(0,1fr)] lg:gap-14">
+      <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[230px_minmax(0,1fr)] lg:gap-14">
         <nav aria-label={indexLabel} className="lg:sticky lg:top-28 lg:self-start">
           <p className="text-xs uppercase tracking-wider text-mute">{indexLabel}</p>
           <ol className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2 lg:grid-cols-1">
@@ -60,7 +60,7 @@ export function DocPage({ lang, doc, indexLabel }: { lang: Lang; doc: Doc; index
           </ol>
         </nav>
 
-        <div className="max-w-2xl space-y-14">
+        <div className="min-w-0 max-w-2xl space-y-14">
           {doc.sections.map((s, i) => (
             <section key={s.id} id={s.id} className="scroll-mt-28">
               <p className="num text-xs text-purple-light">{String(i + 1).padStart(2, "0")}</p>
@@ -74,6 +74,9 @@ export function DocPage({ lang, doc, indexLabel }: { lang: Lang; doc: Doc; index
                   {s.quote}
                   <span className="text-sol-green" aria-hidden>”</span>
                 </blockquote>
+              )}
+              {s.code && (
+                <pre tabIndex={0} className="num mt-5 overflow-x-auto rounded-xl border border-line bg-ink/60 px-4 py-4 text-[12.5px] leading-relaxed text-paper/90"><code>{s.code}</code></pre>
               )}
               {s.items && (
                 <ul className="mt-5 space-y-3">

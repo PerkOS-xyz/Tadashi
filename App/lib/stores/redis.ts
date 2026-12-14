@@ -51,6 +51,10 @@ export const kv = {
     if (n === 1) await cmd(["EXPIRE", key, ttlSeconds]);
     return n;
   },
+  /** Takes one back (a call that failed on our side is not counted). */
+  async decr(key: string): Promise<void> {
+    await cmd(["DECR", key]);
+  },
   async setNx(key: string, value: string, ttlSeconds: number): Promise<boolean> {
     return (await cmd(["SET", key, value, "NX", "EX", ttlSeconds])) === "OK";
   },
