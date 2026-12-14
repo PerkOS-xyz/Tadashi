@@ -2,10 +2,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-/** Market | Dashboard, with the current one highlighted. */
-export function NavTabs({ lang, labels }: { lang: string; labels: { market: string; dashboard: string } }) {
+/** Market | Dashboard | How it works, with the current one highlighted. */
+export function NavTabs({ lang, labels }: { lang: string; labels: { market: string; dashboard: string; how: string } }) {
   const path = usePathname() ?? "";
   const onDash = path.startsWith(`/${lang}/app`);
+  const onHow = path.startsWith(`/${lang}/how`);
+  // Contact and Terms belong to no tab.
+  const onMarket = !onDash && !onHow && !/^\/[a-z]{2}\/(contact|terms)(\/|$)/.test(path);
   const tab = (href: string, label: string, active: boolean) => (
     <Link
       href={href}
@@ -17,16 +20,20 @@ export function NavTabs({ lang, labels }: { lang: string; labels: { market: stri
   );
   return (
     <nav className="hidden rounded-md border border-line p-0.5 md:flex" aria-label="Sections">
-      {tab(`/${lang}`, labels.market, !onDash)}
+      {tab(`/${lang}`, labels.market, onMarket)}
       {tab(`/${lang}/app`, labels.dashboard, onDash)}
+      {tab(`/${lang}/how`, labels.how, onHow)}
     </nav>
   );
 }
 
 /** On phones the tabs live in a bar at the bottom of the screen, where a thumb reaches them. */
-export function MobileNav({ lang, labels }: { lang: string; labels: { market: string; dashboard: string } }) {
+export function MobileNav({ lang, labels }: { lang: string; labels: { market: string; dashboard: string; how: string } }) {
   const path = usePathname() ?? "";
   const onDash = path.startsWith(`/${lang}/app`);
+  const onHow = path.startsWith(`/${lang}/how`);
+  // Contact and Terms belong to no tab.
+  const onMarket = !onDash && !onHow && !/^\/[a-z]{2}\/(contact|terms)(\/|$)/.test(path);
   const tab = (href: string, label: string, active: boolean) => (
     <Link
       href={href}
@@ -44,8 +51,9 @@ export function MobileNav({ lang, labels }: { lang: string; labels: { market: st
         style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
         aria-label="Sections"
       >
-        {tab(`/${lang}`, labels.market, !onDash)}
+        {tab(`/${lang}`, labels.market, onMarket)}
         {tab(`/${lang}/app`, labels.dashboard, onDash)}
+        {tab(`/${lang}/how`, labels.how, onHow)}
       </nav>
     </>
   );

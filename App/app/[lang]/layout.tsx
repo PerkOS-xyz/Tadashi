@@ -48,13 +48,13 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
               </span>
             </Link>
             <Suspense fallback={null}>
-              <NavTabs lang={lang} labels={{ market: t.navMarket, dashboard: t.navDashboard }} />
+              <NavTabs lang={lang} labels={{ market: t.navMarket, dashboard: t.navDashboard, how: t.navHow }} />
             </Suspense>
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
               <Suspense fallback={null}>
                 <CommandPalette
                   lang={lang}
-                  labels={{ open: t.palOpen, placeholder: t.palPlaceholder, stocks: t.palStocks, actions: t.palActions, dashboard: t.navDashboard, market: t.navMarket, language: t.palLanguage, empty: t.palEmpty }}
+                  labels={{ open: t.palOpen, placeholder: t.palPlaceholder, stocks: t.palStocks, actions: t.palActions, dashboard: t.navDashboard, market: t.navMarket, how: t.navHow, language: t.palLanguage, empty: t.palEmpty }}
                 />
               </Suspense>
               <ConnectButton lang={lang} copy={{ connect: t.connect, dashboard: t.myDashboard, disconnect: t.disconnect }} />
@@ -65,7 +65,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
         <div className="mx-auto w-full max-w-6xl flex-1 px-5">{children}</div>
         <footer className="relative mt-20 border-t border-line">
           <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sol-purple/60 to-transparent" aria-hidden />
-          <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-5 md:grid-cols-[1.4fr_1fr_1fr]">
+          <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-5 sm:grid-cols-2 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
             <div>
               <div className="flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -82,6 +82,14 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
               <ul className="mt-3 space-y-2">
                 <li><Link href={`/${lang}`} className="hover:text-purple-light">{t.navMarket}</Link></li>
                 <li><Link href={`/${lang}/app`} className="hover:text-purple-light">{t.navDashboard}</Link></li>
+              </ul>
+            </nav>
+            <nav className="text-sm" aria-label={t.footerHelp}>
+              <p className="text-xs uppercase tracking-wider text-mute">{t.footerHelp}</p>
+              <ul className="mt-3 space-y-2">
+                <li><Link href={`/${lang}/how`} className="hover:text-purple-light">{t.navHow}</Link></li>
+                <li><Link href={`/${lang}/contact`} className="hover:text-purple-light">{t.navContact}</Link></li>
+                <li><Link href={`/${lang}/terms`} className="hover:text-purple-light">{t.navTerms}</Link></li>
                 <li><a href="https://github.com/PerkOS-xyz/Tadashi" target="_blank" rel="noreferrer" className="hover:text-purple-light">GitHub ↗</a></li>
               </ul>
             </nav>
@@ -96,7 +104,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
           </div>
         </footer>
         <Suspense fallback={null}>
-          <MobileNav lang={lang} labels={{ market: t.navMarket, dashboard: t.navDashboard }} />
+          <MobileNav lang={lang} labels={{ market: t.navMarket, dashboard: t.navDashboard, how: t.navHow }} />
         </Suspense>
         <WalletIsland />
       </body>

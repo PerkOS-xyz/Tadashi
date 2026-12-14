@@ -5,6 +5,7 @@ export const FUNNEL_EVENTS = [
   "visit_stock",
   "visit_dashboard",
   "visit_receipt",
+  "visit_how",
   "receipt_made",
   "wallet_connected",
   "buy_started",

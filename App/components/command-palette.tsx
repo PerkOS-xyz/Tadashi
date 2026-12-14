@@ -14,11 +14,12 @@ export interface PaletteLabels {
   actions: string;
   dashboard: string;
   market: string;
+  how: string;
   language: string;
   empty: string;
 }
 
-type Item = { kind: "stock"; row: Row } | { kind: "action"; id: "market" | "dashboard" | "language"; label: string };
+type Item = { kind: "stock"; row: Row } | { kind: "action"; id: "market" | "dashboard" | "how" | "language"; label: string };
 
 /**
  * Cmd/Ctrl+K from anywhere: jump to any stock (live price and 24h line) or to an app section. Arrow keys move,
@@ -70,6 +71,7 @@ export function CommandPalette({ lang, labels }: { lang: string; labels: Palette
     const actions: Item[] = [
       { kind: "action", id: "market", label: labels.market },
       { kind: "action", id: "dashboard", label: labels.dashboard },
+      { kind: "action", id: "how", label: labels.how },
       { kind: "action", id: "language", label: labels.language },
     ];
     return [...stocks, ...actions.filter((a) => a.kind === "action" && (!s || a.label.toLowerCase().includes(s)))];
@@ -81,6 +83,7 @@ export function CommandPalette({ lang, labels }: { lang: string; labels: Palette
     if (it.kind === "stock") router.push(`/${lang}/s/${it.row.ticker}`);
     else if (it.id === "market") router.push(`/${lang}`);
     else if (it.id === "dashboard") router.push(`/${lang}/app`);
+    else if (it.id === "how") router.push(`/${lang}/how`);
     else {
       const other = lang === "es" ? "en" : "es";
       document.cookie = `lang=${other}; path=/; max-age=31536000; samesite=lax`;

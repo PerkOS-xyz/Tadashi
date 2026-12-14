@@ -51,7 +51,21 @@ await section("Pages", async () => {
   check(robots.status === 200 && /sitemap/i.test(robots.body), "robots.txt");
   const map = await get("/sitemap.xml");
   const urls = (map.body.match(/<loc>/g) ?? []).length;
-  check(map.status === 200 && urls >= 22, "sitemap.xml", `${urls} urls`);
+  check(map.status === 200 && urls >= 28, "sitemap.xml", `${urls} urls`);
+  for (const [path, words] of [
+    ["/en/how", ["Can you buy it?", "What can the issuer do?", "estimated close", "fee"]],
+    ["/es/how", ["¿Se puede comprar?", "¿Qué puede hacer el emisor?", "cierre estimado", "comisión"]],
+    ["/en/contact", ["contact@perkos.xyz", "PerkOS LLC"]],
+    ["/es/contact", ["contact@perkos.xyz", "PerkOS LLC"]],
+    ["/en/terms", ["Not financial advice", "US persons", "PerkOS LLC"]],
+    ["/es/terms", ["No es asesoría financiera", "personas de EE. UU.", "PerkOS LLC"]],
+  ]) {
+    const r = await get(path);
+    const text = unescape(r.body);
+    const missing = words.filter((w) => !text.includes(w));
+    check(r.status === 200 && !missing.length && !text.includes("{fee}"), path, missing.length ? `missing: ${missing.join(", ")}` : `HTTP ${r.status}`);
+  }
+  check(["/en/how", "/en/contact", "/en/terms"].every((h) => en.body.includes(`href="${h}"`)), "the landing links to How it works, Contact and Terms");
   const unknown = await get("/en/s/ZZZZ");
   check(unknown.status === 404, "an unknown stock answers 404", `HTTP ${unknown.status}`);
 });

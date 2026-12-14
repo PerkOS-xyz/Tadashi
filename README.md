@@ -55,6 +55,7 @@ Around that answer:
 - **Sharing:** a card with one fact and no prices, and a ready-to-paste text for chat groups.
 - **A check of the tokens you already hold.** Connect a wallet, or paste any wallet address (nothing is connected or signed; what a wallet holds is public on Solana). You get one sentence, for example "You hold 3 stock tokens. On 2 of them, the issuer can move the tokens out of your wallet", then each token with what its issuer can do, its value now and its gap to the last close. Basic view (cards) or Expert view (a table).
 - **Buying** the token you chose, from your own wallet: see [Buying](#buying-optional). It is optional.
+- **Three plain pages:** [How it works](https://www.tadashi.app/en/how) (the check explained without jargon: what a tokenized stock is, what each fact means, what the issuer's powers are, what "estimated close" means), [Contact](https://www.tadashi.app/en/contact) and [Terms of use](https://www.tadashi.app/en/terms).
 
 The check, the receipt and the dashboard are free. The app is in English and Spanish, and works on a phone.
 
@@ -257,7 +258,7 @@ Provider calls run on the server only (`import "server-only"`); keys never reach
 | `Scripts/` | Research scripts (weekend premium) |
 | `.github/workflows/` | Tests on every push, and a health check of the live site every 15 minutes |
 
-In `App/lib/`, the pieces of a check: `check.ts` (quotes and rules per token), `summary.ts` (the sentence and the three facts), `guard.ts` (data checks), `receipt.ts` (hash and store), `market/nyse.ts` (calendar), `registry/solana-versions.ts` (the 36 tokens).
+In `App/lib/`, the pieces of a check: `check.ts` (quotes and rules per token), `summary.ts` (the sentence and the three facts), `guard.ts` (data checks), `receipt.ts` (hash and store), `market/nyse.ts` (calendar), `registry/solana-versions.ts` (the 36 tokens), `content/docs.ts` (the text of How it works, Contact and Terms, in both languages).
 
 ## Run it
 
@@ -318,8 +319,10 @@ npm run smoke       # read-only smoke test of the live site
 | `nyse.test.ts` | Market hours, weekends, holidays, early closes, daylight saving time, overnight trading |
 | `holdings.test.ts` | A wallet's tokens valued with the issuer's multiplier, with the issuer's powers; an unread mint is never "no powers" |
 | `rules.test.ts` | Countries where buying is blocked, the fee range, free-text requests, the registry of 36 tokens |
+| `receipt-summary.test.ts` | The one-line answer the X bot posts: the sentence of the check in both languages, within the length limit, never "lowest" or "best"; what it says when Jupiter doesn't answer |
+| `docs.test.ts` | How it works, Contact and Terms: the same sections in both languages, the buy fee shown is the one the server runs with, no advice wording, every link goes to a real page |
 
-**Smoke test** (`App/scripts/smoke.mjs`): against a running site, it checks the pages in both languages, three live checks, the share cards, every API, and a real receipt end to end: the text shown hashes to the fingerprint, and the same fingerprint is in a Memo transaction read from a public Solana node.
+**Smoke test** (`App/scripts/smoke.mjs`): against a running site, it checks the pages in both languages (the landing, How it works, Contact and Terms), three live checks, the share cards, every API, and a real receipt end to end: the text shown hashes to the fingerprint, and the same fingerprint is in a Memo transaction read from a public Solana node.
 
 ```bash
 node scripts/smoke.mjs                         # https://www.tadashi.app
@@ -332,7 +335,6 @@ node scripts/smoke.mjs --receipt               # also creates one real receipt a
 ## What's next
 
 - "1 token = X shares" as a visible line, after dividends and splits.
-- Check a wallet by pasting its public address, without connecting.
 - The check as a documented API for wallets, bots and apps.
 - The X bot answering with the share card.
 

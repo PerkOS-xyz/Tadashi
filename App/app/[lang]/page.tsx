@@ -125,6 +125,9 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             </li>
           ))}
         </ol>
+        <p className="mt-8 text-sm">
+          <Link href={`/${lang}/how`} className="text-sol-blue hover:underline">{t.howMore} →</Link>
+        </p>
       </section>
     </main>
   );
