@@ -154,6 +154,14 @@ async function verifyReceipt(id, label) {
 
 await section("A receipt, end to end", async () => {
   await verifyReceipt(SAMPLE_RECEIPT, "sample");
+  // The Verify button's fallback: Tadashi's server reads the same transaction when no public node answers a browser.
+  const page = await get(`/en/r/${SAMPLE_RECEIPT}`);
+  const sig = (page.body.match(/solscan\.io\/tx\/([1-9A-HJ-NP-Za-km-z]{60,90})/) ?? [])[1];
+  const viaServer = await json(`/api/anchor?sig=${sig}&network=mainnet`);
+  const memos = (viaServer.data?.tx?.transaction?.message?.instructions ?? []).map((i) => String(i.parsed));
+  check(viaServer.status === 200 && memos.some((m) => m.startsWith(`tadashi:${SAMPLE_RECEIPT}`)), "the server fallback returns the same memo", `HTTP ${viaServer.status}`);
+  const badSig = await get("/api/anchor?sig=nope&network=mainnet");
+  check(badSig.status === 400, "the fallback rejects a bad signature", `HTTP ${badSig.status}`);
   const missing = await get("/en/r/000000000000");
   check(/No receipt with that id/.test(missing.body), "an unknown receipt id says so");
   if (MAKE_RECEIPT) {

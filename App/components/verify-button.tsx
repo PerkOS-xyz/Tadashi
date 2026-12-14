@@ -1,17 +1,18 @@
 "use client";
 import { useState } from "react";
-import { findAnchor, type AnchorState } from "@/lib/anchor-verify";
+import { findAnchor, findAnchorViaServer, type AnchorResult } from "@/lib/anchor-verify";
 
-interface Labels { verify: string; ok: string; bad: string; chainOk: string; chainBad: string; chainUnknown: string; viewTx: string }
+interface Labels { verify: string; ok: string; bad: string; chainOk: string; chainOkServer: string; chainBad: string; chainUnknown: string; chainBusy: string; viewTx: string }
 
 /**
  * Two checks in the browser: the SHA-256 of the text shown matches the receipt's fingerprint, and the same
- * fingerprint is in the Memo transaction on Solana (read straight from a public node, not from Tadashi).
- * If no public node can be reached from this browser, it says so instead of saying the fingerprint isn't there.
+ * fingerprint is in the Memo transaction on Solana. Solana is read straight from public nodes, not from Tadashi;
+ * if none answers this browser, Tadashi's server reads it and the button says so. If nothing answers at all,
+ * it says "not checked" instead of saying the fingerprint isn't there.
  */
 export function VerifyButton({ text, root, anchor, labels }: { text: string; root: string; anchor: { network: string; signature: string; url?: string } | null; labels: Labels }) {
   const [hash, setHash] = useState<"ok" | "bad" | null>(null);
-  const [chain, setChain] = useState<{ state: AnchorState; node: string | null } | null>(null);
+  const [chain, setChain] = useState<AnchorResult | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async () => {
     setBusy(true);
@@ -19,10 +20,15 @@ export function VerifyButton({ text, root, anchor, labels }: { text: string; roo
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
     const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
     setHash(hex === root ? "ok" : "bad");
-    if (anchor) setChain(await findAnchor(anchor.signature, anchor.network, hex));
+    if (anchor) {
+      let found = await findAnchor(anchor.signature, anchor.network, hex);
+      if (found.state === "unreachable") found = await findAnchorViaServer(anchor.signature, anchor.network, hex);
+      setChain(found);
+    }
     setBusy(false);
   };
   const host = chain?.node ? new URL(chain.node).host : null;
+  const txLink = anchor?.url ? <> <a className="text-sol-blue hover:underline" href={anchor.url} target="_blank" rel="noreferrer">{labels.viewTx} ↗</a></> : null;
   return (
     <span className="flex flex-col gap-1">
       <span className="inline-flex flex-wrap items-center gap-3">
@@ -30,14 +36,11 @@ export function VerifyButton({ text, root, anchor, labels }: { text: string; roo
         {hash === "ok" && <span className="text-sm text-sol-green">{labels.ok}</span>}
         {hash === "bad" && <span className="text-sm text-paper">{labels.bad}</span>}
       </span>
-      {chain?.state === "found" && <span className="text-sm text-sol-green">{labels.chainOk}{host && <span className="num text-xs text-mute"> ({host})</span>}</span>}
-      {(chain?.state === "mismatch" || chain?.state === "missing") && <span className="text-sm text-paper">{labels.chainBad}</span>}
-      {chain?.state === "unreachable" && (
-        <span className="text-sm text-mute">
-          {labels.chainUnknown}
-          {anchor?.url && <> <a className="text-sol-blue hover:underline" href={anchor.url} target="_blank" rel="noreferrer">{labels.viewTx} ↗</a></>}
-        </span>
-      )}
+      {busy && anchor && hash && <span className="text-sm text-mute" aria-live="polite">{labels.chainBusy}</span>}
+      {chain?.state === "found" && chain.via === "browser" && <span className="text-sm text-sol-green">{labels.chainOk}{host && <span className="num text-xs text-mute"> ({host})</span>}</span>}
+      {chain?.state === "found" && chain.via === "server" && <span className="text-sm text-sol-green">{labels.chainOkServer}{txLink}</span>}
+      {(chain?.state === "mismatch" || chain?.state === "missing") && <span className="text-sm text-paper">{labels.chainBad}{txLink}</span>}
+      {chain?.state === "unreachable" && <span className="text-sm text-mute">{labels.chainUnknown}{txLink}</span>}
     </span>
   );
 }

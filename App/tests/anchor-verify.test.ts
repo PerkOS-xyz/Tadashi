@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { browserNodes, findAnchor } from "@/lib/anchor-verify";
+import { browserNodes, findAnchor, findAnchorViaServer } from "@/lib/anchor-verify";
 
 const ROOT = "a25a4a83ec70aea010c80eedb5b8e93c5baa14ac48d23b765f4c3b929a2b06f7";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -24,13 +24,13 @@ describe("verifying a receipt on Solana from the browser (lib/anchor-verify.ts)"
 
   it("finds the fingerprint on the second node when the first refuses the browser (HTTP 403)", async () => {
     const { asked, fetchFn } = net({ [A]: () => json({ error: { code: 403, message: "Access forbidden" } }, 403), [B]: () => json(tx(`tadashi:${ROOT}`)) });
-    expect(await findAnchor("sig", "mainnet", ROOT, fetchFn, [A, B])).toEqual({ state: "found", node: B });
+    expect(await findAnchor("sig", "mainnet", ROOT, fetchFn, [A, B])).toEqual({ state: "found", node: B, via: "browser" });
     expect(asked).toEqual([A, B]);
   });
 
   it("a refusal is never reported as 'not on Solana': with no answer at all, nothing was checked", async () => {
     const { fetchFn } = net({ [A]: () => json({}, 403), [B]: () => { throw new TypeError("Failed to fetch"); } });
-    expect(await findAnchor("sig", "mainnet", ROOT, fetchFn, [A, B])).toEqual({ state: "unreachable", node: null });
+    expect(await findAnchor("sig", "mainnet", ROOT, fetchFn, [A, B])).toEqual({ state: "unreachable", node: null, via: "browser" });
   });
 
   it("says 'missing' only when a node answered and doesn't have the transaction", async () => {
@@ -43,6 +43,21 @@ describe("verifying a receipt on Solana from the browser (lib/anchor-verify.ts)"
     expect((await findAnchor("sig", "mainnet", ROOT, other.fetchFn, [A])).state).toBe("mismatch");
     const failed = net({ [A]: () => json(tx(`tadashi:${ROOT}`, { InstructionError: [0, "Custom"] })) });
     expect((await findAnchor("sig", "mainnet", ROOT, failed.fetchFn, [A])).state).toBe("mismatch");
+  });
+
+  it("a slow node doesn't hold the answer back: all nodes are asked at once", async () => {
+    const slow = new Promise<Response>(() => {}); // never answers
+    const fetchFn = (async (url: string) => (url === A ? slow : json(tx(`tadashi:${ROOT}`)))) as unknown as typeof fetch;
+    expect(await findAnchor("sig", "mainnet", ROOT, fetchFn, [A, B])).toMatchObject({ state: "found", node: B });
+  });
+
+  it("falls back to Tadashi's server, and says who answered", async () => {
+    const ok = (async () => json({ tx: tx(`tadashi:${ROOT}`).result })) as unknown as typeof fetch;
+    expect(await findAnchorViaServer("sig", "mainnet", ROOT, ok)).toEqual({ state: "found", node: null, via: "server" });
+    const none = (async () => json({ tx: null })) as unknown as typeof fetch;
+    expect((await findAnchorViaServer("sig", "mainnet", ROOT, none)).state).toBe("missing");
+    const down = (async () => json({ error: "Solana did not answer" }, 502)) as unknown as typeof fetch;
+    expect((await findAnchorViaServer("sig", "mainnet", ROOT, down)).state).toBe("unreachable");
   });
 
   it("treats a rate limit sent as HTTP 200 with an error body as no answer", async () => {

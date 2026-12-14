@@ -166,7 +166,7 @@ async function Receipt({ params, searchParams }: Pick<Props, "params" | "searchP
             <span className="absolute -left-8 top-0.5 grid h-6 w-6 place-items-center rounded-full border border-line bg-ink text-[10px] text-mute">3</span>
             <p className="text-sm font-medium">{t.stepVerify}</p>
             <div className="mt-2">
-              <VerifyButton text={text} root={r.root} anchor={r.anchor} labels={{ verify: t.receiptVerify, ok: t.receiptVerified, bad: t.receiptMismatch, chainOk: t.receiptChainOk, chainBad: t.receiptChainBad, chainUnknown: t.receiptChainUnknown, viewTx: t.buyViewTx }} />
+              <VerifyButton text={text} root={r.root} anchor={r.anchor} labels={{ verify: t.receiptVerify, ok: t.receiptVerified, bad: t.receiptMismatch, chainOk: t.receiptChainOk, chainOkServer: t.receiptChainOkServer, chainBad: t.receiptChainBad, chainUnknown: t.receiptChainUnknown, chainBusy: t.receiptChainBusy, viewTx: t.buyViewTx }} />
             </div>
           </li>
         </ol>
