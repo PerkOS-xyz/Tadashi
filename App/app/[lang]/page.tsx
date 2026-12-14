@@ -17,8 +17,8 @@ import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 import { TrackView } from "@/components/track";
 
 const FEATURED = "NVDA";
-/** A real receipt anchored on Solana mainnet (NVDA, $500, 11 Dec 2026): shows the end of the flow without a wallet. */
-const SAMPLE_RECEIPT = "7b5fe5b2124e";
+/** A real receipt anchored on Solana mainnet (NVDA, $500, 14 Dec 2026): shows the end of the flow without a wallet. */
+const SAMPLE_RECEIPT = "a25a4a83ec70";
 
 export default async function Home({ params }: PageProps<"/[lang]">) {
   const { lang: raw } = await params;
