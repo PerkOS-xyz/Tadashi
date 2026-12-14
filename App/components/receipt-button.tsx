@@ -18,7 +18,7 @@ export function ReceiptButton({ lang, ticker, amount }: { lang: Lang; ticker: st
   };
   return (
     <span className="inline-flex flex-wrap items-center gap-3">
-      <button type="button" onClick={save} disabled={state === "saving"} className="rounded-md border border-sol-magenta/60 px-3 py-1.5 text-sm text-paper hover:bg-sol-magenta/10 disabled:opacity-60">
+      <button type="button" onClick={save} disabled={state === "saving"} className="rounded-md bg-paper px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-paper/85 disabled:opacity-60">
         {state === "saving" ? t.savingReceipt : t.saveReceipt}
       </button>
       {state === "error" && <span className="text-sm text-mute">{t.receiptError}</span>}

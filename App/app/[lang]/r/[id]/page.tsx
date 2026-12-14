@@ -10,6 +10,7 @@ import { dict, feePct, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n
 import { countStat } from "@/lib/partner";
 import { canonical } from "@/lib/receipt";
 import { redisReceipts } from "@/lib/stores/redis";
+import { buyFact, chatText, issuerFact, priceFact, summaryFromReceipt, verdictText, type TokenPowers } from "@/lib/summary";
 
 type Props = PageProps<"/[lang]/r/[id]">;
 
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!r) return { robots: { index: false } };
   const b = r.body as unknown as Body;
   const title = t.receiptMetaTitle(b.ticker, usd(lang, b.amountUsd, 0));
-  const description = b.best ? t.receiptShareText(b.ticker, usd(lang, b.amountUsd, 0), b.best.symbol, usd(lang, b.best.costPerShareUsd)) : t.metaDescription;
+  const description = verdictText(lang, summaryFromReceipt(b));
   return {
     title,
     description,
@@ -45,9 +46,9 @@ export default function ReceiptPage({ params, searchParams }: Props) {
 }
 
 interface Body {
-  ticker: string; amountUsd: number; createdAt: string;
+  ticker: string; name?: string; market?: string; amountUsd: number; createdAt: string;
   best: { symbol: string; issuer: string; costPerShareUsd: number } | null;
-  versions: { symbol: string; issuer: string; available: boolean; blocked: string | null; shares: number | null; costPerShareUsd: number | null; costGapPct: number | null }[];
+  versions: { symbol: string; issuer: string; available: boolean; blocked: string | null; shares: number | null; costPerShareUsd: number | null; costGapPct: number | null; powers?: TokenPowers | null }[];
   trade: { signature: string; wallet: string } | null;
   tadashiFeeBps?: number;
 }
@@ -63,7 +64,13 @@ async function Receipt({ params, searchParams }: Pick<Props, "params" | "searchP
   if (!r) return <p className="text-mute">{t.receiptNotFound}</p>;
   const b = r.body as unknown as Body;
   const text = canonical(r.body);
-  const share = b.best ? t.receiptShareText(b.ticker, usd(lang, b.amountUsd, 0), b.best.symbol, usd(lang, b.best.costPerShareUsd)) : `${b.ticker} · Tadashi`;
+  const sum = summaryFromReceipt(b);
+  const share = chatText(lang, sum);
+  const facts = [
+    { q: t.factBuyQ, a: buyFact(lang, sum) },
+    { q: t.factIssuerQ, a: issuerFact(lang, sum) },
+    { q: t.factPriceQ, a: priceFact(lang, sum) },
+  ].filter((f): f is { q: string; a: string } => Boolean(f.a));
 
   return (
     <>
@@ -80,12 +87,31 @@ async function Receipt({ params, searchParams }: Pick<Props, "params" | "searchP
           </>
         )}
       </p>
-      <p className="mt-3 max-w-2xl text-sm text-mute">{t.receiptPurpose}</p>
-      {b.tadashiFeeBps ? <p className="mt-1 max-w-2xl text-sm text-mute">{t.receiptFee(feePct(b.tadashiFeeBps))}</p> : null}
 
-      <p className="mt-6 max-w-2xl rounded-lg border border-sol-purple/50 bg-sol-purple/10 px-5 py-4">
-        {b.best ? t.receiptBest(b.best.symbol, b.best.issuer, usd(lang, b.best.costPerShareUsd)) : t.receiptNoBest}
-      </p>
+      {/* The receipt opens with what the check found, in the same words as the check page. */}
+      <section className="mt-6 max-w-2xl rounded-xl border border-sol-purple/50 bg-sol-purple/10 px-5 py-5">
+        <p className="font-display text-xl leading-snug sm:text-2xl">{verdictText(lang, sum)}</p>
+        <ol className="mt-4 space-y-3">
+          {facts.map((f, i) => (
+            <li key={f.q} className="flex gap-3">
+              <span className="num grid h-6 w-6 shrink-0 place-items-center rounded-full border border-sol-purple/50 text-xs text-purple-light" aria-hidden>{i + 1}</span>
+              <div>
+                <p className="font-medium">{f.q}</p>
+                <p className="mt-0.5 text-paper/90">{f.a}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-5 text-xs text-mute">{t.shareThis}</p>
+        <ShareButton
+          className="mt-2"
+          path={`/${lang}/r/${r.id}`}
+          text={share}
+          waText={share}
+          copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied, wa: t.shareWa, waCopied: t.shareWaCopied }}
+        />
+      </section>
+      {b.tadashiFeeBps ? <p className="mt-3 max-w-2xl text-sm text-mute">{t.receiptFee(feePct(b.tadashiFeeBps))}</p> : null}
 
       {b.trade && (
         <p className="mt-4 text-sm">
@@ -103,7 +129,8 @@ async function Receipt({ params, searchParams }: Pick<Props, "params" | "searchP
         ))}
       </ul>
 
-      <section className="mt-8 max-w-2xl rounded-xl border border-sol-magenta/40 bg-sol-magenta/[0.04] p-5 shadow-[0_0_50px_-24px_var(--sol-magenta)]">
+      <p className="mt-8 max-w-2xl text-sm text-mute">{t.receiptPurpose}</p>
+      <section className="mt-4 max-w-2xl rounded-xl border border-sol-magenta/40 bg-sol-magenta/[0.04] p-5 shadow-[0_0_50px_-24px_var(--sol-magenta)]">
         {/* Tadashi the Auditor signs the record, in his own voice. */}
         <div className="mb-6 flex items-center gap-4 border-b border-sol-magenta/20 pb-5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -150,7 +177,6 @@ async function Receipt({ params, searchParams }: Pick<Props, "params" | "searchP
       </section>
 
       <TrackView event="visit_receipt" />
-      <ShareButton className="mt-6" path={`/${lang}/r/${r.id}`} text={share} copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied }} />
     </>
   );
 }

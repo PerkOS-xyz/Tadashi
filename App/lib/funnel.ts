@@ -12,6 +12,7 @@ export const FUNNEL_EVENTS = [
   "share_x",
   "share_link",
   "share_native",
+  "share_wa",
 ] as const;
 
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];

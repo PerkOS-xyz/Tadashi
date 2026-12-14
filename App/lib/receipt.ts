@@ -21,6 +21,7 @@ export function checkReceiptBody(c: CheckData, now: Date, trade?: { signature: s
     v: 1,
     createdAt: now.toISOString(),
     ticker: c.stock.ticker,
+    name: c.stock.name,
     amountUsd: c.amountUsd,
     market: c.market,
     reference: c.reference
@@ -38,6 +39,7 @@ export function checkReceiptBody(c: CheckData, now: Date, trade?: { signature: s
       priceImpactPct: round(r.quote.priceImpactPct, 4),
       route: r.quote.route,
       feeBps: r.quote.feeBps ?? null,
+      powers: r.controls ? { freeze: r.controls.canFreeze, move: r.controls.canMoveAnyBalance, pause: r.controls.canPause } : null,
       flags: (r.mint && c.guard.flags[r.mint]?.map((f) => ({ kind: f.kind, pct: round(f.pct, 3) }))) || [],
     })),
     checks: c.guard.checks,

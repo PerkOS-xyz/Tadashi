@@ -7,7 +7,6 @@ import { AmountPicker } from "@/components/amount-picker";
 import { BuyPanel } from "@/components/buy-panel";
 import { FeaturedChart } from "@/components/featured-chart";
 import { Gap } from "@/components/gap";
-import { Sparkline } from "@/components/sparkline";
 import { ReceiptButton } from "@/components/receipt-button";
 import { ShareButton } from "@/components/share-button";
 import { TrackView } from "@/components/track";
@@ -15,6 +14,8 @@ import { AMOUNTS, getCheck, parseAmount, type CheckData } from "@/lib/check";
 import { getCompare, stockByTicker } from "@/lib/compare";
 import { getCurve } from "@/lib/curve";
 import { isSuspect, type Flag } from "@/lib/guard";
+import { overnightOpen } from "@/lib/market/nyse";
+import { buyFact, chatText, issuerFact, priceFact, shortIssuer, summaryState, verdictText } from "@/lib/summary";
 import { getSeries } from "@/lib/market-board";
 import { nextOpen } from "@/lib/market/nyse";
 import { compactUsd, dict, feePct, gapPhrase, isLang, nyTime, pct, shares, usd, type Lang } from "@/lib/i18n";
@@ -69,15 +70,9 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
       <div className="grid items-start gap-8 lg:grid-cols-[1fr_1.05fr]">
         <div>
           <Link href={`/${lang}`} className="text-sm text-mute hover:text-paper">← {t.back}</Link>
-          <h1 className="mt-4 font-display text-4xl font-bold sm:text-5xl">{t.compareTitle(stock.ticker)}</h1>
+          <h1 className="mt-4 font-display text-3xl font-bold sm:text-5xl">{t.compareTitle(stock.name)}</h1>
           <p className="mt-3 max-w-2xl text-mute">{t.compareBody}</p>
           <TrackView event="visit_stock" />
-          <ShareButton
-            className="mt-4"
-            path={`/${lang}/s/${stock.ticker}`}
-            text={t.shareStockText(stock.ticker, stock.versions.length, issuersOf(stock))}
-            copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied }}
-          />
           <AmountPicker lang={lang} ticker={stock.ticker} amount={amount} presets={AMOUNTS} labels={{ amountLabel: t.amountLabel, amountCustom: t.amountCustom, amountGo: t.amountGo }} />
         </div>
         {/* On phones the answer comes first; the chart moves below the comparison. */}
@@ -126,20 +121,27 @@ async function StockChart({ lang, ticker, name }: { lang: Lang; ticker: string; 
 async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string; amount: number }) {
   await connection();
   const t = dict(lang);
-  const data = await getCheck(ticker, amount, new Date()).catch(() => null);
+  const now = new Date();
+  const data = await getCheck(ticker, amount, now).catch(() => null);
   if (!data) return <p className="mt-10 rounded-lg border border-line px-4 py-3 text-mute">{t.errorPrices}</p>;
 
-  const { reference, market, best, ties, runnersUp, guard } = data;
-  const bestSuspect = best?.mint ? isSuspect(guard.flags[best.mint]) : false;
+  const { reference, market, best, ties, runnersUp, guard, summary } = data;
   const closed = market === "closed";
-  const gapWord = (g: number) => gapPhrase(lang, g);
+  const state = summaryState(summary);
   const extraFor = new Map(runnersUp.map((r) => [r.row.mint, r.extraUsd]));
-  const maxExtra = Math.max(0.01, ...runnersUp.map((r) => r.extraUsd));
   const buyable = data.rows
     .filter((r) => r.quote.available)
     .sort((a, b) => (a.quote.costPerShareUsd ?? Infinity) - (b.quote.costPerShareUsd ?? Infinity));
-  const blocked = data.rows.filter((r) => !r.quote.available);
+  // No quote arrived (a Jupiter timeout) is not a fact about the token: it gets its own group, apart from "can't buy".
+  const unknown = data.rows.filter((r) => !r.quote.available && !r.blocked && r.quote.reason === "error");
+  const blocked = data.rows.filter((r) => !r.quote.available && !unknown.includes(r));
   const feeBps = Math.max(0, ...buyable.map((r) => r.quote.tadashiFeeBps ?? 0));
+  // "Lowest right now" is only said when it is more than a tie.
+  const showLowest = Boolean(best) && buyable.length > 1 && ties.length === 0;
+  const night = closed ? overnightOpen(now) : null;
+  const issuer = issuerFact(lang, summary);
+  const price = priceFact(lang, summary);
+  const path = `/${lang}/s/${ticker}?amount=${amount}`;
   const controlsLine = (r: (typeof data.rows)[number]) =>
     r.controls
       ? [r.controls.canFreeze && t.ctrlFreeze, r.controls.canMoveAnyBalance && t.ctrlMove, r.controls.canPause && t.ctrlPause, r.controls.transferHookActive && t.ctrlHook]
@@ -151,125 +153,126 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
       ? { label: t.issuerOnly, hint: t.issuerOnlyHint }
       : r.blocked === "paused"
         ? { label: t.pausedLabel, hint: t.pausedHint }
-        : r.quote.reason === "error"
-          ? { label: t.quoteError, hint: t.quoteErrorHint }
-          : { label: t.notOnJupiter, hint: t.notOnJupiterHint };
+        : { label: t.notOnJupiter, hint: t.notOnJupiterHint };
 
   return (
     <>
-      <section className="rise mt-8 max-w-2xl rounded-xl border border-sol-purple/50 bg-sol-purple/10 px-5 py-4 shadow-[0_0_60px_-24px_var(--sol-purple)]">
-        <p className="text-lg leading-relaxed">
-          {best && best.quote.shares && best.quote.costPerShareUsd
-            ? t.verdictBuy(usd(lang, amount, 0), best.symbol, best.issuer, shares(lang, best.quote.shares), usd(lang, best.quote.costPerShareUsd))
-            : t.verdictNoBuy}
-          {ties.length > 0 && <> {t.verdictTie(ties.map((x) => `${x.row.symbol} (${x.row.issuer})`).join(", "), usd(lang, ties[ties.length - 1].extraUsd), ties.length)}</>}
-          {best?.costGapPct != null && closed && <> {t.verdictBuyGap(gapWord(best.costGapPct), usd(lang, Math.abs((amount * best.costGapPct) / 100)))}</>}
+      {/* The answer: one sentence, then three facts in a fixed order. Facts only; Tadashi doesn't say which one to buy. */}
+      <section className="rise mt-8 max-w-2xl rounded-xl border border-sol-purple/50 bg-sol-purple/10 px-5 py-5 shadow-[0_0_60px_-24px_var(--sol-purple)]">
+        <p className="text-xs text-mute">
+          {closed ? t.marketClosed : t.marketOpen}
+          {closed && <> · {t.nextOpen}: {nyTime(lang, data.nextOpen)}</>}
         </p>
-        {bestSuspect && best && <p className="mt-2 text-sm text-amber-300">⚠ {t.verdictSuspect(best.symbol)}</p>}
-        {closed && best?.costGapPct != null && Math.abs(best.costGapPct) >= 0.5 && (
-          <p className="mt-2 text-sm text-mute">{t.driftNote(nyTime(lang, data.nextOpen))}</p>
+        {closed && <p className="text-xs text-mute">{night ? t.overnight(nyTime(lang, night)) : t.overnightOn}</p>}
+        <p className="mt-3 font-display text-xl leading-snug sm:text-2xl">{verdictText(lang, summary)}</p>
+        {state === "unknown" && (
+          <a href={path} className="mt-3 inline-block rounded-md border border-line px-3 py-1.5 text-sm hover:border-mute">{t.retry}</a>
         )}
+        <ol className="mt-5 space-y-4">
+          <Fact n={1} q={t.factBuyQ} a={buyFact(lang, summary)} />
+          {issuer && <Fact n={2} q={t.factIssuerQ} a={issuer} />}
+          {price && (
+            <Fact
+              n={issuer ? 3 : 2}
+              q={t.factPriceQ}
+              a={price}
+              note={reference ? `${t.closedAt(ticker)}: ${usd(lang, reference.priceUsd)} · ${nyTime(lang, new Date(reference.closeAt))}. ${t.estCloseNote}` : undefined}
+            />
+          )}
+        </ol>
+        <div className="mt-5"><ReceiptButton lang={lang} ticker={ticker} amount={amount} /></div>
+        <p className="mt-4 text-xs text-mute">{t.shareThis}</p>
+        <ShareButton
+          className="mt-2"
+          path={path}
+          text={chatText(lang, summary)}
+          waText={chatText(lang, summary)}
+          copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied, wa: t.shareWa, waCopied: t.shareWaCopied }}
+        />
       </section>
 
-      {reference && (
-        <section className="mt-8 border-l-2 border-sol-blue pl-4">
-          <p className="text-sm text-mute">{t.closedAt(ticker)}</p>
-          <p className="num mt-1 text-2xl font-medium">{usd(lang, reference.priceUsd)}</p>
-          <p className="mt-1 text-sm text-mute">{nyTime(lang, new Date(reference.closeAt))}</p>
-          <details className="mt-2 text-sm text-mute">
-            <summary className="cursor-pointer text-sol-blue">{t.measuredHow}</summary>
-            <p className="mt-2 max-w-xl">{t.measuredBody(reference.sampleSize)}</p>
-          </details>
+      {/* One card per issuer, named the way people name them. Tags are facts, never "recommended". */}
+      {buyable.length > 0 && (
+        <section className="mt-10">
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {buyable.map((r) => {
+              const q = r.quote;
+              const isBest = best?.mint === r.mint;
+              const extra = extraFor.get(r.mint);
+              const move = r.controls?.canMoveAnyBalance;
+              return (
+                <li key={r.mint} className="rounded-xl border border-line bg-panel/60 p-4">
+                  <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <span className="text-base font-medium">{t.theOne(shortIssuer(r.issuer))}</span>
+                    <span className="num text-xs text-mute">{r.symbol}</span>
+                    {showLowest && isBest && <span className="rounded bg-line px-1.5 py-0.5 text-[11px] text-mute">{t.cheapest}</span>}
+                  </p>
+                  <p className="mt-2 flex flex-wrap gap-1.5">
+                    <Tag tone="ok">{t.tagBuy}</Tag>
+                    {r.controls && <Tag tone={move ? "warn" : "plain"}>{move ? t.tagMove : t.tagNoMove}</Tag>}
+                    {r.mint && isSuspect(guard.flags[r.mint]) && <Tag tone="warn">⚠ {t.flagBadge}</Tag>}
+                  </p>
+                  <p className="num mt-3 text-sm">{q.shares && q.costPerShareUsd ? t.cardLine(shares(lang, q.shares), usd(lang, q.costPerShareUsd)) : "—"}</p>
+                  <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-mute">
+                    {r.costGapPct != null && <><Gap value={r.costGapPct} /> <span>{t.colVsClose}</span></>}
+                    {!isBest && extra != null && extra >= 0.01 && <span className="num">· {t.vsBestShort(usd(lang, extra))}</span>}
+                  </p>
+                  {r.mint && guard.flags[r.mint] && <FlagLines lang={lang} flags={guard.flags[r.mint]} />}
+                  {controlsLine(r) && <p className="mt-2 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
+                  <Details lang={lang} r={r} />
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
 
-      <ChecksPanel lang={lang} checks={guard.checks} blocked={blocked.length} />
+      {blocked.length > 0 && (
+        <section className="mt-8">
+          <h3 className="text-xs uppercase tracking-wider text-mute">{t.cantBuyTitle}</h3>
+          <ul className="mt-3 grid gap-3 lg:grid-cols-2">
+            {blocked.map((r) => {
+              const why = blockedReason(r);
+              return (
+                <li key={r.mint} className="rounded-xl border border-line p-4">
+                  <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <span className="text-base font-medium">{t.theOne(shortIssuer(r.issuer))}</span>
+                    <span className="num text-xs text-mute">{r.symbol}</span>
+                  </p>
+                  <p className="mt-2"><Tag tone="stop">{why.label}</Tag></p>
+                  <p className="mt-2 text-sm text-paper">{why.hint}</p>
+                  {controlsLine(r) && <p className="mt-2 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
+                  <Details lang={lang} r={r} />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
-      <section className="mt-10">
-        <div className="hidden grid-cols-[1.5fr_1fr_1.1fr_1fr] gap-4 border-b border-line pb-3 text-xs uppercase tracking-wider text-mute sm:grid">
-          <span>{t.issuer}</span>
-          <span className="text-right">{t.youGet}</span>
-          <span className="text-right">{t.costPerShare}</span>
-          <span>{t.colVsClose}</span>
-        </div>
-        <ul>
-          {buyable.map((r, idx) => {
-            const q = r.quote;
-            const isBest = best?.mint === r.mint;
-            const extra = extraFor.get(r.mint);
-            return (
-              <li
-                key={r.mint}
-                className={isBest ? "beam my-2 rounded-lg border border-sol-green/30 bg-sol-green/[0.04] px-3 py-4 shadow-[0_0_40px_-18px_var(--sol-green)]" : "border-b border-line py-4"}
-                style={isBest ? { ["--beam-color" as string]: "var(--sol-green)" } : undefined}
-              >
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-[1.5fr_1fr_1.1fr_1fr] sm:items-center">
-                  <div>
-                    <p className="flex flex-wrap items-center gap-2">
-                      <span className="num font-medium">{r.symbol}</span>
-                      {isBest && <span className="rounded bg-sol-green/15 px-1.5 py-0.5 text-xs text-sol-green shadow-[0_0_14px_-4px_var(--sol-green)]">{t.cheapest}</span>}
-                      {r.mint && isSuspect(guard.flags[r.mint]) && <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-xs text-amber-300">⚠ {t.flagBadge}</span>}
-                    </p>
-                    <p className="flex items-center gap-2 text-sm text-mute">
-                      {r.issuer}
-                      <Sparkline points={r.spark} width={72} height={20} className="hidden sm:inline" />
-                    </p>
-                  </div>
-                  <p className="num text-right text-sm text-mute">
-                    {q.shares ? <>{shares(lang, q.shares)} <span className="font-sans text-xs">{t.sharesUnit}</span></> : "—"}
-                  </p>
-                  <p className="num text-right text-lg">
-                    <span className="mr-1 font-sans text-xs text-mute sm:hidden">{t.costPerShare}</span>
-                    {q.costPerShareUsd ? usd(lang, q.costPerShareUsd) : "—"}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    {r.costGapPct != null ? <Gap value={r.costGapPct} emphasis={isBest} /> : <span className="num text-mute">—</span>}
-                    <span className="text-xs text-mute sm:hidden">{t.colVsClose}</span>
-                  </div>
-                </div>
-                {/* Cost bar: how much more this version costs than the lowest, for this amount. */}
-                <div className="mt-3 flex items-center gap-3">
-                  <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-line">
-                    <span
-                      className={`bar-grow absolute inset-y-0 left-0 rounded-full ${isBest ? "bg-sol-green shadow-[0_0_10px_var(--sol-green)]" : "bg-paper/50"}`}
-                      style={{ width: isBest ? "100%" : `${Math.max(6, 100 - ((extra ?? 0) / maxExtra) * 60)}%`, animationDelay: `${idx * 90}ms` }}
-                    />
-                  </div>
-                  <span className="num w-40 shrink-0 text-right text-xs text-mute">{isBest ? "" : extra != null ? t.vsBestShort(usd(lang, extra)) : ""}</span>
-                </div>
-                {r.mint && guard.flags[r.mint] && <FlagLines lang={lang} flags={guard.flags[r.mint]} />}
-                {controlsLine(r) && <p className="mt-1 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
+      {unknown.length > 0 && (
+        <section className="mt-8">
+          <h3 className="text-xs uppercase tracking-wider text-mute">{t.noQuoteTitle}</h3>
+          <p className="mt-2 max-w-2xl text-sm text-mute">{t.quoteErrorHint}</p>
+          <ul className="mt-3 grid gap-3 lg:grid-cols-2">
+            {unknown.map((r) => (
+              <li key={r.mint} className="rounded-xl border border-line p-4">
+                <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <span className="text-base font-medium">{t.theOne(shortIssuer(r.issuer))}</span>
+                  <span className="num text-xs text-mute">{r.symbol}</span>
+                </p>
+                <p className="mt-2"><Tag tone="plain">{t.quoteError}</Tag></p>
+                {controlsLine(r) && <p className="mt-2 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
                 <Details lang={lang} r={r} />
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+          <a href={path} className="mt-3 inline-block rounded-md border border-line px-3 py-1.5 text-sm hover:border-mute">{t.retry}</a>
+        </section>
+      )}
 
-        {blocked.length > 0 && (
-          <>
-            <h3 className="mt-8 text-xs uppercase tracking-wider text-mute">{t.cantBuyTitle}</h3>
-            <ul>
-              {blocked.map((r) => {
-                const why = blockedReason(r);
-                return (
-                  <li key={r.mint} className="border-b border-line py-4">
-                    <p className="flex flex-wrap items-center gap-2">
-                      <span className="num font-medium">{r.symbol}</span>
-                      <span className="text-sm text-mute">{r.issuer}</span>
-                      <span className="rounded bg-line px-1.5 py-0.5 text-xs text-paper">{why.label}</span>
-                    </p>
-                    <p className="mt-1 text-sm text-paper">{why.hint}</p>
-                    {controlsLine(r) && <p className="mt-1 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
-                    <Details lang={lang} r={r} />
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-        <p className="mt-4 max-w-2xl text-xs text-mute">{t.quoteNote(feeBps ? feePct(feeBps) : null)}</p>
-        <div className="mt-6"><ReceiptButton lang={lang} ticker={ticker} amount={amount} /></div>
-      </section>
+      <p className="mt-6 max-w-2xl text-xs text-mute">{t.quoteNote(feeBps ? feePct(feeBps) : null)}</p>
+
       <BuyPanel
         lang={lang}
         ticker={ticker}
@@ -279,8 +282,34 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
           .filter((r) => r.quote.shares && r.quote.costPerShareUsd)
           .map((r) => ({ symbol: r.symbol, issuer: r.issuer, mint: r.mint as string, shares: r.quote.shares as number, costPerShareUsd: r.quote.costPerShareUsd as number }))}
       />
+
+      <h2 className="mt-14 font-display text-2xl font-bold">{t.detailTitle}</h2>
+      <ChecksPanel lang={lang} checks={guard.checks} blocked={blocked.length} quotes={buyable.length} />
     </>
   );
+}
+
+function Fact({ n, q, a, note }: { n: number; q: string; a: string; note?: string }) {
+  return (
+    <li className="flex gap-3">
+      <span className="num grid h-6 w-6 shrink-0 place-items-center rounded-full border border-sol-purple/50 text-xs text-purple-light" aria-hidden>{n}</span>
+      <div>
+        <p className="font-medium">{q}</p>
+        <p className="mt-0.5 text-paper/90">{a}</p>
+        {note && <p className="mt-1 text-xs text-mute">{note}</p>}
+      </div>
+    </li>
+  );
+}
+
+function Tag({ tone, children }: { tone: "ok" | "warn" | "stop" | "plain"; children: React.ReactNode }) {
+  const cls = {
+    ok: "bg-sol-green/10 text-sol-green",
+    warn: "bg-amber-400/15 text-amber-300",
+    stop: "bg-red-400/15 text-red-300",
+    plain: "bg-line text-paper",
+  }[tone];
+  return <span className={`rounded px-1.5 py-0.5 text-xs ${cls}`}>{children}</span>;
 }
 
 function FlagLines({ lang, flags }: { lang: Lang; flags: Flag[] }) {
@@ -298,10 +327,10 @@ function FlagLines({ lang, flags }: { lang: Lang; flags: Flag[] }) {
 }
 
 /** Tadashi's own checks on this comparison, in plain words: what agreed and what to look at. */
-function ChecksPanel({ lang, checks, blocked }: { lang: Lang; checks: CheckData["guard"]["checks"]; blocked: number }) {
+function ChecksPanel({ lang, checks, blocked, quotes }: { lang: Lang; checks: CheckData["guard"]["checks"]; blocked: number; quotes: number }) {
   const t = dict(lang);
   const items: { status: "pass" | "warn" | "na"; text: string }[] = [
-    { status: checks.peers, text: t.checkPeers[checks.peers] },
+    { status: checks.peers, text: quotes === 0 ? t.checkPeersNone : t.checkPeers[checks.peers] },
     { status: checks.listed, text: t.checkListed[checks.listed] },
     { status: checks.depth, text: t.checkDepth[checks.depth] },
     { status: checks.close, text: t.checkClose[checks.close] },
@@ -310,8 +339,8 @@ function ChecksPanel({ lang, checks, blocked }: { lang: Lang; checks: CheckData[
   const icon = { pass: "✓", warn: "⚠", na: "·" } as const;
   const color = { pass: "text-sol-green", warn: "text-amber-300", na: "text-mute" } as const;
   return (
-    <section className="mt-8 max-w-2xl rounded-xl border border-line bg-panel/60 px-5 py-4">
-      <h2 className="text-xs uppercase tracking-wider text-mute">{t.checksTitle}</h2>
+    <section className="mt-5 max-w-2xl rounded-xl border border-line bg-panel/60 px-5 py-4">
+      <h3 className="text-xs uppercase tracking-wider text-mute">{t.checksTitle}</h3>
       <ul className="mt-3 space-y-1.5 text-sm">
         {items.map((it) => (
           <li key={it.text} className="flex gap-2">

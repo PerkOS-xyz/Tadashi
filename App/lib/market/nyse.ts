@@ -72,3 +72,12 @@ export function nextOpen(now: Date): Date {
   }
   throw new Error("No NYSE open found in the next 15 days");
 }
+
+/**
+ * When overnight trading of US stocks starts before the next regular open: 8:00 pm ET the evening before
+ * (24/5 venues run Sunday 8:00 pm to Friday 8:00 pm ET). Null if that moment has already passed.
+ */
+export function overnightOpen(now: Date): Date | null {
+  const start = new Date(nextOpen(now).getTime() - 13.5 * 3_600_000);
+  return start > now ? start : null;
+}

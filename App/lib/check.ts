@@ -6,6 +6,7 @@ import { solanaRpc } from "@/lib/adapters/solana-rpc";
 import { getCompare } from "@/lib/compare";
 import type { SwapQuote } from "@/lib/core/types";
 import { dataChecks } from "@/lib/guard";
+import type { Summary } from "@/lib/summary";
 
 export const AMOUNTS = [50, 500, 5000] as const;
 export const MIN_AMOUNT = 10;
@@ -60,7 +61,22 @@ export async function getCheck(ticker: string, amountUsd: number, now: Date) {
     : [];
   const ties = runnersUp.filter((r) => r.extraUsd < tieLimit);
   const guard = dataChecks(rows, compare.market);
-  return { ...compare, amountUsd, rows, best, runnersUp, ties, guard };
+  const summary: Summary = {
+    ticker: compare.stock.ticker,
+    name: compare.stock.name,
+    amountUsd,
+    closed: compare.market === "closed",
+    tokens: rows.map((r) => ({
+      issuer: r.issuer,
+      symbol: r.symbol,
+      buyable: r.quote.available,
+      why: r.quote.available ? null : r.blocked === "issuer-approval" ? "approval" : r.blocked === "paused" ? "paused" : r.quote.reason === "error" ? "error" : "no-route",
+      powers: r.controls ? { freeze: r.controls.canFreeze, move: r.controls.canMoveAnyBalance, pause: r.controls.canPause } : null,
+    })),
+    best: best && best.quote.costPerShareUsd ? { issuer: best.issuer, symbol: best.symbol, costPerShareUsd: best.quote.costPerShareUsd, gapPct: best.costGapPct } : null,
+    spreadUsd: runnersUp.length ? runnersUp[runnersUp.length - 1].extraUsd : null,
+  };
+  return { ...compare, amountUsd, rows, best, runnersUp, ties, guard, summary };
 }
 
 export type CheckData = NonNullable<Awaited<ReturnType<typeof getCheck>>>;

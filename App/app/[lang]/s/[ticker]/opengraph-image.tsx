@@ -2,18 +2,18 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { connection } from "next/server";
-import { getCompare, stockByTicker } from "@/lib/compare";
+import { solanaRpc } from "@/lib/adapters/solana-rpc";
+import { stockByTicker } from "@/lib/compare";
+import { shortIssuer } from "@/lib/summary";
 
-export const alt = "Tadashi: one stock, several tokens on Solana";
+export const alt = "Tadashi: check a stock token on Solana before you buy";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const ISSUER_COLOR: [string, string][] = [["xStocks", "#14F195"], ["Ondo", "#03E1FF"], ["Backpack", "#DC1FFF"], ["Securitize", "#F5B544"]];
-const colorOf = (issuer: string) => ISSUER_COLOR.find(([k]) => issuer.startsWith(k))?.[1] ?? "#A19CB8";
-
 /**
- * The share card of a stock page: the stock, how many Solana versions it has and each one's price against the last close.
- * Amount-free on purpose: the page answers "which costs you less for your amount". Facts only, no recommendation.
+ * The share card of a stock page: one fact worth passing on. How many tokens the stock has on Solana, which ones a normal
+ * wallet can't buy, and in which ones the issuer can move the tokens out of a wallet. No prices: cents don't get shared.
+ * Read from the mints (cached), so the card never waits for a quote. Facts only, no recommendation.
  * Note: the font is a subset (assets/fonts); keep to letters, digits, $ % . , : · – and Spanish accents.
  */
 export default async function Image({ params }: { params: Promise<{ lang: string; ticker: string }> }) {
@@ -22,25 +22,23 @@ export default async function Image({ params }: { params: Promise<{ lang: string
   const es = lang === "es";
   const font = await readFile(join(process.cwd(), "assets/fonts/ShipporiMincho-Bold-subset.ttf"));
   const stock = stockByTicker(ticker);
-  const data = stock ? await getCompare(stock.ticker, new Date()).catch(() => null) : null;
-
-  const versions = (data?.versions ?? stock?.versions.map((v) => ({ ...v, priceUsd: null, gapPct: null, tradable: false, volume24hUsd: null })) ?? [])
-    .slice()
-    .sort((a, b) => (b.volume24hUsd ?? 0) - (a.volume24hUsd ?? 0));
-  const shown = versions.slice(0, 4);
-  const more = versions.length - shown.length;
-  const issuers = new Set(versions.map((v) => v.issuer)).size;
-  const money = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const gapWords = (g: number | null) => {
-    if (g == null) return "";
-    const p = Math.abs(g).toFixed(2) + "%";
-    if (Math.abs(g) < 0.005) return es ? "igual al cierre" : "same as the close";
-    return es ? `${p} ${g > 0 ? "sobre" : "bajo"} el cierre` : `${p} ${g > 0 ? "above" : "below"} the close`;
-  };
   const sym = stock?.ticker ?? ticker.toUpperCase();
-  const count = es
-    ? `${versions.length} ${versions.length === 1 ? "versión" : "versiones"} · ${issuers} ${issuers === 1 ? "emisor" : "emisores"}`
-    : `${versions.length} ${versions.length === 1 ? "version" : "versions"} · ${issuers} ${issuers === 1 ? "issuer" : "issuers"}`;
+  const name = stock?.name ?? sym;
+  const rows = await Promise.all(
+    (stock?.versions ?? []).slice(0, 5).map(async (v) => ({ issuer: shortIssuer(v.issuer), c: await solanaRpc.controls(v.mint).catch(() => null) })),
+  );
+  const blocked = rows.filter((r) => r.c?.frozenByDefault || r.c?.paused).length;
+  const n = stock?.versions.length ?? 0;
+  const line = (r: (typeof rows)[number]) =>
+    !r.c ? ""
+      : r.c.frozenByDefault ? (es ? "no se puede comprar: solo wallets aprobadas" : "can't be bought: approved wallets only")
+      : r.c.paused ? (es ? "no se puede comprar: transferencias en pausa" : "can't be bought: transfers paused")
+      : r.c.canMoveAnyBalance ? (es ? "el emisor puede sacarlo de tu wallet" : "the issuer can move it out of your wallet")
+      : (es ? "el emisor no puede sacarlo de tu wallet" : "the issuer can't move it out of your wallet");
+  const stop = (r: (typeof rows)[number]) => Boolean(r.c?.frozenByDefault || r.c?.paused);
+  const title = es ? `${name} en Solana: ${n} ${n === 1 ? "token" : "tokens"}.` : `${name} on Solana: ${n} ${n === 1 ? "token" : "tokens"}.`;
+  const second = blocked ? (es ? "No todos se pueden comprar." : "Not all of them can be bought.") : (es ? "Mira qué puede hacer cada emisor." : "See what each issuer can do.");
+  const when = new Intl.DateTimeFormat(es ? "es-MX" : "en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date()).replace(/[^\p{L}\p{N} .,:]/gu, " ");
 
   return new ImageResponse(
     (
@@ -56,36 +54,26 @@ export default async function Image({ params }: { params: Promise<{ lang: string
               <div style={{ fontSize: 18, color: "#A19CB8" }}>{es ? "Acciones tokenizadas en Solana" : "Stock tokens on Solana"}</div>
             </div>
           </div>
-          <div style={{ display: "flex", fontSize: 20, color: "#A19CB8" }}>{count}</div>
+          <div style={{ display: "flex", fontSize: 20, color: "#A19CB8" }}>{`${es ? "Revisado" : "Checked"} ${when} ET`}</div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "baseline", gap: 22, marginTop: 26 }}>
-          <div style={{ fontSize: 84, lineHeight: 1 }}>{sym}</div>
-          <div style={{ fontSize: 40, color: "#A19CB8" }}>{es ? "en Solana" : "on Solana"}</div>
-        </div>
-        <div style={{ display: "flex", fontSize: 24, color: "#A19CB8", marginTop: 14 }}>
-          {stock ? (es ? `${stock.name}: la misma acción, distinto precio según el emisor.` : `${stock.name}: same share, a different price per issuer.`) : ""}
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 30 }}>
+          <div style={{ display: "flex", fontSize: 56, lineHeight: 1.12 }}>{title}</div>
+          <div style={{ display: "flex", fontSize: 56, lineHeight: 1.12, color: blocked ? "#FF8A8A" : "#F2EFFB" }}>{second}</div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", marginTop: 22, borderTop: "1px solid #2A2638" }}>
-          {shown.map((v) => (
-            <div key={v.mint ?? v.symbol} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "9px 0", borderBottom: "1px solid #2A2638" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-                <div style={{ width: 12, height: 12, borderRadius: 9999, background: colorOf(v.issuer), display: "flex" }} />
-                <div style={{ fontSize: 28, width: 180 }}>{v.symbol}</div>
-                <div style={{ fontSize: 24, color: "#A19CB8" }}>{v.issuer}</div>
-              </div>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 20 }}>
-                <div style={{ fontSize: 22, color: "#A19CB8" }}>{gapWords(v.gapPct)}</div>
-                <div style={{ fontSize: 30 }}>{v.priceUsd ? money(v.priceUsd) : "–"}</div>
-              </div>
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 26, borderTop: "1px solid #2A2638" }}>
+          {rows.map((r) => (
+            <div key={r.issuer} style={{ display: "flex", alignItems: "center", gap: 18, padding: "10px 0", borderBottom: "1px solid #2A2638" }}>
+              <div style={{ width: 14, height: 14, borderRadius: 9999, background: stop(r) ? "#FF6B6B" : "#14F195", display: "flex" }} />
+              <div style={{ display: "flex", fontSize: 30, width: 220 }}>{r.issuer}</div>
+              <div style={{ display: "flex", fontSize: 25, color: stop(r) ? "#FF8A8A" : r.c?.canMoveAnyBalance ? "#F5B544" : "#A19CB8" }}>{line(r)}</div>
             </div>
           ))}
-          {more > 0 && <div style={{ display: "flex", fontSize: 20, color: "#A19CB8", paddingTop: 10 }}>{es ? `y ${more} más` : `and ${more} more`}</div>}
         </div>
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "auto", fontSize: 22 }}>
-          <div style={{ display: "flex", color: "#14F195" }}>{es ? "¿Cuál te cuesta menos con tu monto?" : "Which one costs you less for your amount?"}</div>
+          <div style={{ display: "flex", color: "#14F195" }}>{es ? "Revisa antes de comprar" : "Check before you buy"}</div>
           <div style={{ display: "flex", color: "#A19CB8" }}>{`tadashi.app/${es ? "es" : "en"}/s/${sym}`}</div>
         </div>
       </div>

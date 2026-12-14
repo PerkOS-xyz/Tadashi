@@ -2,32 +2,24 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { redisReceipts } from "@/lib/stores/redis";
+import { summaryFromReceipt, verdictText } from "@/lib/summary";
 
 export const alt = "Tadashi receipt";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-interface Body {
-  ticker: string;
-  amountUsd: number;
-  createdAt: string;
-  best: { symbol: string; issuer: string; costPerShareUsd: number } | null;
-}
+type Body = Parameters<typeof summaryFromReceipt>[0] & { createdAt: string };
 
-/** The share card of a receipt: what was checked, the lowest total, the fingerprint and Tadashi's stamp. */
+/** The share card of a receipt: what was checked, the one-sentence answer, a short fingerprint and Tadashi's stamp. No prices. */
 export default async function Image({ params }: { params: Promise<{ lang: string; id: string }> }) {
   const { lang, id } = await params;
   const es = lang === "es";
   const font = await readFile(join(process.cwd(), "assets/fonts/ShipporiMincho-Bold-subset.ttf"));
   const r = /^[0-9a-f]{12}$/.test(id) ? await redisReceipts.load(id).catch(() => null) : null;
   const b = r?.body as unknown as Body | undefined;
-  const money = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const title = b ? (es ? `${b.ticker} con $${b.amountUsd.toLocaleString("en-US")}` : `${b.ticker} for $${b.amountUsd.toLocaleString("en-US")}`) : "Tadashi";
-  const line = b?.best
-    ? es
-      ? `Menor precio total: ${b.best.symbol} (${b.best.issuer}), ${money(b.best.costPerShareUsd)} por acción`
-      : `Lowest total: ${b.best.symbol} (${b.best.issuer}), ${money(b.best.costPerShareUsd)} per share`
-    : "";
+  const line = b ? verdictText(es ? "es" : "en", summaryFromReceipt(b)) : "";
+  const kind = es ? "Revisión sellada" : "Sealed check";
 
   return new ImageResponse(
     (
@@ -37,17 +29,17 @@ export default async function Image({ params }: { params: Promise<{ lang: string
           <div style={{ width: 72, height: 72, borderRadius: 16, display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg, #9945FF, #5FA4D6, #14F195)", color: "#08070D", fontSize: 48 }}>正</div>
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ fontSize: 34 }}>Tadashi</div>
-            <div style={{ fontSize: 20, color: "#A19CB8" }}>{`${es ? "Recibo" : "Receipt"} ${r ? "#" + r.id : ""}`}</div>
+            <div style={{ fontSize: 20, color: "#A19CB8" }}>{`${kind} ${r ? "#" + r.id : ""}`}</div>
           </div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div style={{ fontSize: 68 }}>{title}</div>
-          <div style={{ fontSize: 30, color: "#14F195" }}>{line}</div>
+          <div style={{ fontSize: 60 }}>{title}</div>
+          <div style={{ display: "flex", fontSize: 32, lineHeight: 1.3, color: "#F2EFFB", maxWidth: 1040 }}>{line}</div>
         </div>
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ fontSize: 18, color: "#A19CB8" }}>SHA-256</div>
-            <div style={{ fontSize: 22, color: "#DC1FFF" }}>{r ? r.root.slice(0, 32) : ""}</div>
+            <div style={{ fontSize: 22, color: "#DC1FFF" }}>{r ? r.root.slice(0, 16) : ""}</div>
             <div style={{ fontSize: 18, color: "#A19CB8" }}>{r?.meta?.requestedBy ? `tadashi.app · ${es ? "pedido por" : "requested by"} @${r.meta.requestedBy.handle}` : "tadashi.app"}</div>
           </div>
           <div style={{ width: 150, height: 150, border: "5px solid #DC1FFF", borderRadius: 18, transform: "rotate(-8deg)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "#DC1FFF" }}>
