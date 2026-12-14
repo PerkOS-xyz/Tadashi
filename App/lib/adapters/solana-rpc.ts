@@ -89,6 +89,7 @@ export async function rawBalances(owner: string, mints: Set<string>): Promise<Ma
     const result = await rpcRead<{ value?: { account?: { data?: { parsed?: { info?: { mint: string; tokenAmount: { amount: string } } } } } }[] }>(
       "getTokenAccountsByOwner",
       [owner, { programId }, { encoding: "jsonParsed" }],
+      3, // public nodes refuse this call more often than the others
     );
     for (const acc of result.value ?? []) {
       const info = acc.account?.data?.parsed?.info;
@@ -115,9 +116,6 @@ export async function verifyBuy(signature: string, wallet: string, mint: string)
   return gained > BigInt(0) ? gained : null;
 }
 
-/** USDC the wallet can spend (6 decimals). */
-export async function usdcBalance(owner: string): Promise<number> {
-  const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-  const raw = await rawBalances(owner, new Set([USDC]));
-  return Number(raw.get(USDC) ?? BigInt(0)) / 1e6;
-}
+
+/** USDC on Solana mainnet (6 decimals). */
+export const USDC_MINT_ADDRESS = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";

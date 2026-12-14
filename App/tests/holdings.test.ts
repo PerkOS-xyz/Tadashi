@@ -1,0 +1,55 @@
+import { describe, expect, it, vi } from "vitest";
+
+// A wallet's stock tokens, with the chain and the price sources replaced.
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const NVDAX = "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh";
+const balances = new Map<string, bigint>();
+let asked: string[] = [];
+
+vi.mock("@/lib/adapters/solana-rpc", () => ({
+  USDC_MINT_ADDRESS: USDC,
+  rawBalances: async (_owner: string, mints: Set<string>) => {
+    asked = [...mints];
+    return new Map(balances);
+  },
+  mintUnits: async () => ({ decimals: 8, multiplier: 1.002 }),
+}));
+vi.mock("@/lib/adapters/jupiter", () => ({ jupiter: { prices: async () => new Map([[NVDAX, { usdPrice: 128 }]]) } }));
+vi.mock("@/lib/compare", () => ({ getCompare: async () => ({ market: "closed", reference: { priceUsd: 127.5 }, versions: [] }) }));
+
+const { getHoldings } = await import("@/lib/holdings");
+const OWNER = "6jZ5cZtcPkCyUea1A9dgtKSLxKTi9rokpEweaufYzADW";
+
+describe("a wallet's stock tokens (lib/holdings.ts)", () => {
+  it("reads the stock tokens and the USDC in one pass", async () => {
+    balances.clear();
+    balances.set(USDC, BigInt(25_500_000));
+    const h = await getHoldings(OWNER, new Date());
+    expect(asked).toContain(USDC);
+    expect(asked).toContain(NVDAX);
+    expect(asked).toHaveLength(37); // 36 stock tokens and USDC
+    expect(h).toEqual({ owner: OWNER, holdings: [], totalUsd: 0, usdc: 25.5 });
+  });
+
+  it("values a holding with the issuer's multiplier and sets it against the estimated close", async () => {
+    balances.clear();
+    balances.set(NVDAX, BigInt(200_000_000)); // 2 tokens with 8 decimals
+    balances.set(USDC, BigInt(0));
+    const h = await getHoldings(OWNER, new Date());
+    expect(h.usdc).toBe(0);
+    expect(h.holdings).toHaveLength(1);
+    const [nvda] = h.holdings;
+    expect(nvda).toMatchObject({ ticker: "NVDA", symbol: "NVDAx", issuer: "xStocks", priceUsd: 128, market: "closed" });
+    expect(nvda.amount).toBeCloseTo(2.004, 6); // 2 tokens × 1.002 shares per token
+    expect(nvda.valueUsd).toBeCloseTo(256.512, 6);
+    expect(nvda.gapPct).toBeCloseTo((128 / 127.5 - 1) * 100, 6);
+    expect(h.totalUsd).toBeCloseTo(256.512, 6);
+  });
+
+  it("leaves out dust under one cent", async () => {
+    balances.clear();
+    balances.set(NVDAX, BigInt(1)); // 0.00000001 tokens
+    const h = await getHoldings(OWNER, new Date());
+    expect(h.holdings).toEqual([]);
+  });
+});

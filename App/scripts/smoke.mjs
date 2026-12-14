@@ -100,7 +100,7 @@ await section("APIs", async () => {
   const market = await json("/api/market");
   check(market.data?.rows?.length === 10 && ["open", "closed"].includes(market.data?.market?.status), "the market board", market.data?.market?.status);
   const hold = await json("/api/holdings?owner=6jZ5cZtcPkCyUea1A9dgtKSLxKTi9rokpEweaufYzADW");
-  check(hold.status === 200 && Array.isArray(hold.data?.holdings), "holdings of a public address");
+  check(hold.status === 200 && Array.isArray(hold.data?.holdings), "holdings of a public address", `HTTP ${hold.status} ${hold.status === 200 ? "" : String(hold.body).slice(0, 120)}`);
   const badAddr = await json("/api/holdings?owner=not-an-address");
   check(badAddr.status === 400, "holdings rejects a bad address", `HTTP ${badAddr.status}`);
   const buy = await json("/api/buy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ticker: "NVDA", amount: 500 }) });
