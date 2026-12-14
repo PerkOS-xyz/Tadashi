@@ -150,9 +150,11 @@ sequenceDiagram
     Note over U,C: Later, anyone can verify it
     U->>W: Verify in your browser
     W->>W: Hash the text shown and compare with the fingerprint
-    W->>C: getTransaction on a public RPC, not through Tadashi
+    W->>C: getTransaction on public nodes, not through Tadashi
     C-->>W: The memo with the same fingerprint
 ```
+
+The browser asks several public Solana nodes at once, because some refuse requests that come from a browser. If none answers, Tadashi's server reads the transaction and the page says so; if nothing answers, the page says "not checked", never "not found".
 
 The receipt page is `/r/{id}`. A live example on Solana mainnet: https://www.tadashi.app/en/r/a25a4a83ec70
 
@@ -288,6 +290,7 @@ Without the optional ones, the check still works; saving receipts and connecting
 | `POST /api/receipts` | `{ ticker, amount, trade? }` → a stored, hashed, anchored receipt. With a partner key (`x-tadashi-key`) it also returns a short summary, used by the X bot |
 | `POST /api/buy/execute` | Sends a swap your wallet has signed through Jupiter |
 | `GET /api/health` | Status of every provider, the anchor wallet and the buy fee |
+| `GET /api/anchor?sig=<signature>` | A receipt's anchor transaction read from Solana by the server (the Verify button's fallback) |
 | `POST /api/buy` | An unsigned Jupiter swap for your wallet (blocked for US visitors) |
 | `GET /api/cron/close-snapshot` | The close-history job (needs `CRON_SECRET`) |
 
@@ -310,6 +313,7 @@ npm run smoke       # read-only smoke test of the live site
 | `guard.test.ts` | The data checks and their limits |
 | `solana-rpc.test.ts` | Reads move on to the next node on a rate limit, and a failed read is never taken for "no rules" |
 | `receipt.test.ts` | Deterministic JSON and the fingerprint, checked against Web Crypto (the Verify button) |
+| `anchor-verify.test.ts` | The Verify button's read of Solana: several nodes at once, a refusal is never reported as "not on Solana", the server fallback |
 | `nyse.test.ts` | Market hours, weekends, holidays, early closes, daylight saving time, overnight trading |
 | `holdings.test.ts` | A wallet's tokens valued with the issuer's multiplier |
 | `rules.test.ts` | Countries where buying is blocked, the fee range, free-text requests, the registry of 36 tokens |
