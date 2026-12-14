@@ -4,61 +4,198 @@
 
 **Live:** https://www.tadashi.app (English and Spanish)
 
-> Tadashi reports facts and measures costs; it does not give financial advice or say which token to buy. Buying through the app is not available to US persons, or in the UK, Canada or Australia.
+> Tadashi reports facts and measures costs. It does not give financial advice or say which token to buy. Buying through the app is not available to US persons, or in the UK, Canada or Australia.
 
-![Landing](Docs/screens/2026-12-10b-landing-market-en.jpg)
+![Landing: one question, one button, one real fact read from Solana](Docs/screens/2026-12-14-landing-en.jpg)
+
+## Contents
+
+- [The problem](#the-problem)
+- [What it does](#what-it-does)
+- [How a check works](#how-a-check-works)
+- [How the "last close" is measured](#how-the-last-close-is-measured)
+- [Receipts](#receipts)
+- [Buying (optional)](#buying-optional)
+- [How CoinGecko API is used](#how-coingecko-api-is-used)
+- [How Solana is used](#how-solana-is-used)
+- [Architecture](#architecture)
+- [Run it](#run-it)
+- [What's new since Dec 1](#whats-new-since-dec-1)
 
 ## The problem
 
 - **The same stock comes as several tokens.** Nvidia trades on Solana as NVDAx (xStocks), NVDAon (Ondo), and tokens from Backpack and Securitize. They are not the same thing.
-- **Some can't be bought by a normal wallet.** One has no route right now; another only lets wallets the issuer has approved hold it. The listed price doesn't tell you that.
-- **The issuer keeps powers over the token.** Depending on the issuer, it can freeze your tokens, move them out of your wallet, or pause transfers. This is written in the token itself, but nobody reads it before buying.
+- **Some can't be bought by a normal wallet.** One may have no route right now; another only lets wallets the issuer has approved hold it. The listed price doesn't tell you that.
+- **The issuer keeps powers over the token.** Depending on the issuer, it can freeze your tokens, move them out of your wallet, or pause transfers. This is written in the token itself, but few people read it before buying.
 - **Token prices drift from the stock** while the US market is closed.
 
-Between tokens you can buy, the price difference is usually cents. So Tadashi's answer is not "which one is cheapest": it is what you can buy, what the issuer can do, and how far you are from the close.
+Between tokens you can buy, the price difference is usually cents. So Tadashi's answer is not "which one is cheapest". It is what you can buy, what the issuer can do, and how far you are from the close.
 
 ## What it does
 
-1. **Search** a stock by ticker or name, or tap the example on the landing page.
-2. **The check, for your amount** ($50, $500, $5,000 or any amount): one sentence and three facts, in plain words.
-   1. **Can you buy it?** Which tokens a normal wallet can buy, from a real Jupiter quote. The others carry the reason:
-      - **No route on Jupiter** right now.
-      - **Issuer-approved wallets only:** the mint creates new token accounts frozen (Token-2022 `defaultAccountState: frozen`), so a normal purchase would fail.
-      - **Transfers paused** by the issuer.
-      - **No quote arrived** (Jupiter timed out). This is shown as "we couldn't get a quote", never as "can't be bought".
-   2. **What can the issuer do?** Freeze, move tokens out of any wallet (permanent delegate), pause transfers: read from the mint on Solana, per issuer.
-   3. **How much more are you paying?** The all-in price per share against the estimated last close, in dollars of your amount, with the market status and when overnight trading starts.
+For a stock and an amount, Tadashi gives **one sentence and three facts**, in plain words:
 
-   Below the answer, one card per issuer ("the Ondo one", "the xStocks one") with facts as tags. No token is called "recommended"; "lowest total cost right now" only appears when the difference is more than a tie.
+> You can buy 3 of the 4 Nvidia tokens with a normal wallet. On 2 of them, the issuer can move the tokens out of your wallet.
 
-   **Tadashi's checks** also run on every check (`App/lib/guard.ts`, Tadashi's own rules): do the tokens agree with each other (within 5%), does each live quote match its listed price (within 10%, which catches a stale price or a bad split), is there enough depth for the amount (price impact under 1%), and, while the market is open, is each token near the close. A token that fails is marked "Check before buying", with the reason. The checks go into the receipt.
+| # | Fact | Where it comes from |
+|---|---|---|
+| 1 | **Can you buy it?** Which tokens a normal wallet can buy, and why not the others | The token's mint on Solana and a real Jupiter quote for your amount |
+| 2 | **What can the issuer do?** Freeze your tokens, move them out of your wallet, pause transfers | The token's mint on Solana (Token-2022 extensions) |
+| 3 | **How much more are you paying?** The all-in price against the estimated last close, in dollars of your amount | Jupiter quote and CoinGecko price history |
 
-   **What your amount changes:** the same tokens quoted at $50, $500 and $5,000, side by side.
-3. **Your dashboard** after connecting a wallet (Dynamic): your stock tokens valued now and against the last close, in a Basic view (one sentence per holding) or an Expert view (a table).
-4. **Receipt.** The server recomputes the check, hashes it (SHA-256 over deterministic JSON), stores it and anchors the hash on Solana with a Memo transaction. Anyone can open `/r/<id>`, press **Verify in your browser**, and compare with the memo on chain.
-5. **Buy** (outside the US). The server prepares an unsigned Jupiter swap (USDC to the chosen token); your wallet signs it. Tadashi never holds keys or funds. The buy is verified on chain before it goes into a receipt. Buying is optional: the check, the receipt and the dashboard are free.
+![The check for Nvidia at $500: the sentence, the three facts and one card per issuer](Docs/screens/2026-12-14-check-nvda-en.jpg)
+
+Around that answer:
+
+- **One card per issuer** ("the Ondo one", "the xStocks one") with facts as tags. No token is called "recommended". "Lowest total cost right now" only appears when the difference is more than a tie.
+- **Tadashi's checks** (`App/lib/guard.ts`, Tadashi's own rules): do the tokens agree with each other (within 5%), does each live quote match its listed price (within 10%, which catches a stale price or a bad split), is there enough depth for the amount (price impact under 1%), and, while the market is open, is each token near the close. A token that fails is marked "Check before buying", with the reason.
+- **What your amount changes:** the same tokens quoted at $50, $500 and $5,000, side by side.
+- **A receipt** you can seal and share: see [Receipts](#receipts).
+- **Sharing:** a card with one fact and no prices, and a ready-to-paste text for chat groups.
+- **A dashboard** after connecting a wallet: your stock tokens valued now and against the last close, in a Basic view (one sentence per holding) or an Expert view (a table).
+- **Buying** the token you chose, from your own wallet: see [Buying](#buying-optional). It is optional.
+
+The check, the receipt and the dashboard are free. The app is in English and Spanish, and works on a phone.
+
+![The share card of a stock: one fact, no prices](Docs/screens/2026-12-14-share-card-nvda-en.png)
+
+## How a check works
+
+Every check is computed on the server, from three sources, at the moment you ask.
+
+```mermaid
+flowchart TD
+    A["You pick a stock and an amount<br/>for example Nvidia and $500"] --> B["Tadashi server"]
+    B --> C["CoinGecko API<br/>which tokens exist, listed price,<br/>price at the 4:00 pm ET close"]
+    B --> D["Solana RPC<br/>the rules written in each token's mint"]
+    B --> E["Jupiter Swap API<br/>a real quote for your amount, per token"]
+    C --> F["Classify each token"]
+    D --> F
+    E --> F
+    F --> G["Tadashi's data checks"]
+    G --> H["The answer:<br/>one sentence and three facts"]
+    H --> I["Seal it<br/>receipt anchored on Solana"]
+    H --> J["Share it<br/>card and chat text"]
+    H --> K["Buy it, optional<br/>your wallet signs a Jupiter swap"]
+```
+
+### How each token is classified
+
+A quote alone is not enough: if new holders start frozen or transfers are paused, a normal wallet can't receive the token even when a price exists. And a quote that never arrived says nothing about the token, so it is never shown as "can't be bought".
+
+```mermaid
+flowchart TD
+    S["One token of the stock"] --> Q1{"Does the mint create<br/>new accounts frozen?"}
+    Q1 -- yes --> R1["Can't buy:<br/>issuer-approved wallets only"]
+    Q1 -- no --> Q2{"Are transfers paused?"}
+    Q2 -- yes --> R2["Can't buy:<br/>transfers paused"]
+    Q2 -- no --> Q3{"Did Jupiter answer?"}
+    Q3 -- "no, it timed out" --> R3["Unknown:<br/>we couldn't get a quote.<br/>Shown apart, with Try again"]
+    Q3 -- yes --> Q4{"Is there a route<br/>for this amount?"}
+    Q4 -- no --> R4["Can't buy:<br/>no route on Jupiter right now"]
+    Q4 -- yes --> R5["Can be bought:<br/>shares you get and<br/>all-in price per share"]
+```
+
+The reasons, as the app words them:
+
+- **Issuer-approved wallets only:** the mint creates new token accounts frozen (Token-2022 `defaultAccountState: frozen`), so a normal purchase would fail.
+- **Transfers paused** by the issuer.
+- **No route on Jupiter** right now, not from a pool and not from a market maker.
+- **No quote right now:** Jupiter didn't answer in time. This is not a fact about the token.
+
+The code is in `App/lib/check.ts` (the check), `App/lib/summary.ts` (the sentence and the three facts, in both languages) and `App/lib/guard.ts` (the data checks).
 
 ## How the "last close" is measured
 
-There is no free stock-price source that allows showing prices in a public app, so Tadashi measures the close from the tokens themselves. While the market is open, arbitrage keeps them close to the real stock. The reference is the **median price of the most-traded tokens at 4:00 pm ET** (CoinGecko history), computed once per close and kept. Tested against the official close, it lands within about 1% (on 4 Dec 2026, every token was within 0.4%). The app says how it's measured next to the number. The NYSE calendar (daylight saving time, holidays, early closes) is in `App/lib/market/nyse.ts`.
+There is no free stock-price source that allows showing prices in a public app, so Tadashi measures the close from the tokens themselves. While the market is open, arbitrage keeps them close to the real stock. The reference is the **median price of the most-traded tokens at 4:00 pm ET** (CoinGecko history), computed once per close and kept.
 
-Tadashi also keeps its **own history**: every 5 minutes from 30 minutes before to 15 minutes after each close, a cron job saves the Jupiter price of all 36 tracked Solana tokens.
+```mermaid
+flowchart LR
+    A["Price of each token<br/>at 4:00 pm ET<br/>CoinGecko history"] --> B["Median of the<br/>most-traded tokens"]
+    B --> C["Estimated close"]
+    D["All-in price per share<br/>for your amount<br/>Jupiter quote"] --> E["Gap in percent and<br/>in dollars of your amount"]
+    C --> E
+```
+
+- It is an **estimate**, and the app says so next to the number. It is not an official stock quote.
+- Tested against the official close, it lands within about 1% (on 4 Dec 2026, every token was within 0.4%).
+- The NYSE calendar (daylight saving time, holidays, early closes) and the start of overnight trading are in `App/lib/market/nyse.ts`.
+- Tadashi also keeps its **own history**: every 5 minutes, from 30 minutes before to 15 minutes after each close, a cron job saves the Jupiter price of all 36 tracked tokens.
+
+## Receipts
+
+A receipt keeps exactly what Tadashi showed, and when. It records the result; it doesn't guarantee the sources were right.
+
+![A receipt: the answer, the facts and the fingerprint anchored on Solana mainnet](Docs/screens/2026-12-14-receipt-en.jpg)
+
+```mermaid
+sequenceDiagram
+    actor U as You
+    participant W as Browser
+    participant S as Tadashi server
+    participant R as Redis
+    participant C as Solana Memo program
+    U->>W: Seal and share this check
+    W->>S: POST /api/receipts with ticker and amount
+    S->>S: Recompute the check, never trusting numbers from the browser
+    S->>S: Deterministic JSON, then SHA-256, which is the fingerprint
+    S->>R: Store the receipt, written once
+    S->>C: Memo transaction carrying the fingerprint
+    S-->>W: Receipt id
+    W-->>U: Receipt page with the answer, the facts and the fingerprint
+    Note over U,C: Later, anyone can verify it
+    U->>W: Verify in your browser
+    W->>W: Hash the text shown and compare with the fingerprint
+    W->>C: getTransaction on a public RPC, not through Tadashi
+    C-->>W: The memo with the same fingerprint
+```
+
+The receipt page is `/r/{id}`. A live example on Solana mainnet: https://www.tadashi.app/en/r/a25a4a83ec70
+
+## Buying (optional)
+
+Tadashi never holds keys or funds. The server prepares the swap; your wallet signs it.
+
+```mermaid
+sequenceDiagram
+    actor U as You
+    participant W as Your wallet
+    participant S as Tadashi server
+    participant J as Jupiter
+    participant C as Solana
+    U->>S: POST /api/buy with token, amount and wallet address
+    S->>S: Country check and not-a-US-person declaration
+    S->>J: Order from USDC to the token, with the referral fee
+    J-->>S: Unsigned transaction
+    S-->>W: Transaction to sign
+    W-->>U: What you pay and what you get
+    U->>W: Sign
+    W->>S: POST /api/buy/execute with the signed transaction
+    S->>J: Execute
+    J->>C: The swap lands
+    U->>S: POST /api/receipts with the buy
+    S->>C: getTransaction to confirm the buy on chain
+    S-->>U: Receipt that includes the buy
+```
+
+- **Fee:** buys through Tadashi carry a 0.5% fee, taken by Jupiter's referral program and included in the price shown before you sign.
+- **Where:** blocked on the server for visitors from the US, the UK, Canada and Australia.
 
 ## How CoinGecko API is used
 
-CoinGecko is where Tadashi learns which tokens exist for each stock and what they trade at. Every screen with a price says "CoinGecko" next to the data.
+CoinGecko is where Tadashi learns which tokens exist for each stock and what they trade at. Every block that shows this data says "Data by CoinGecko API".
 
 | Endpoint | What it drives in the app |
 |---|---|
-| `GET /rwas/{id}?tokens=true` | The list of tokens of each stock: issuer, CoinGecko id and Solana mint. It seeds `App/lib/registry/solana-tokens.ts` (36 Solana tokens of 10 stocks) |
-| `GET /coins/markets` | Listed price and 24h volume of each token in the comparison, and the "most traded" marker |
+| `GET /rwas/{id}?tokens=true` | The list of tokens of each stock: issuer, CoinGecko id and Solana mint. It seeds `App/lib/registry/solana-versions.ts` (36 Solana tokens of 10 stocks) |
+| `GET /coins/markets` | Listed price and 24h volume of each token. The listed price is also checked against the live quote (within 10%) |
 | `GET /coins/{id}/market_chart/range` | The price of each token at 4:00 pm ET, used to measure the last close (see above) |
 | `GET /rwas/{id}/market_chart` | The 1-day and 7-day charts of each stock on the landing page and the stock page |
 | `GET /coins/{id}/market_chart` | The 1-day chart of a single token |
 | `GET /onchain/networks/solana/tokens/{mint}/trades` | Live order flow: the latest real DEX trades of the tracked stock tokens on Solana |
 | `GET /ping` | Health check (`/api/health`) |
 
-All calls run on the server (`App/lib/adapters/coingecko.ts`, `App/lib/order-flow.ts`) with responses cached; the key never reaches the browser. The "cheapest token" and gap labels are Tadashi's own calculations, not CoinGecko ratings.
+All calls run on the server (`App/lib/adapters/coingecko.ts`, `App/lib/order-flow.ts`) with responses cached; the key never reaches the browser. The checks, the labels and the estimated close are Tadashi's own calculations, not CoinGecko ratings.
 
 ## How Solana is used
 
@@ -72,11 +209,27 @@ All calls run on the server (`App/lib/adapters/coingecko.ts`, `App/lib/order-flo
 | Receipts | The SHA-256 hash of each check is written with the Memo program on **Solana mainnet**; `/r/<id>` links to the transaction and re-checks the hash in the browser |
 | Close history | Jupiter Price API v3, every 5 minutes around each close, for all 36 tokens |
 
-**Fee.** Buys through Tadashi carry a 0.5% fee, taken by Jupiter's referral program and included in the price shown before you sign. Comparing, receipts and the dashboard are free.
-
 ## Architecture
 
-The app depends on its own interfaces (`App/lib/core/types.ts`); each provider is an adapter in `App/lib/adapters/` and can be swapped without touching the screens:
+The app depends on its own interfaces (`App/lib/core/types.ts`). Each provider is an adapter in `App/lib/adapters/` and can be swapped without touching the screens.
+
+```mermaid
+flowchart LR
+    subgraph APP["App: Next.js, server side"]
+        UI["Screens<br/>landing, check, receipt, dashboard"] --> CORE["Core<br/>check, summary, guard, receipt"]
+        CORE --> PORTS["Ports<br/>lib/core/types.ts"]
+    end
+    PORTS --> A1["CoinGecko adapter"]
+    PORTS --> A2["Jupiter adapter"]
+    PORTS --> A3["Solana RPC adapter"]
+    PORTS --> A4["Redis adapter"]
+    PORTS --> A5["Solana Memo adapter"]
+    A1 --> X1["CoinGecko API"]
+    A2 --> X2["Jupiter Swap and Price APIs"]
+    A3 --> X3["Solana mainnet RPC"]
+    A4 --> X4["Redis over HTTP"]
+    A5 --> X5["Solana Memo program"]
+```
 
 | Port | Adapter today |
 |---|---|
@@ -96,6 +249,8 @@ Provider calls run on the server only (`import "server-only"`); keys never reach
 | `Contracts/` | Solana programs (receipts use the Memo program today) |
 | `Docs/` | Mockups and screenshots |
 | `Scripts/` | Research scripts (weekend premium) |
+
+In `App/lib/`, the pieces of a check: `check.ts` (quotes and rules per token), `summary.ts` (the sentence and the three facts), `guard.ts` (data checks), `receipt.ts` (hash and store), `market/nyse.ts` (calendar), `registry/solana-versions.ts` (the 36 tokens).
 
 ## Run it
 
@@ -117,7 +272,7 @@ Open http://localhost:3000.
   - `TADASHI_REFERRAL_ACCOUNT` and `TADASHI_FEE_BPS` for the buy fee (no fee if unset);
   - `SOLANA_RPC_URL` for your own RPC.
 
-Without the optional ones, comparing still works; saving receipts and connecting a wallet are turned off.
+Without the optional ones, the check still works; saving receipts and connecting a wallet are turned off.
 
 ### API
 
@@ -125,9 +280,18 @@ Without the optional ones, comparing still works; saving receipts and connecting
 |---|---|
 | `GET /api/stock/{rwaId}` | Solana tokens of a stock and the close reference (e.g. `/api/stock/nvidia`) |
 | `GET /api/holdings?owner=<address>` | Stock tokens a wallet holds, valued, plus its USDC |
-| `POST /api/receipts` | `{ ticker, amount, trade? }` → a stored, hashed, anchored receipt |
+| `POST /api/receipts` | `{ ticker, amount, trade? }` → a stored, hashed, anchored receipt. With a partner key (`x-tadashi-key`) it also returns a short summary, used by the X bot |
+| `POST /api/buy/execute` | Sends a swap your wallet has signed through Jupiter |
+| `GET /api/health` | Status of every provider, the anchor wallet and the buy fee |
 | `POST /api/buy` | An unsigned Jupiter swap for your wallet (blocked for US visitors) |
 | `GET /api/cron/close-snapshot` | The close-history job (needs `CRON_SECRET`) |
+
+## What's next
+
+- "1 token = X shares" as a visible line, after dividends and splits.
+- Check a wallet by pasting its public address, without connecting.
+- The check as a documented API for wallets, bots and apps.
+- The X bot answering with the share card.
 
 ## What's new since Dec 1
 
