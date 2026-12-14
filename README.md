@@ -23,6 +23,10 @@
    - **Transfers paused** by the issuer.
 
    Details show what each issuer can do with the token (freeze it, move it out of any wallet, pause transfers), read from the mint on Solana.
+
+   **Tadashi's checks** run on every comparison (`App/lib/guard.ts`, Tadashi's own rules): do the versions agree with each other (within 5%), does each live quote match its listed price (within 10%, which catches a stale price or a bad split), is there enough depth for the amount (price impact under 1%), and, while the market is open, is each version near the close. A version that fails is marked "Check before buying", with the reason. The checks go into the receipt.
+
+   **What your amount changes:** the same versions quoted at $50, $500 and $5,000, side by side, showing whether the lowest-cost version changes with the size of the buy.
 3. **Your dashboard** after connecting a wallet (Dynamic): your stock tokens valued now and against the last close, in a Basic view (one sentence per holding) or an Expert view (a table).
 4. **Receipt.** The server recomputes the check, hashes it (SHA-256 over deterministic JSON), stores it and anchors the hash on Solana with a Memo transaction. Anyone can open `/r/<id>`, press **Verify in your browser**, and compare with the memo on chain.
 5. **Buy** (outside the US). The server prepares an unsigned Jupiter swap (USDC to the chosen version); your wallet signs it. Tadashi never holds keys or funds. The buy is verified on chain before it goes into a receipt.
