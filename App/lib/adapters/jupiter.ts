@@ -16,13 +16,13 @@ const headers = (extra: Record<string, string> = {}): Record<string, string> => 
   return key ? { ...extra, "x-api-key": key } : extra;
 };
 
-/** fetch with Jupiter's key, retrying rate limits (429) and server errors twice, with a short backoff. */
+/** fetch with Jupiter's key, retrying rate limits (429) and server errors three times, with a growing backoff. */
 async function jupFetch(url: string, init: RequestInit = {}): Promise<Response> {
   let res: Response | null = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     res = await fetch(url, { ...init, cache: "no-store", headers: headers((init.headers as Record<string, string>) ?? {}) });
     if (res.status !== 429 && res.status < 500) return res;
-    if (attempt < 2) await new Promise((ok) => setTimeout(ok, 700 * (attempt + 1) + Math.random() * 400));
+    if (attempt < 3) await new Promise((ok) => setTimeout(ok, 700 * (attempt + 1) + Math.random() * 500));
   }
   return res as Response;
 }

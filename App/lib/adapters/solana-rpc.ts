@@ -1,9 +1,40 @@
 import "server-only";
-// Reads Token-2022 mint extensions over JSON-RPC. SOLANA_RPC_URL picks the node; the public one is the fallback.
+// Reads Token-2022 mint extensions over JSON-RPC. SOLANA_RPC_URL picks the node; public nodes are the fallback.
 import { cacheLife } from "next/cache";
 import type { MintControls, MintInspector } from "@/lib/core/types";
 
-const RPC = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
+/** Nodes to ask, in order. Public nodes rate-limit, so a call moves on to the next one instead of giving up. */
+const RPCS = [...new Set([process.env.SOLANA_RPC_URL, "https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"].filter((u): u is string => Boolean(u)))];
+
+/**
+ * One JSON-RPC read, tried on each node with a short pause between rounds. A rate limit often comes back as HTTP 200
+ * with an `error` body, so that is checked too. Throws when no node answered: the caller must never take "no answer"
+ * for "nothing there" (an unread mint is not a mint without rules).
+ */
+export async function rpcRead<T>(method: string, params: unknown[], rounds = 2): Promise<T> {
+  let last = "no node configured";
+  for (let round = 0; round < rounds; round++) {
+    for (const url of RPCS) {
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) { last = `HTTP ${res.status}`; continue; }
+        const body = (await res.json()) as { result?: T; error?: { code?: number; message?: string } };
+        if (body.error || body.result === undefined) { last = `RPC error ${body.error?.code ?? "no result"}`; continue; }
+        return body.result;
+      } catch (e) {
+        last = e instanceof Error ? e.name : "network error";
+      }
+    }
+    if (round < rounds - 1) await new Promise((ok) => setTimeout(ok, 600 + Math.random() * 400));
+  }
+  throw new Error(`Solana RPC ${method}: ${last}`);
+}
 
 interface Ext { extension: string; state?: Record<string, unknown> }
 
@@ -12,14 +43,9 @@ interface MintInfo { decimals: number; freezeAuthority?: string | null; extensio
 async function mintInfo(mint: string): Promise<MintInfo | null> {
   "use cache";
   cacheLife("hours");
-  const res = await fetch(RPC, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [mint, { encoding: "jsonParsed" }] }),
-  });
-  if (!res.ok) throw new Error(`RPC ${res.status}`);
-  const info = (await res.json())?.result?.value?.data?.parsed?.info as MintInfo | undefined;
-  return info ?? null;
+  // Throws when no node answered, so a failed read is never cached as "this mint has no rules".
+  const result = await rpcRead<{ value: { data?: { parsed?: { info?: MintInfo } } } | null }>("getAccountInfo", [mint, { encoding: "jsonParsed" }]);
+  return result.value?.data?.parsed?.info ?? null;
 }
 
 /** Decimals and the scaled-UI multiplier in force now: what turns a raw amount into what a wallet shows. */
@@ -60,16 +86,11 @@ const TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQd
 export async function rawBalances(owner: string, mints: Set<string>): Promise<Map<string, bigint>> {
   const out = new Map<string, bigint>();
   for (const programId of TOKEN_PROGRAMS) {
-    const res = await fetch(RPC, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTokenAccountsByOwner", params: [owner, { programId }, { encoding: "jsonParsed" }] }),
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`RPC ${res.status}`);
-    const body = await res.json();
-    if (body.error) throw new Error(`RPC ${body.error.code}`);
-    for (const acc of body.result?.value ?? []) {
+    const result = await rpcRead<{ value?: { account?: { data?: { parsed?: { info?: { mint: string; tokenAmount: { amount: string } } } } } }[] }>(
+      "getTokenAccountsByOwner",
+      [owner, { programId }, { encoding: "jsonParsed" }],
+    );
+    for (const acc of result.value ?? []) {
       const info = acc.account?.data?.parsed?.info;
       if (!info || !mints.has(info.mint)) continue;
       out.set(info.mint, (out.get(info.mint) ?? BigInt(0)) + BigInt(info.tokenAmount.amount));
@@ -83,13 +104,8 @@ export async function rawBalances(owner: string, mints: Set<string>): Promise<Ma
  * Returns the amount received (raw units), or null if any of that is not true.
  */
 export async function verifyBuy(signature: string, wallet: string, mint: string): Promise<bigint | null> {
-  const res = await fetch(RPC, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    cache: "no-store",
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }] }),
-  });
-  const tx = (await res.json())?.result;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a parsed transaction, read field by field below
+  const tx = await rpcRead<any>("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]).catch(() => null);
   if (!tx || tx.meta?.err) return null;
   const keys = tx.transaction?.message?.accountKeys as { pubkey: string; signer: boolean }[] | undefined;
   if (!keys?.some((k) => k.pubkey === wallet && k.signer)) return null;

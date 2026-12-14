@@ -44,8 +44,10 @@ export async function getCheck(ticker: string, amountUsd: number, now: Date) {
       ]);
       // A quote isn't enough: if new holders start frozen or transfers are paused, a normal wallet can't receive it.
       const blocked = controls?.frozenByDefault ? "issuer-approval" : controls?.paused ? "paused" : null;
-      const q = blocked ? { ...quote, available: false } : quote;
-      return { ...v, quote: q, controls, blocked, spark, costGapPct: ref && q.available && q.costPerShareUsd ? (q.costPerShareUsd / ref - 1) * 100 : null };
+      // And if the token's rules could not be read right now, we don't know: it is never counted as "can be bought".
+      const unread = controls === null;
+      const q = blocked || unread ? { ...quote, available: false } : quote;
+      return { ...v, quote: q, controls, blocked, unread, spark, costGapPct: ref && q.available && q.costPerShareUsd ? (q.costPerShareUsd / ref - 1) * 100 : null };
     }),
   );
   const buyable = rows.filter((r) => r.quote.available && r.quote.costPerShareUsd);
@@ -70,7 +72,7 @@ export async function getCheck(ticker: string, amountUsd: number, now: Date) {
       issuer: r.issuer,
       symbol: r.symbol,
       buyable: r.quote.available,
-      why: r.quote.available ? null : r.blocked === "issuer-approval" ? "approval" : r.blocked === "paused" ? "paused" : r.quote.reason === "error" ? "error" : "no-route",
+      why: r.quote.available ? null : r.blocked === "issuer-approval" ? "approval" : r.blocked === "paused" ? "paused" : r.unread ? "rules" : r.quote.reason === "error" ? "error" : "no-route",
       powers: r.controls ? { freeze: r.controls.canFreeze, move: r.controls.canMoveAnyBalance, pause: r.controls.canPause } : null,
     })),
     best: best && best.quote.costPerShareUsd ? { issuer: best.issuer, symbol: best.symbol, costPerShareUsd: best.quote.costPerShareUsd, gapPct: best.costGapPct } : null,

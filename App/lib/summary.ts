@@ -2,13 +2,13 @@
 // over the estimated close). Facts only, never a recommendation. Pure: the page, the receipt and the share cards all use it.
 import { usd, type Lang } from "@/lib/i18n";
 
-export type BlockWhy = "approval" | "paused" | "no-route" | "error";
+export type BlockWhy = "approval" | "paused" | "no-route" | "error" | "rules";
 export interface TokenPowers { freeze: boolean; move: boolean; pause: boolean }
 export interface SummaryToken {
   issuer: string;
   symbol: string;
   buyable: boolean;
-  why: BlockWhy | null; // why it can't be bought ("error" = no quote arrived; not a fact about the token)
+  why: BlockWhy | null; // why it can't be bought. "error" (no quote arrived) and "rules" (the mint could not be read) are not facts about the token
   powers: TokenPowers | null; // null when the mint could not be read
 }
 export interface Summary {
@@ -33,17 +33,22 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** "ok": at least one can be bought. "unknown": no quote arrived, so we can't say. "none": none can be bought. */
 export function summaryState(s: Summary): "ok" | "unknown" | "none" {
   if (s.tokens.some((t) => t.buyable)) return "ok";
-  return s.tokens.some((t) => t.why === "error") ? "unknown" : "none";
+  return s.tokens.some((t) => t.why === "error" || t.why === "rules") ? "unknown" : "none";
 }
 
 /** The one sentence: how many can be bought, and in how many the issuer can move the tokens out of a wallet. */
 export function verdictText(lang: Lang, s: Summary): string {
   const es = lang === "es";
   const state = summaryState(s);
-  if (state === "unknown")
+  if (state === "unknown") {
+    if (s.tokens.some((t) => t.why === "error"))
+      return es
+        ? `No pudimos cotizar ${s.ticker} ahora: Jupiter no respondió a tiempo. Eso no dice nada del token.`
+        : `We couldn't get a quote for ${s.ticker} right now: Jupiter didn't answer in time. That says nothing about the token.`;
     return es
-      ? `No pudimos cotizar ${s.ticker} ahora: Jupiter no respondió a tiempo. Eso no dice nada del token.`
-      : `We couldn't get a quote for ${s.ticker} right now: Jupiter didn't answer in time. That says nothing about the token.`;
+      ? `No pudimos leer en Solana las reglas de los tokens de ${s.ticker} ahora. Eso no dice nada del token.`
+      : `We couldn't read the rules of the ${s.ticker} tokens on Solana right now. That says nothing about the token.`;
+  }
   if (state === "none")
     return es
       ? `Ahora ningún token de ${s.name} se puede comprar en Solana con una wallet normal.`
@@ -84,6 +89,7 @@ export function buyFact(lang: Lang, s: Summary): string {
       t.why === "approval" ? (es ? `${who} no: solo wallets que el emisor ya aprobó. Una compra normal fallaría.` : `${who}, no: issuer-approved wallets only. A normal purchase would fail.`)
         : t.why === "paused" ? (es ? `${who} no: el emisor pausó las transferencias.` : `${who}, no: the issuer has paused transfers.`)
         : t.why === "error" ? (es ? `${who}: no pudimos cotizarlo ahora (Jupiter no respondió). Reintenta en un minuto.` : `${who}: we couldn't get a quote right now (Jupiter didn't answer). Try again in a minute.`)
+        : t.why === "rules" ? (es ? `${who}: no pudimos leer sus reglas en Solana ahora, así que no lo contamos. Reintenta en un minuto.` : `${who}: we couldn't read its rules on Solana right now, so it isn't counted. Try again in a minute.`)
         : (es ? `${who} no: Jupiter no encuentra una ruta para comprarlo ahora.` : `${who}, no: Jupiter finds no route to buy it right now.`),
     );
   }
@@ -169,7 +175,8 @@ export function summaryFromReceipt(b: {
   versions: { symbol: string; issuer: string; available: boolean; blocked: string | null; costPerShareUsd: number | null; costGapPct: number | null; powers?: TokenPowers | null }[];
   best: { symbol: string; issuer: string; costPerShareUsd: number } | null;
 }): Summary {
-  const why = (x: string | null): BlockWhy | null => (x === "issuer-approval" ? "approval" : x === "paused" ? "paused" : x === "error" ? "error" : x === "no-route" ? "no-route" : null);
+  const why = (x: string | null): BlockWhy | null =>
+    x === "issuer-approval" ? "approval" : x === "paused" ? "paused" : x === "error" ? "error" : x === "rules-unread" ? "rules" : x === "no-route" ? "no-route" : null;
   const tokens: SummaryToken[] = b.versions.map((v) => ({ issuer: v.issuer, symbol: v.symbol, buyable: v.available, why: v.available ? null : (why(v.blocked) ?? "no-route"), powers: v.powers ?? null }));
   const bestRow = b.best ? b.versions.find((v) => v.symbol === b.best!.symbol && v.issuer === b.best!.issuer) : undefined;
   const costs = b.versions.filter((v) => v.available && v.costPerShareUsd).map((v) => v.costPerShareUsd as number);

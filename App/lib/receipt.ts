@@ -32,7 +32,7 @@ export function checkReceiptBody(c: CheckData, now: Date, trade?: { signature: s
       issuer: r.issuer,
       mint: r.mint,
       available: r.quote.available,
-      blocked: r.blocked ?? (r.quote.reason ?? null),
+      blocked: r.blocked ?? (r.unread ? "rules-unread" : r.quote.reason ?? null),
       shares: round(r.quote.shares),
       costPerShareUsd: round(r.quote.costPerShareUsd, 4),
       costGapPct: round(r.costGapPct, 3),

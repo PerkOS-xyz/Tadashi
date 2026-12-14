@@ -1,0 +1,164 @@
+#!/usr/bin/env node
+// Smoke test of a running Tadashi: the pages, the check, the share cards, the APIs and a real receipt, end to end.
+// Read-only by default. Usage:
+//   node scripts/smoke.mjs                      → https://www.tadashi.app
+//   node scripts/smoke.mjs http://localhost:3000
+//   node scripts/smoke.mjs --receipt            → also creates one real receipt and verifies it (writes to the store and to Solana)
+import { createHash } from "node:crypto";
+
+const args = process.argv.slice(2);
+const BASE = (args.find((a) => a.startsWith("http")) ?? "https://www.tadashi.app").replace(/\/$/, "");
+const MAKE_RECEIPT = args.includes("--receipt");
+const SAMPLE_RECEIPT = "a25a4a83ec70";
+const TICKERS = ["NVDA", "TSLA", "AAPL", "SPY", "COIN", "MSTR", "GOOGL", "AMZN", "META", "HOOD"];
+
+let failed = 0;
+let warned = 0;
+const ok = (name, detail = "") => console.log(`  ok    ${name}${detail ? "  · " + detail : ""}`);
+const fail = (name, detail = "") => { failed++; console.log(`  FAIL  ${name}${detail ? "  · " + detail : ""}`); };
+const warn = (name, detail = "") => { warned++; console.log(`  warn  ${name}${detail ? "  · " + detail : ""}`); };
+const check = (cond, name, detail = "") => (cond ? ok(name, detail) : fail(name, detail));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const sha256 = (s) => createHash("sha256").update(s).digest("hex");
+
+async function get(path, init) {
+  const res = await fetch(BASE + path, { redirect: "manual", ...init });
+  const type = res.headers.get("content-type") ?? "";
+  const body = type.startsWith("image/") ? Buffer.from(await res.arrayBuffer()) : await res.text();
+  return { status: res.status, type, body, headers: res.headers };
+}
+const json = async (path, init) => { const r = await get(path, init); try { return { ...r, data: JSON.parse(r.body) }; } catch { return { ...r, data: null }; } };
+
+async function section(title, fn) {
+  console.log(`\n${title}`);
+  try { await fn(); } catch (e) { fail(title, String(e?.message ?? e)); }
+}
+
+console.log(`Tadashi smoke test → ${BASE}`);
+
+await section("Pages", async () => {
+  const en = await get("/en");
+  check(en.status === 200 && en.body.includes("Check a stock on Solana"), "landing in English", `HTTP ${en.status}`);
+  const es = await get("/es");
+  check(es.status === 200 && es.body.includes("Revisa una acción en Solana"), "landing in Spanish", `HTTP ${es.status}`);
+  check(!/(^|[^a-záéíóúñ])versi[oó]n(es)?([^a-záéíóúñ]|$)/i.test(unescape(es.body).replace(/<script[\s\S]*?<\/script>/g, "")), 'the word "versión" is gone from the Spanish landing');
+  const root = await get("/", { headers: { "accept-language": "es-MX,es;q=0.9" } });
+  check(root.status >= 300 && root.status < 400 && (root.headers.get("location") ?? "").endsWith("/es"), "/ sends a Spanish browser to /es", `HTTP ${root.status}`);
+  const dash = await get("/en/app");
+  check(dash.status === 200, "dashboard page", `HTTP ${dash.status}`);
+  const robots = await get("/robots.txt");
+  check(robots.status === 200 && /sitemap/i.test(robots.body), "robots.txt");
+  const map = await get("/sitemap.xml");
+  const urls = (map.body.match(/<loc>/g) ?? []).length;
+  check(map.status === 200 && urls >= 22, "sitemap.xml", `${urls} urls`);
+  const unknown = await get("/en/s/ZZZZ");
+  check(unknown.status === 404, "an unknown stock answers 404", `HTTP ${unknown.status}`);
+});
+
+await section("The check (live quotes; three stocks, one at a time)", async () => {
+  const VERDICT = /You can buy[^<]{5,160}normal wallet|We couldn&#x27;t get a quote|We couldn't get a quote|no [^<]{2,40} token can be bought/;
+  for (const [ticker, amount] of [["NVDA", 500], ["TSLA", 50], ["SPY", 5000]]) {
+    const r = await get(`/en/s/${ticker}?amount=${amount}`);
+    const text = r.body;
+    const m = text.match(VERDICT);
+    const facts = ["Can you buy it?", "What can the issuer do?"].every((q) => text.includes(q));
+    if (r.status !== 200 || !m) fail(`${ticker} at $${amount}`, `HTTP ${r.status}, no answer found`);
+    else if (/get a quote/.test(m[0])) warn(`${ticker} at $${amount}`, "Jupiter didn't answer: shown as 'couldn't get a quote'");
+    else check(facts, `${ticker} at $${amount}`, unescape(m[0]).slice(0, 90));
+    check(!/can&#x27;t be bought[^<]*Jupiter didn/.test(text), `${ticker}: a missing quote is not called "can't be bought"`);
+    await sleep(2500);
+  }
+  const es = await get("/es/s/NVDA?amount=500");
+  check(es.status === 200 && /Puedes comprar|No pudimos cotizar/.test(es.body) && es.body.includes("¿Se puede comprar?"), "NVDA in Spanish");
+  check(es.body.includes("Copiar para WhatsApp"), "the chat-share button is there");
+  check(es.body.includes("amounts=1"), "the three-amount table loads on demand, not on every visit");
+});
+
+await section("Share cards", async () => {
+  for (const path of ["/en/opengraph-image", "/en/s/NVDA/opengraph-image", "/es/s/TSLA/opengraph-image", `/en/r/${SAMPLE_RECEIPT}/opengraph-image`]) {
+    const r = await get(path);
+    check(r.status === 200 && r.type.startsWith("image/png") && r.body.length > 20_000, path, `${Math.round(r.body.length / 1024)} KB`);
+  }
+  const page = await get("/en/s/NVDA");
+  check(/property="og:image"/.test(page.body) && /twitter:card" content="summary_large_image"/.test(page.body), "the stock page declares its card");
+});
+
+await section("APIs", async () => {
+  const h = await json("/api/health");
+  const bad = Object.entries(h.data?.checks ?? {}).filter(([, c]) => c.level !== "ok").map(([n, c]) => `${n}: ${c.code}`);
+  check(h.status === 200 && h.data?.status === "ok", "health is ok", bad.join(", "));
+  const tokens = await json("/api/tokens");
+  const rows = tokens.data?.rows ?? [];
+  check(rows.length === 36, "all 36 tokens are listed", `${rows.length}`);
+  check(TICKERS.every((t) => rows.some((r) => r.ticker === t)), "all 10 stocks are covered");
+  check(rows.every((r) => r.powers && typeof r.powers.freeze === "boolean"), "every token's rules were read from Solana");
+  const approved = rows.filter((r) => r.access !== "open").length;
+  ok("tokens a normal wallet can't hold", `${approved} of ${rows.length}`);
+  const stock = await json("/api/stock/nvidia");
+  check(stock.data?.reference?.priceUsd > 0 && stock.data?.solanaVersions?.length >= 3, "the stock API returns tokens and the estimated close", `close $${stock.data?.reference?.priceUsd?.toFixed(2)}`);
+  const market = await json("/api/market");
+  check(market.data?.rows?.length === 10 && ["open", "closed"].includes(market.data?.market?.status), "the market board", market.data?.market?.status);
+  const hold = await json("/api/holdings?owner=6jZ5cZtcPkCyUea1A9dgtKSLxKTi9rokpEweaufYzADW");
+  check(hold.status === 200 && Array.isArray(hold.data?.holdings), "holdings of a public address");
+  const badAddr = await json("/api/holdings?owner=not-an-address");
+  check(badAddr.status === 400, "holdings rejects a bad address", `HTTP ${badAddr.status}`);
+  const buy = await json("/api/buy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ticker: "NVDA", amount: 500 }) });
+  check(buy.status === 403 || buy.status === 400, "buy refuses a request without a country or a declaration", `HTTP ${buy.status} ${buy.data?.error ?? ""}`);
+  const cron = await get("/api/cron/close-snapshot");
+  check(cron.status === 401 || cron.status === 403, "the cron route needs its secret", `HTTP ${cron.status}`);
+  const stats = await get("/api/stats");
+  check(stats.status === 401 || stats.status === 403, "stats need a key", `HTTP ${stats.status}`);
+});
+
+async function verifyReceipt(id, label) {
+  const page = await get(`/en/r/${id}`);
+  if (page.status !== 200) return fail(`${label}: receipt page`, `HTTP ${page.status}`);
+  const html = page.body;
+  ok(`${label}: receipt page`, `/en/r/${id}`);
+  check(/You can buy|We couldn&#x27;t get a quote|No .* token/.test(html), `${label}: opens with the answer`);
+  // 1. The text shown hashes to the fingerprint.
+  const start = html.indexOf("{&quot;");
+  const end = start < 0 ? -1 : html.indexOf("</", start);
+  const text = start < 0 ? "" : unescape(html.slice(start, end));
+  const root = (html.match(new RegExp(`${id}[0-9a-f]{52}`)) ?? [])[0];
+  if (!text || !root) return fail(`${label}: could not read the hashed text or the fingerprint from the page`);
+  check(sha256(text) === root, `${label}: the text shown hashes to the fingerprint`, root.slice(0, 16) + "…");
+  let body = null;
+  try { body = JSON.parse(text); } catch { /* reported below */ }
+  check(body?.kind === "tadashi.check" && body?.ticker && Array.isArray(body?.versions), `${label}: the body is a check`, `${body?.ticker} $${body?.amountUsd}`);
+  // 2. The same fingerprint is in a Memo transaction on Solana, read from a public node (not from Tadashi).
+  const sig = (html.match(/solscan\.io\/tx\/([1-9A-HJ-NP-Za-km-z]{60,90})/) ?? [])[1];
+  if (!sig) return warn(`${label}: not anchored yet`);
+  const devnet = /cluster=devnet/.test(html);
+  const rpc = devnet ? "https://api.devnet.solana.com" : "https://api.mainnet-beta.solana.com";
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [sig, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }] }) }).catch(() => null);
+    const tx = res?.ok ? (await res.json())?.result : null;
+    if (tx) {
+      const memo = JSON.stringify(tx.transaction?.message?.instructions ?? []) + JSON.stringify(tx.meta?.logMessages ?? []);
+      check(tx.meta?.err === null && memo.includes(root), `${label}: the fingerprint is on Solana ${devnet ? "devnet" : "mainnet"}`, sig.slice(0, 16) + "…");
+      return;
+    }
+    await sleep(3000);
+  }
+  warn(`${label}: the public Solana node didn't return the transaction (rate limit); try again`);
+}
+
+await section("A receipt, end to end", async () => {
+  await verifyReceipt(SAMPLE_RECEIPT, "sample");
+  const missing = await get("/en/r/000000000000");
+  check(/No receipt with that id/.test(missing.body), "an unknown receipt id says so");
+  if (MAKE_RECEIPT) {
+    const made = await json("/api/receipts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ticker: "TSLA", amount: 50 }) });
+    if (made.status !== 200 || !made.data?.id) return fail("create a receipt", `HTTP ${made.status}`);
+    ok("create a receipt", made.data.id);
+    await sleep(6000);
+    await verifyReceipt(made.data.id, "new");
+  }
+  const badReq = await json("/api/receipts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ticker: "ZZZZ", amount: 500 }) });
+  check(badReq.status >= 400 && badReq.status < 500, "receipts reject an unknown stock", `HTTP ${badReq.status}`);
+});
+
+console.log(`\n${failed ? "FAILED" : "PASSED"}: ${failed} failed, ${warned} warnings`);
+process.exit(failed ? 1 : 0);

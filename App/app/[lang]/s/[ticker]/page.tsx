@@ -64,7 +64,10 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
   const t = dict(lang);
   const stock = stockByTicker(ticker);
   if (!stock) notFound();
-  const { amount, adjusted } = parseAmount((await searchParams).amount);
+  const query = await searchParams;
+  const { amount, adjusted } = parseAmount(query.amount);
+  // The three-amount table asks Jupiter for every token twice more, so it only loads when someone asks for it.
+  const showCurve = query.amounts === "1";
   return (
     <>
       <div className="grid items-start gap-8 lg:grid-cols-[1fr_1.05fr]">
@@ -91,9 +94,19 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
           <StockChart lang={lang} ticker={stock.ticker} name={stock.name} />
         </Suspense>
       </div>
-      <Suspense fallback={<CurveLoading lang={lang} />}>
-        <AmountCurve lang={lang} ticker={stock.ticker} amount={amount} />
-      </Suspense>
+      <div id="amounts" className="scroll-mt-24">
+        {showCurve ? (
+          <Suspense fallback={<CurveLoading lang={lang} />}>
+            <AmountCurve lang={lang} ticker={stock.ticker} amount={amount} />
+          </Suspense>
+        ) : (
+          <p className="mt-10">
+            <Link href={`/${lang}/s/${stock.ticker}?amount=${amount}&amounts=1#amounts`} className="rounded-md border border-line px-3 py-1.5 text-sm text-paper hover:border-mute">
+              {t.curveShow} →
+            </Link>
+          </p>
+        )}
+      </div>
     </>
   );
 }
@@ -133,7 +146,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
     .filter((r) => r.quote.available)
     .sort((a, b) => (a.quote.costPerShareUsd ?? Infinity) - (b.quote.costPerShareUsd ?? Infinity));
   // No quote arrived (a Jupiter timeout) is not a fact about the token: it gets its own group, apart from "can't buy".
-  const unknown = data.rows.filter((r) => !r.quote.available && !r.blocked && r.quote.reason === "error");
+  const unknown = data.rows.filter((r) => !r.quote.available && !r.blocked && (r.unread || r.quote.reason === "error"));
   const blocked = data.rows.filter((r) => !r.quote.available && !unknown.includes(r));
   const feeBps = Math.max(0, ...buyable.map((r) => r.quote.tadashiFeeBps ?? 0));
   // "Lowest right now" is only said when it is more than a tie.
@@ -261,7 +274,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
                   <span className="text-base font-medium">{t.theOne(shortIssuer(r.issuer))}</span>
                   <span className="num text-xs text-mute">{r.symbol}</span>
                 </p>
-                <p className="mt-2"><Tag tone="plain">{t.quoteError}</Tag></p>
+                <p className="mt-2"><Tag tone="plain">{r.unread ? t.rulesUnread : t.quoteError}</Tag></p>
                 {controlsLine(r) && <p className="mt-2 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
                 <Details lang={lang} r={r} />
               </li>

@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import { buyFact, chatText, issuerFact, priceFact, shortIssuer, summaryFromReceipt, summaryState, verdictText, type Summary, type SummaryToken } from "@/lib/summary";
+
+const tok = (issuer: string, symbol: string, o: Partial<SummaryToken> = {}): SummaryToken => ({
+  issuer, symbol, buyable: true, why: null, powers: { freeze: true, move: true, pause: true }, ...o,
+});
+
+/** Nvidia as it looked on 14 Dec 2026: three buyable, Securitize for approved wallets only, Ondo without permanent delegate. */
+const nvda: Summary = {
+  ticker: "NVDA", name: "Nvidia", amountUsd: 500, closed: true,
+  tokens: [
+    tok("xStocks", "NVDAx"),
+    tok("Ondo Finance", "NVDAon", { powers: { freeze: true, move: false, pause: true } }),
+    tok("Backpack Securities", "NVDA"),
+    tok("Securitize", "NVDA", { buyable: false, why: "approval" }),
+  ],
+  best: { issuer: "Ondo Finance", symbol: "NVDAon", costPerShareUsd: 128.41, gapPct: 0.5 },
+  spreadUsd: 0.09,
+};
+
+describe("the sentence and the three facts (lib/summary.ts)", () => {
+  it("names issuers the way people do", () => {
+    expect(shortIssuer("Ondo Finance")).toBe("Ondo");
+    expect(shortIssuer("xStocks")).toBe("xStocks");
+  });
+
+  it("says how many can be bought and in how many the issuer can move the tokens", () => {
+    expect(verdictText("en", nvda)).toBe("You can buy 3 of the 4 Nvidia tokens with a normal wallet. On 2 of them, the issuer can move the tokens out of your wallet.");
+    expect(verdictText("es", nvda)).toBe("Puedes comprar 3 de los 4 tokens de Nvidia con una wallet normal. En 2 de ellos, el emisor puede sacarlos de tu wallet.");
+  });
+
+  it("fact 1 lists what can be bought and why not the rest", () => {
+    expect(buyFact("es", nvda)).toBe("Sí: el de xStocks, el de Ondo y el de Backpack. El de Securitize no: solo wallets que el emisor ya aprobó. Una compra normal fallaría.");
+    expect(buyFact("en", nvda)).toContain("The one from Securitize, no: issuer-approved wallets only.");
+  });
+
+  it("fact 2 puts what all issuers share first, then what sets them apart", () => {
+    expect(issuerFact("es", nvda)).toBe("Todos pueden congelar tus tokens y pausar las transferencias. El de xStocks, el de Backpack y el de Securitize además pueden sacarlos de tu wallet; el de Ondo no.");
+    expect(issuerFact("en", nvda)).toBe("All of them can freeze your tokens and pause transfers. xStocks, Backpack and Securitize can also move them out of your wallet; Ondo can't.");
+  });
+
+  it("fact 3 gives the gap in percent and in dollars of the amount, and calls small spreads cents", () => {
+    expect(priceFact("es", nvda)).toBe("0.5% por encima del cierre estimado: unos $2.50 de tus $500, con comisiones. Entre los 3 que puedes comprar, la diferencia es de centavos.");
+    expect(priceFact("en", { ...nvda, best: { ...nvda.best!, gapPct: -1.2 }, spreadUsd: 9.99 })).toBe(
+      "1.2% below the estimated close: about $6.00 of your $500, fees included. Among the 3 you can buy, the difference reaches $9.99.",
+    );
+  });
+
+  it("never calls a missing quote 'can't be bought'", () => {
+    const timeout: Summary = { ...nvda, best: null, spreadUsd: null, tokens: nvda.tokens.map((t) => (t.why ? t : { ...t, buyable: false, why: "error" as const })) };
+    expect(summaryState(timeout)).toBe("unknown");
+    expect(verdictText("en", timeout)).toBe("We couldn't get a quote for NVDA right now: Jupiter didn't answer in time. That says nothing about the token.");
+    expect(verdictText("es", timeout)).toContain("No pudimos cotizar NVDA ahora");
+    expect(buyFact("es", timeout)).toContain("no pudimos cotizarlo ahora");
+    expect(priceFact("es", timeout)).toBeNull();
+  });
+
+  it("an unread mint is 'unknown' too, and is said in its own words", () => {
+    const unread: Summary = { ...nvda, best: null, spreadUsd: null, tokens: nvda.tokens.map((t) => ({ ...t, buyable: false, why: "rules" as const, powers: null })) };
+    expect(summaryState(unread)).toBe("unknown");
+    expect(verdictText("es", unread)).toBe("No pudimos leer en Solana las reglas de los tokens de NVDA ahora. Eso no dice nada del token.");
+    expect(buyFact("en", unread)).toContain("we couldn't read its rules on Solana right now, so it isn't counted");
+    const mixed: Summary = { ...nvda, tokens: [nvda.tokens[0], { ...nvda.tokens[1], buyable: false, why: "rules", powers: null }] };
+    expect(verdictText("en", mixed)).toBe("You can buy 1 of the 2 Nvidia tokens with a normal wallet. The issuer can move it out of your wallet.");
+  });
+
+  it("says so when nothing can be bought for a real reason", () => {
+    const none: Summary = { ...nvda, best: null, spreadUsd: null, tokens: [tok("Securitize", "NVDA", { buyable: false, why: "approval" }), tok("xStocks", "NVDAx", { buyable: false, why: "no-route" })] };
+    expect(summaryState(none)).toBe("none");
+    expect(verdictText("es", none)).toBe("Ahora ningún token de Nvidia se puede comprar en Solana con una wallet normal.");
+    expect(buyFact("en", none)).toContain("Jupiter finds no route");
+  });
+
+  it("handles a stock with a single token", () => {
+    const one: Summary = { ...nvda, tokens: [tok("Ondo Finance", "XYZon", { powers: { freeze: true, move: false, pause: false } })], spreadUsd: null };
+    expect(verdictText("en", one)).toBe("You can buy the Nvidia token with a normal wallet. The issuer can't move it out of your wallet.");
+    expect(issuerFact("en", one)).toBe("The issuer can freeze your tokens. It can't move them out of your wallet.");
+    expect(priceFact("en", one)).not.toContain("Among");
+  });
+
+  it("stays silent about issuer powers when the mint could not be read", () => {
+    const blind: Summary = { ...nvda, tokens: nvda.tokens.map((t) => ({ ...t, powers: null })) };
+    expect(verdictText("en", blind)).toBe("You can buy 3 of the 4 Nvidia tokens with a normal wallet.");
+    expect(issuerFact("en", blind)).toBeNull();
+  });
+
+  it("the chat text carries the sentence, the blocked token and the disclaimer, and no price", () => {
+    const text = chatText("es", nvda);
+    expect(text).toContain("Revisé Nvidia en Solana antes de comprar.");
+    expect(text).toContain("El de Securitize no se puede comprar con una wallet normal.");
+    expect(text).toContain("no es consejo de inversión");
+    expect(text).not.toMatch(/\$\d/);
+  });
+
+  it("never recommends: no 'best', 'recommended' or 'safe' in any text", () => {
+    for (const lang of ["en", "es"] as const) {
+      const all = [verdictText(lang, nvda), buyFact(lang, nvda), issuerFact(lang, nvda), priceFact(lang, nvda), chatText(lang, nvda)].join(" ");
+      expect(all).not.toMatch(/\b(best|recommend|safe|mejor|recomend|segur[oa])\b/i);
+    }
+  });
+
+  it("rebuilds the summary from a receipt, with and without issuer powers", () => {
+    const body = {
+      ticker: "NVDA", name: "Nvidia", amountUsd: 500, market: "closed",
+      versions: [
+        { symbol: "NVDAon", issuer: "Ondo Finance", available: true, blocked: null, costPerShareUsd: 128.41, costGapPct: 0.5, powers: { freeze: true, move: false, pause: true } },
+        { symbol: "NVDAx", issuer: "xStocks", available: true, blocked: null, costPerShareUsd: 128.43, costGapPct: 0.51, powers: { freeze: true, move: true, pause: true } },
+        { symbol: "NVDA", issuer: "Securitize", available: false, blocked: "issuer-approval", costPerShareUsd: null, costGapPct: null, powers: { freeze: true, move: true, pause: true } },
+      ],
+      best: { symbol: "NVDAon", issuer: "Ondo Finance", costPerShareUsd: 128.41 },
+    };
+    const s = summaryFromReceipt(body);
+    expect(s.best?.gapPct).toBe(0.5);
+    expect(s.spreadUsd).toBeCloseTo(500 * (128.43 / 128.41 - 1), 6);
+    expect(verdictText("en", s)).toBe("You can buy 2 of the 3 Nvidia tokens with a normal wallet. On 1 of them, the issuer can move the tokens out of your wallet.");
+
+    // A receipt made before issuer powers were stored: the name falls back to the ticker and fact 2 is left out.
+    const old = summaryFromReceipt({ ...body, name: undefined, versions: body.versions.map((v) => ({ ...v, powers: undefined })) });
+    expect(verdictText("en", old)).toBe("You can buy 2 of the 3 NVDA tokens with a normal wallet.");
+    expect(issuerFact("en", old)).toBeNull();
+  });
+});
