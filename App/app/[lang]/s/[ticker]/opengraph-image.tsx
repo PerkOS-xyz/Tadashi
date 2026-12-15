@@ -1,6 +1,8 @@
 import { ImageResponse } from "next/og";
 import { connection } from "next/server";
+import { isLang, type Lang } from "@/lib/i18n";
 import { OG, ogArt, ogFonts, stockFacts } from "@/lib/og";
+import { pick } from "@/lib/summary";
 
 export const alt = "Tadashi: check a stock token on Solana before you buy";
 export const size = { width: 1200, height: 630 };
@@ -14,9 +16,9 @@ export const contentType = "image/png";
  */
 export default async function Image({ params }: { params: Promise<{ lang: string; ticker: string }> }) {
   await connection();
-  const { lang, ticker } = await params;
-  const es = lang === "es";
-  const [fonts, art, f] = await Promise.all([ogFonts(), ogArt("card-bg"), stockFacts(ticker, es)]);
+  const { lang: raw, ticker } = await params;
+  const lang: Lang = isLang(raw) ? raw : "en";
+  const [fonts, art, f] = await Promise.all([ogFonts(), ogArt("card-bg"), stockFacts(ticker, lang)]);
 
   return new ImageResponse(
     (
@@ -31,13 +33,13 @@ export default async function Image({ params }: { params: Promise<{ lang: string
             <div style={{ width: 60, height: 60, borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg, #9945FF, #5FA4D6, #14F195)", color: OG.ink, fontSize: 40 }}>正</div>
             <div style={{ display: "flex", flexDirection: "column" }}>
               <div style={{ fontSize: 30 }}>Tadashi</div>
-              <div style={{ fontSize: 18, color: OG.mute }}>{es ? "Acciones tokenizadas en Solana" : "Stock tokens on Solana"}</div>
+              <div style={{ fontSize: 18, color: OG.mute }}>{pick(lang, "Stock tokens on Solana", "Acciones tokenizadas en Solana", "Ações tokenizadas na Solana")}</div>
             </div>
           </div>
           {/* Link and account up here: X lays the page title over the bottom of the card. */}
           <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
-            <div style={{ display: "flex", fontSize: 21, color: OG.green, fontFamily: "Geist" }}>{`tadashi.app/${es ? "es" : "en"}/s/${f.sym} · @PerkOS_Tadashi`}</div>
-            <div style={{ display: "flex", fontSize: 18, color: OG.mute }}>{`${es ? "Revisado" : "Checked"} ${f.when} ET`}</div>
+            <div style={{ display: "flex", fontSize: 21, color: OG.green, fontFamily: "Geist" }}>{`tadashi.app/${lang}/s/${f.sym} · @PerkOS_Tadashi`}</div>
+            <div style={{ display: "flex", fontSize: 18, color: OG.mute }}>{`${pick(lang, "Checked", "Revisado", "Verificado em")} ${f.when} ET`}</div>
           </div>
         </div>
 

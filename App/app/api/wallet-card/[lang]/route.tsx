@@ -1,9 +1,10 @@
 import { ImageResponse } from "next/og";
 import { connection } from "next/server";
 import { getHoldings, isSolanaAddress } from "@/lib/holdings";
+import { isLang, type Lang } from "@/lib/i18n";
 import { HANDLES, OG, ogArt, ogFonts } from "@/lib/og";
 import { allow } from "@/lib/rate";
-import { shortIssuer } from "@/lib/summary";
+import { pick, shortIssuer } from "@/lib/summary";
 
 /**
  * The state of a wallet as a story image (1080×1920), to share from the phone. It shows which stock tokens the wallet
@@ -11,8 +12,8 @@ import { shortIssuer } from "@/lib/summary";
  */
 export async function GET(req: Request, { params }: RouteContext<"/api/wallet-card/[lang]">) {
   await connection();
-  const { lang } = await params;
-  const es = lang === "es";
+  const { lang: raw } = await params;
+  const lang: Lang = isLang(raw) ? raw : "en";
   const owner = new URL(req.url).searchParams.get("owner") ?? "";
   if (!isSolanaAddress(owner)) return Response.json({ error: "invalid address" }, { status: 400 });
   if (!allow(req, "wallet-card", 12)) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
@@ -24,18 +25,18 @@ export async function GET(req: Request, { params }: RouteContext<"/api/wallet-ca
     name: `${h.symbol} · ${shortIssuer(h.issuer)}`,
     stop: h.paused === true,
     move: Boolean(h.powers?.move),
-    line: h.paused ? (es ? "transferencias en pausa ahora" : "transfers paused right now")
-      : !h.powers ? (es ? "reglas no leídas ahora" : "rules not read right now")
-      : h.powers.move ? (es ? "el emisor puede sacarlo de la wallet" : "the issuer can move it out of the wallet")
-      : (es ? "el emisor no puede sacarlo de la wallet" : "the issuer can't move it out of the wallet"),
+    line: h.paused ? pick(lang, "transfers paused right now", "transferencias en pausa ahora", "transferências pausadas agora")
+      : !h.powers ? pick(lang, "rules not read right now", "reglas no leídas ahora", "regras não lidas agora")
+      : h.powers.move ? pick(lang, "the issuer can move it out of the wallet", "el emisor puede sacarlo de la wallet", "o emissor pode tirá-lo da carteira")
+      : pick(lang, "the issuer can't move it out of the wallet", "el emisor no puede sacarlo de la wallet", "o emissor não pode tirá-lo da carteira"),
   }));
   const more = data.holdings.length - rows.length;
   const n = data.holdings.length;
   const k = data.holdings.filter((h) => h.powers?.move).length;
-  const title = es ? "Revisé las acciones tokenizadas de mi wallet." : "I checked the tokenized stocks in my wallet.";
-  const second = !n ? (es ? "Ninguna por ahora." : "None yet.")
-    : k ? (es ? `En ${k} de ${n}, el emisor puede sacarlas.` : `On ${k} of ${n}, the issuer can move them out.`)
-    : (es ? `En ninguna de ${n}, el emisor puede sacarlas.` : `On none of ${n} can the issuer move them out.`);
+  const title = pick(lang, "I checked the tokenized stocks in my wallet.", "Revisé las acciones tokenizadas de mi wallet.", "Verifiquei as ações tokenizadas da minha carteira.");
+  const second = !n ? pick(lang, "None yet.", "Ninguna por ahora.", "Nenhuma por enquanto.")
+    : k ? pick(lang, `On ${k} of ${n}, the issuer can move them out.`, `En ${k} de ${n}, el emisor puede sacarlas.`, `Em ${k} de ${n}, o emissor pode tirá-las.`)
+    : pick(lang, `On none of ${n} can the issuer move them out.`, `En ninguna de ${n}, el emisor puede sacarlas.`, `Em nenhuma das ${n} o emissor pode tirá-las.`);
 
   return new ImageResponse(
     (
@@ -48,7 +49,7 @@ export async function GET(req: Request, { params }: RouteContext<"/api/wallet-ca
           <div style={{ width: 76, height: 76, borderRadius: 18, display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg, #9945FF, #5FA4D6, #14F195)", color: OG.ink, fontSize: 52 }}>正</div>
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ fontSize: 40 }}>Tadashi</div>
-            <div style={{ fontSize: 26, color: OG.mute }}>{es ? "Acciones tokenizadas en Solana" : "Stock tokens on Solana"}</div>
+            <div style={{ fontSize: 26, color: OG.mute }}>{pick(lang, "Stock tokens on Solana", "Acciones tokenizadas en Solana", "Ações tokenizadas na Solana")}</div>
           </div>
         </div>
 
@@ -67,14 +68,14 @@ export async function GET(req: Request, { params }: RouteContext<"/api/wallet-ca
               <div style={{ display: "flex", fontSize: 26, marginLeft: 40, marginTop: 2, color: r.stop ? OG.stop : r.move ? OG.warn : OG.mute }}>{r.line}</div>
             </div>
           ))}
-          {more > 0 && <div style={{ display: "flex", fontSize: 28, color: OG.mute, padding: "12px 0" }}>{es ? `y ${more} más` : `and ${more} more`}</div>}
+          {more > 0 && <div style={{ display: "flex", fontSize: 28, color: OG.mute, padding: "12px 0" }}>{pick(lang, `and ${more} more`, `y ${more} más`, `e mais ${more}`)}</div>}
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", marginTop: "auto", gap: 8, paddingTop: 28, flexShrink: 0 }}>
-          <div style={{ display: "flex", fontSize: 32, color: OG.mute }}>{es ? "Revisa la tuya, sin conectar nada:" : "Check yours, nothing to connect:"}</div>
-          <div style={{ display: "flex", fontSize: 46, color: OG.green, fontFamily: "Geist" }}>{`tadashi.app/${es ? "es" : "en"}/app`}</div>
+          <div style={{ display: "flex", fontSize: 32, color: OG.mute }}>{pick(lang, "Check yours, nothing to connect:", "Revisa la tuya, sin conectar nada:", "Verifique a sua, sem conectar nada:")}</div>
+          <div style={{ display: "flex", fontSize: 46, color: OG.green, fontFamily: "Geist" }}>{`tadashi.app/${lang}/app`}</div>
           <div style={{ display: "flex", fontSize: 30, color: OG.paper, fontFamily: "Geist", marginTop: 14 }}>{HANDLES}</div>
-          <div style={{ display: "flex", fontSize: 24, color: OG.mute, marginTop: 6 }}>{es ? "Sin montos ni dirección. No es consejo de inversión." : "No amounts, no address. Not investment advice."}</div>
+          <div style={{ display: "flex", fontSize: 24, color: OG.mute, marginTop: 6 }}>{pick(lang, "No amounts, no address. Not investment advice.", "Sin montos ni dirección. No es consejo de inversión.", "Sem valores nem endereço. Não é recomendação de investimento.")}</div>
         </div>
       </div>
     ),

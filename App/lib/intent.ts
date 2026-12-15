@@ -2,6 +2,7 @@
 // Pure and dependency-free: used by the partner API (the X bot) and, later, the command palette.
 
 import { MAX_AMOUNT as MAX, MIN_AMOUNT as MIN } from "@/lib/core/inputs";
+import type { Lang } from "@/lib/i18n";
 
 export const DEFAULT_AMOUNT = 500;
 
@@ -30,12 +31,12 @@ export type IntentError = "no-stock" | "unknown-stock";
 /** Words after which the next word is the stock the person means. */
 const COMMAND_VERBS = new Set(["CHECK", "REVISA", "REVISAR", "PRICE", "PRECIO"]);
 
-export interface Intent {
+export interface Intent<L extends Lang = "en" | "es"> {
   ticker: string;
   amount: number;
   amountDefaulted: boolean;
   amountClamped: boolean;
-  lang: "en" | "es";
+  lang: L;
 }
 
 /** Spanish if it says so (¿, accents, common words); English otherwise. */
@@ -61,9 +62,15 @@ function parseAmount(text: string): number | null {
   return n;
 }
 
-/** Parses a free-text check request. Returns the intent, or why it could not. */
-export function parseIntent(input: string, langHint?: "en" | "es"): { ok: true; intent: Intent } | { ok: false; error: IntentError; hint: string; covered?: string[] } {
-  const lang = langHint ?? guessLang(input);
+/**
+ * Parses a free-text check request. Returns the intent, or why it could not.
+ * The guess from the text is English or Spanish; Portuguese comes only as a hint from the caller.
+ */
+export function parseIntent<L extends Lang = "en" | "es">(
+  input: string,
+  langHint?: L,
+): { ok: true; intent: Intent<L | "en" | "es"> } | { ok: false; error: IntentError; hint: string; covered?: string[] } {
+  const lang: L | "en" | "es" = langHint ?? guessLang(input);
   let rest = ` ${input.toLowerCase()} `;
   let ticker: string | null = null;
 
@@ -106,11 +113,16 @@ export function parseIntent(input: string, langHint?: "en" | "es"): { ok: true; 
         return {
           ok: false,
           error: "unknown-stock",
-          hint: lang === "es" ? `No conozco ${unknown}. Prueba NVDA, TSLA o AAPL.` : `I don't know ${unknown}. Try NVDA, TSLA or AAPL.`,
+          hint: lang === "es" ? `No conozco ${unknown}. Prueba NVDA, TSLA o AAPL.`
+            : lang === "pt" ? `Não conheço ${unknown}. Tente NVDA, TSLA ou AAPL.`
+            : `I don't know ${unknown}. Try NVDA, TSLA or AAPL.`,
           covered,
         };
       }
-      return { ok: false, error: "no-stock", hint: lang === "es" ? 'Nombra una acción, por ejemplo "check NVDA $500".' : 'Name a stock, e.g. "check NVDA $500".' };
+      const hint = lang === "es" ? 'Nombra una acción, por ejemplo "check NVDA $500".'
+        : lang === "pt" ? 'Diga o nome de uma ação, por exemplo "check NVDA $500".'
+        : 'Name a stock, e.g. "check NVDA $500".';
+      return { ok: false, error: "no-stock", hint };
     }
   }
 

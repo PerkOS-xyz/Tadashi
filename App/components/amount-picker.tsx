@@ -1,4 +1,5 @@
 "use client";
+import { isLang, LOCALE } from "@/lib/i18n";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
@@ -18,7 +19,7 @@ export function AmountPicker({
   labels: { amountLabel: string; amountCustom: string; amountGo: string };
 }) {
   const custom = !presets.includes(amount);
-  const fmt = (n: number) => "$" + n.toLocaleString(lang === "es" ? "es-MX" : "en-US");
+  const fmt = (n: number) => "$" + n.toLocaleString(LOCALE[isLang(lang) ? lang : "en"]);
   return (
     <form action={`/${lang}/s/${ticker}`} className="mt-8 flex flex-wrap items-center gap-2">
       <span className="mr-1 text-sm text-mute">{labels.amountLabel}</span>

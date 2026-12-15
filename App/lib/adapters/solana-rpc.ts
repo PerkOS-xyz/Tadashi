@@ -39,6 +39,7 @@ export async function rpcRead<T>(method: string, params: unknown[], rounds = 2):
 interface Ext { extension: string; state?: Record<string, unknown> }
 
 interface MintInfo { decimals: number; freezeAuthority?: string | null; extensions?: Ext[] }
+type MintAccount = { value: { owner?: string; data?: { parsed?: { type?: string; info?: MintInfo } } } | null };
 
 async function mintInfo(mint: string): Promise<MintInfo | null> {
   "use cache";
@@ -70,7 +71,30 @@ export async function mintUnits(mint: string): Promise<{ decimals: number; multi
 
 async function controls(mint: string): Promise<MintControls | null> {
   const info = await mintInfo(mint);
-  if (!info) return null;
+  return info ? controlsFrom(mint, info) : null;
+}
+
+/** The same read without the cache: what the mint says this minute. Used by the watch that records changes. */
+export async function controlsFresh(mint: string): Promise<MintControls | null> {
+  const result = await rpcRead<MintAccount>("getAccountInfo", [mint, { encoding: "jsonParsed" }]);
+  const info = result.value?.data?.parsed?.info;
+  return info ? controlsFrom(mint, info) : null;
+}
+
+/**
+ * What an address is on Solana, for the token check: whether it is a token mint, and the name and symbol it gives
+ * itself (Token-2022 metadata), if any. Throws when no node answered.
+ */
+export async function mintIdentity(address: string): Promise<{ isMint: boolean; name: string | null; symbol: string | null }> {
+  const result = await rpcRead<MintAccount>("getAccountInfo", [address, { encoding: "jsonParsed" }]);
+  const parsed = result.value?.data?.parsed;
+  if (!result.value || parsed?.type !== "mint") return { isMint: false, name: null, symbol: null };
+  const meta = parsed.info?.extensions?.find((e) => e.extension === "tokenMetadata")?.state as { name?: string; symbol?: string } | undefined;
+  const clean = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 40) : null);
+  return { isMint: true, name: clean(meta?.name), symbol: clean(meta?.symbol) };
+}
+
+function controlsFrom(mint: string, info: MintInfo): MintControls {
   const ext = (name: string) => info.extensions?.find((e) => e.extension === name)?.state;
   const hook = ext("transferHook");
   return {

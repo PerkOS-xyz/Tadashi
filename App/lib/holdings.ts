@@ -3,6 +3,7 @@ import "server-only";
 import { jupiter } from "@/lib/adapters/jupiter";
 import { mintUnits, rawBalances, rpcRead, solanaRpc, USDC_MINT_ADDRESS } from "@/lib/adapters/solana-rpc";
 import { getCompare } from "@/lib/compare";
+import { readChanges, watchInfo } from "@/lib/mint-watch-store";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
 export { isSolanaAddress } from "@/lib/core/inputs";
@@ -19,7 +20,7 @@ export async function getHoldings(owner: string, now: Date) {
   const usdc = Number(raw.get(USDC_MINT_ADDRESS) ?? BigInt(0)) / 1e6;
   raw.delete(USDC_MINT_ADDRESS);
   const held = [...raw.entries()].filter(([, amt]) => amt > BigInt(0));
-  if (!held.length) return { owner, holdings: [], totalUsd: 0, usdc, sol };
+  if (!held.length) return { owner, holdings: [], totalUsd: 0, usdc, sol, issuerChanges: [], watchingSince: null };
 
   // Jupiter first; if it's rate-limited or down, fall back to the listed price from the stock source.
   const prices = await jupiter.prices(held.map(([m]) => m)).catch(() => new Map());
@@ -57,7 +58,12 @@ export async function getHoldings(owner: string, now: Date) {
   const kept = holdings
     .filter((h) => (h.valueUsd == null ? (h.amount ?? 0) > 0 : h.valueUsd >= 0.01))
     .sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1));
-  return { owner, holdings: kept, totalUsd: kept.reduce((s, h) => s + (h.valueUsd ?? 0), 0), usdc, sol };
+  // What changed in the rules of these tokens in the last 30 days, seen by Tadashi's hourly watch.
+  const [issuerChanges, watch] = await Promise.all([
+    readChanges({ mints: new Set(kept.map((h) => h.mint)), since: new Date(now.getTime() - 30 * 86_400_000), limit: 20 }).catch(() => []),
+    watchInfo().catch(() => ({ since: null, last: null })),
+  ]);
+  return { owner, holdings: kept, totalUsd: kept.reduce((s, h) => s + (h.valueUsd ?? 0), 0), usdc, sol, issuerChanges, watchingSince: watch.since };
 }
 
 export type HoldingsData = Awaited<ReturnType<typeof getHoldings>>;

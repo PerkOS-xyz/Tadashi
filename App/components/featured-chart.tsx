@@ -1,4 +1,5 @@
 "use client";
+import { isLang, LOCALE } from "@/lib/i18n";
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import NumberFlow from "@number-flow/react";
@@ -50,7 +51,7 @@ export function FeaturedChart(props: {
   const color = up ? "var(--sol-green)" : "var(--down)";
   const change = first && last ? (last / first - 1) * 100 : null;
   const estClose = estCloses[ticker] ?? null;
-  const locale = lang === "es" ? "es-MX" : "en-US";
+  const locale = LOCALE[isLang(lang) ? lang : "en"];
   const fmtTime = (t: number) =>
     new Intl.DateTimeFormat(locale, range === "1d" ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" }).format(t);
 

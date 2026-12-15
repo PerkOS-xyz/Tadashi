@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
     metadataBase: new URL("https://www.tadashi.app"),
     title: "Tadashi 正 · Stock Tokens · Built by PerkOS",
     description: t.metaDescription,
-    alternates: { languages: { en: "/en", es: "/es" } },
+    alternates: { languages: { en: "/en", es: "/es", pt: "/pt" } },
   };
 }
 

@@ -4,6 +4,8 @@
 import { formatCount, PLAN_IDS, PLANS } from "@/lib/api/plans";
 import type { Lang } from "@/lib/i18n";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
+import { PT_DOCS } from "@/lib/content/docs-pt";
+import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_USAGE, CODE_PAY, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
 
 export interface DocLink { href: string; label: string }
 export interface DocItem { term: string; body: string; link?: DocLink }
@@ -36,14 +38,12 @@ export interface Doc {
 export const DOC_SLUGS = ["how", "contact", "terms", "developers"] as const;
 export type DocSlug = (typeof DOC_SLUGS)[number];
 
-export const CONTACT_EMAIL = "contact@perkos.xyz";
+export { CONTACT_EMAIL };
 export const X_HANDLE = "PerkOS_Tadashi";
 export const ISSUES_URL = "https://github.com/PerkOS-xyz/Tadashi/issues";
 /** A real receipt anchored on Solana mainnet (NVDA, $500, 14 Dec 2026). */
-const SAMPLE_RECEIPT = "/r/a25a4a83ec70";
-const TRY_IT = "/s/NVDA?amount=500";
 
-const how: Record<Lang, Doc> = {
+const how: Record<"en" | "es", Doc> = {
   en: {
     metaTitle: "How it works · Tadashi",
     metaDesc: "What Tadashi checks on a tokenized stock on Solana before you buy it: who can buy it, what the issuer can do to it, and how far its price is from the estimated close.",
@@ -296,7 +296,7 @@ const how: Record<Lang, Doc> = {
   },
 };
 
-const contact: Record<Lang, Doc> = {
+const contact: Record<"en" | "es", Doc> = {
   en: {
     metaTitle: "Contact · Tadashi",
     metaDesc: "How to reach the team behind Tadashi: questions, a number that looks wrong, or the API.",
@@ -393,7 +393,7 @@ const contact: Record<Lang, Doc> = {
   },
 };
 
-const terms: Record<Lang, Doc> = {
+const terms: Record<"en" | "es", Doc> = {
   en: {
     metaTitle: "Terms of use · Tadashi",
     metaDesc: "The terms for using Tadashi: what it is, what it isn't, how buying works, what a receipt makes public and what data is kept.",
@@ -672,106 +672,9 @@ const terms: Record<Lang, Doc> = {
   },
 };
 
-const API_ORIGIN = "https://www.tadashi.app";
-const CODE_FIRST = `curl -H "Authorization: Bearer tds_your_key" \\
-  "${API_ORIGIN}/api/v1/check?ticker=NVDA&amount=500"`;
 /** A real answer of 14 Dec 2026, shortened: two of Nvidia's four tokens. */
-const CODE_CHECK = `{
-  "ticker": "NVDA",
-  "name": "Nvidia",
-  "amountUsd": 500,
-  "asOf": "2026-12-14T20:30:47.046Z",
-  "cached": false,
-  "market": "open",
-  "lastClose": "2026-12-11T21:00:00.000Z",
-  "estimatedClose": { "priceUsd": 127.59, "closeAt": "2026-12-11T21:00:00.000Z", "sampleSize": 3, "source": "tadashi" },
-  "tokens": [
-    {
-      "mint": "gEGtLTPNQ7jcg25zTetkbmF7teoDLcrfTnQfmn2ondo",
-      "symbol": "NVDAon",
-      "issuer": "Ondo Finance",
-      "canBuy": true,
-      "reason": null,
-      "issuerCan": { "freeze": true, "pause": true, "moveOutOfWallet": false },
-      "rules": { "newHoldersStartFrozen": false, "transfersPaused": false, "transferHook": false },
-      "tracks": { "sharesPerToken": 1, "balanceMultiplier": 1.0028 },
-      "quote": { "shares": 3.9823, "costPerShareUsd": 125.56, "priceImpactPct": 0.03, "route": ["RFQ (jupiterz)"], "feeBps": 10 },
-      "gapVsEstimatedClosePct": -1.6,
-      "flags": []
-    },
-    {
-      "mint": "6yqHep7MGiy3tTkQv54BkjiATGdVszWZCp36j1VPCsF3",
-      "symbol": "NVDA",
-      "issuer": "Securitize",
-      "canBuy": false,
-      "reason": "issuer-approval",
-      "issuerCan": { "freeze": true, "pause": true, "moveOutOfWallet": true },
-      "rules": { "newHoldersStartFrozen": true, "transfersPaused": false, "transferHook": false },
-      "tracks": { "sharesPerToken": 1, "balanceMultiplier": null },
-      "quote": null,
-      "gapVsEstimatedClosePct": null,
-      "flags": []
-    }
-  ],
-  "lowest": { "symbol": "NVDAx", "issuer": "xStocks", "costPerShareUsd": 125.52, "gapVsEstimatedClosePct": -1.6 },
-  "spreadUsd": 0.3,
-  "answer": {
-    "state": "ok",
-    "verdict": "You can buy 3 of the 4 Nvidia tokens with a normal wallet. On 2 of them, the issuer can move the tokens out of your wallet.",
-    "canBuy": "Yes: the ones from xStocks, Ondo and Backpack. The one from Securitize, no: issuer-approved wallets only. A normal purchase would fail.",
-    "issuerCan": "All of them can freeze your tokens and pause transfers. xStocks, Backpack and Securitize can also move them out of your wallet; Ondo can't.",
-    "price": "1.6% below the estimated close: about $8.11 of your $500, fees included. Among the 3 you can buy, the difference is cents."
-  },
-  "page": "${API_ORIGIN}/en/s/NVDA?amount=500"
-}`;
-const CODE_TOKENS = `curl -H "Authorization: Bearer tds_your_key" "${API_ORIGIN}/api/v1/tokens?ticker=TSLA"
 
-{
-  "asOf": "2026-12-14T20:32:03.143Z",
-  "stocks": 1,
-  "count": 4,
-  "unread": 0,
-  "tokens": [
-    {
-      "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
-      "symbol": "TSLAx",
-      "issuer": "xStocks",
-      "ticker": "TSLA",
-      "stock": "Tesla",
-      "access": "open",
-      "issuerCan": { "freeze": true, "pause": true, "moveOutOfWallet": true },
-      "rules": { "newHoldersStartFrozen": false, "transfersPaused": false, "transferHook": false },
-      "tracks": { "sharesPerToken": 1, "balanceMultiplier": null }
-    }
-  ]
-}`;
-const CODE_WALLET = `curl -H "Authorization: Bearer tds_your_key" \\
-  "${API_ORIGIN}/api/v1/wallet/CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED"`;
-const CODE_USAGE = `curl -H "Authorization: Bearer tds_your_key" "${API_ORIGIN}/api/v1/usage"
-
-{
-  "plan": { "id": "starter", "name": "Starter", "callsPerMonth": {starter.monthRaw}, "callsPerMinute": {starter.minute} },
-  "month": { "used": 1250, "remaining": {starter.left}, "resetsAt": "2027-01-01T00:00:00.000Z" },
-  "days": [{ "day": "2026-12-14", "calls": 310 }]
-}`;
-const CODE_PAY = `curl -H "Authorization: Bearer tds_your_key" "${API_ORIGIN}/api/v1/billing"
-
-curl -X POST -H "Authorization: Bearer tds_your_key" -H "Content-Type: application/json" \\
-  -d '{"plan": "starter"}' "${API_ORIGIN}/api/v1/billing/confirm"
-
-{
-  "credited": [{ "signature": "5h3K…", "amountUsd": {starter.priceRaw}, "months": 1 }],
-  "unmatched": [],
-  "plan": "starter",
-  "paidUntil": "2027-01-13T20:30:00.000Z",
-  "paidTimeOver": false,
-  "message": "Starter is on until 2027-01-13T20:30:00.000Z."
-}`;
-const CODE_ERROR = `{ "error": { "code": "rate-limited", "message": "Too many calls this minute for your plan. Wait and try again." } }`;
-const ASK_KEY = `mailto:${CONTACT_EMAIL}`;
-const OPENAPI_URL = `${API_ORIGIN}/api/v1/openapi.json`;
-
-const developers: Record<Lang, Doc> = {
+const developers: Record<"en" | "es", Doc> = {
   en: {
     metaTitle: "API · Tadashi",
     metaDesc: "The check Tadashi runs on a tokenized stock on Solana, as data for your wallet, bot or app: can a normal wallet buy it, what the issuer can do, and the price against the estimated close.",
@@ -838,6 +741,16 @@ const developers: Record<Lang, Doc> = {
           "It reads public data. Nobody connects a wallet or signs anything.",
         ],
         code: CODE_WALLET,
+      },
+      {
+        id: "changes",
+        title: "What changed in the rules",
+        body: [
+          "Tadashi reads every token's rules on Solana every hour and keeps what changed. GET /api/v1/changes returns those changes, newest first: transfers paused, new holders frozen, the issuer gaining or losing a power (freeze, move out of any wallet, pause), a transfer hook turned on or off, and balance adjustments.",
+          "Narrow it with ?ticker=NVDA or ?mint=, and ?since= (by default, the last 30 days). A token whose rules could not be read is never reported as a change.",
+        ],
+        code: CODE_CHANGES,
+        note: "Use it to tell your users when something changed in a token they hold.",
       },
       {
         id: "usage",
@@ -986,6 +899,16 @@ const developers: Record<Lang, Doc> = {
         code: CODE_WALLET,
       },
       {
+        id: "changes",
+        title: "Qué cambió en las reglas",
+        body: [
+          "Tadashi lee las reglas de cada token en Solana cada hora y guarda lo que cambió. GET /api/v1/changes devuelve esos cambios, del más reciente al más antiguo: transferencias en pausa, wallets nuevas que empiezan congeladas, un poder que el emisor gana o pierde (congelar, sacar de cualquier wallet, pausar), un transfer hook que se enciende o se apaga, y ajustes de saldo.",
+          "Filtra con ?ticker=NVDA o ?mint=, y con ?since= (por defecto, los últimos 30 días). Un token cuyas reglas no se pudieron leer nunca aparece como cambio.",
+        ],
+        code: CODE_CHANGES,
+        note: "Úsalo para avisar a tus usuarios cuando algo cambió en un token que tienen.",
+      },
+      {
         id: "usage",
         title: "Límites y uso",
         body: ["Cada respuesta trae tus límites en los encabezados. GET /api/v1/usage muestra las llamadas que hiciste este mes y cada día, y pedirlo no cuenta como llamada."],
@@ -1066,7 +989,12 @@ const developers: Record<Lang, Doc> = {
   },
 };
 
-const DOCS: Record<DocSlug, Record<Lang, Doc>> = { how, contact, terms, developers };
+const DOCS: Record<DocSlug, Record<Lang, Doc>> = {
+  how: { ...how, pt: PT_DOCS.how },
+  contact: { ...contact, pt: PT_DOCS.contact },
+  terms: { ...terms, pt: PT_DOCS.terms },
+  developers: { ...developers, pt: PT_DOCS.developers },
+};
 
 export const isDocSlug = (s: string): s is DocSlug => (DOC_SLUGS as readonly string[]).includes(s);
 

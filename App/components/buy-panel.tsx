@@ -33,6 +33,7 @@ export function BuyPanel({ lang, ticker, amount, feeBps = 0, options }: { lang: 
   const ref = useRef<HTMLElement>(null);
   const [mint, setMint] = useState(options[0]?.mint ?? "");
   const [picked, setPicked] = useState(false);
+  const [flash, setFlash] = useState(0);
   const [declared, setDeclared] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [problem, setProblem] = useState<Problem>(null);
@@ -65,7 +66,7 @@ export function BuyPanel({ lang, ticker, amount, feeBps = 0, options }: { lang: 
     const pick = () => {
       const m = /^#buy=(.+)$/.exec(window.location.hash)?.[1];
       if (!m || !options.some((o) => o.mint === m)) return;
-      setMint(m); setPicked(true); setPhase("idle"); setProblem(null); setPrep(null);
+      setMint(m); setPicked(true); setPhase("idle"); setProblem(null); setPrep(null); setFlash((n) => n + 1);
       ref.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
     };
     pick();
@@ -150,7 +151,7 @@ export function BuyPanel({ lang, ticker, amount, feeBps = 0, options }: { lang: 
   const problemText = problem === "prepare" ? t.buyErrPrepare : problem === "rejected" ? t.buyErrRejected : problem === "not-sent" ? t.buyFailed : problem === "uncertain" ? t.buyErrUncertain : problem === "expired" ? t.buyExpired : null;
 
   return (
-    <section ref={ref} id="buy" className={`relative mt-10 max-w-2xl scroll-mt-24 overflow-hidden rounded-xl border bg-panel/70 px-5 py-5 shadow-[0_0_60px_-30px_var(--sol-purple)] transition-colors duration-300 ${picked ? "border-sol-purple/70" : "border-line"}`}>
+    <section ref={ref} id="buy" key={`buy-${flash}`} className={`${flash ? "pick-flash " : ""}relative mt-10 max-w-2xl scroll-mt-24 overflow-hidden rounded-xl border bg-panel/70 px-5 py-5 shadow-[0_0_60px_-30px_var(--sol-purple)] transition-colors duration-300 ${picked ? "border-sol-purple/70" : "border-line"}`}>
       <h2 className="font-display text-xl font-bold">{t.buyTitle}</h2>
       {blocked ? (
         <p className="mt-2 text-sm text-mute">{t.buyUsBlocked}</p>

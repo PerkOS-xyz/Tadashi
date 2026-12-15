@@ -31,15 +31,20 @@ describe("the line a partner posts (lib/receipt-summary.ts)", () => {
     const en = buildSummary(check(nvda), seal, "en");
     expect(en.shortLine).toBe("You can buy 3 of the 4 Nvidia tokens with a normal wallet. On 2 of them, the issuer can move the tokens out of your wallet.");
     expect(en.shortLine.length).toBeLessThanOrEqual(180);
+    const pt = buildSummary(check(nvda), seal, "pt", "x");
+    expect(pt.shortLine).toBe("Você pode comprar 3 dos 4 tokens de Nvidia com uma carteira comum. Em 2 deles, o emissor pode tirá-los da sua carteira.");
+    expect(pt.shortLine.length).toBeLessThanOrEqual(180);
+    expect(pt.url).toBe("https://www.tadashi.app/pt/r/a25a4a83ec70?s=x");
   });
 
   it("adds the price fact when there is room", () => {
     const tsla: Summary = { ...nvda, ticker: "TSLA", name: "Tesla", tokens: nvda.tokens.slice(0, 3) };
     expect(buildSummary(check(tsla), seal, "es").shortLine).toBe("Puedes comprar los 3 tokens de Tesla con una wallet normal. En 2 de ellos, el emisor puede sacarlos de tu wallet. Con $500 pagas 0.4% sobre el cierre estimado.");
+    expect(buildSummary(check(tsla), seal, "pt").shortLine).toBe("Você pode comprar os 3 tokens de Tesla com uma carteira comum. Em 2 deles, o emissor pode tirá-los da sua carteira. Com $\u00a0500 você paga 0,4% acima do fechamento estimado.");
   });
 
   it("never says which token to buy or which is cheapest", () => {
-    for (const lang of ["en", "es"] as const) {
+    for (const lang of ["en", "es", "pt"] as const) {
       const s = buildSummary(check(nvda), seal, lang);
       const text = [s.shortLine, s.shortLineAlt, s.answer.verdict].join(" ");
       expect(text).not.toMatch(/lowest total|cheapest|menor costo|más barat|best|mejor|recommend|recomend/i);

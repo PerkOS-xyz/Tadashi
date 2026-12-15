@@ -7,13 +7,16 @@ import { Gap } from "@/components/gap";
 import { MarketGrid } from "@/components/market-grid";
 import { TokenScreener } from "@/components/token-screener";
 import { Move } from "@/components/move";
+import { SellCheck } from "@/components/sell-check";
 import { ShareButton } from "@/components/share-button";
+import { TokenCheck } from "@/components/token-check";
 import { Sparkline } from "@/components/sparkline";
 import type { Board } from "@/lib/market-board";
 import { useWallet, walletEnabled } from "@/lib/wallet-store";
-import { dict, dividendsAddedPct, gapPhrase, shares, type Lang } from "@/lib/i18n";
+import { dict, dividendsAddedPct, gapPhrase, LOCALE, shares, type Lang } from "@/lib/i18n";
 import { track } from "@/components/track";
 import { diffSnapshots, parseRemembered, pricedTotal, snapshotOf, WALLET_KEY, type Change, type Snapshot } from "@/lib/wallet-diff";
+import { isRestriction, mintChangeText } from "@/lib/mint-watch-text";
 import type { HoldingsData } from "@/lib/holdings";
 import { walletVerdict } from "@/lib/summary";
 import type { TokenBoard } from "@/lib/token-board";
@@ -219,6 +222,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
       {header}
       {search}
       {portfolio}
+      <TokenCheck lang={lang} />
       {explore}
     </>
   );
@@ -287,8 +291,8 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
   };
   const forget = () => writeRemembered(null);
   const movable = data.holdings.filter((h) => h.powers?.move).length;
-  const usdFmt = (n: number) => new Intl.NumberFormat(lang === "es" ? "es-MX" : "en-US", { ...money, currencyDisplay: "narrowSymbol" }).format(n);
-  const when = (iso: string) => new Intl.DateTimeFormat(lang === "es" ? "es" : "en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+  const usdFmt = (n: number) => new Intl.NumberFormat(LOCALE[lang], { ...money, currencyDisplay: "narrowSymbol" }).format(n);
+  const when = (iso: string) => new Intl.DateTimeFormat(LOCALE[lang], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const adj = (m: number) => (m > 1.00005 ? `+${dividendsAddedPct(lang, m)}` : "0%");
   const powerName = { freeze: t.ctrlFreeze, move: t.ctrlMove, pause: t.ctrlPause } as const;
   const changeText = (c: Change) => {
@@ -343,6 +347,25 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
             </li>
           ))}
         </ul>
+
+        {/* Tadashi's own hourly watch: what changed in the rules of these tokens, whether or not this wallet was remembered. */}
+        {data.watchingSince && (
+          <div className="mt-6 border-t border-line pt-4">
+            <p className="text-xs uppercase tracking-wider text-mute">{t.walletRulesTitle}</p>
+            {data.issuerChanges.length ? (
+              <ul className="mt-2 space-y-1.5 text-sm">
+                {data.issuerChanges.map((c, i) => (
+                  <li key={`${c.at}-${c.mint}-${c.field}-${i}`} className="flex gap-2">
+                    <span className={isRestriction(c) ? "text-amber-300" : "text-sol-blue"} aria-hidden>●</span>
+                    <span><span className="text-mute">{when(c.at)} · </span><span className="num">{c.symbol}</span>: {mintChangeText(lang, c)}.</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-paper">✓ {t.rulesNone(when(data.watchingSince))}</p>
+            )}
+          </div>
+        )}
 
         {/* Since the last visit: what changed in the rules and the balances. The price is context only. */}
         <div className="mt-6 border-t border-line pt-4" aria-live="polite">
@@ -434,6 +457,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
                       <Sparkline points={sparkOf(h.ticker)} width={130} height={36} />
                     </div>
                   </Link>
+                  {h.amount != null && h.amount > 0 && <div className="px-1"><SellCheck lang={lang} mint={h.mint} amount={h.amount} /></div>}
                 </motion.li>
               );
             })}

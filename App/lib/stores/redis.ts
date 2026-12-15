@@ -67,6 +67,10 @@ export const kv = {
   async del(key: string): Promise<void> {
     await cmd(["DEL", key]);
   },
+  /** The whole of a kept list. */
+  async range(key: string): Promise<string[]> {
+    return ((await cmd(["LRANGE", key, "0", "-1"])) as string[] | null) ?? [];
+  },
   /** Adds to the end of a list that is kept (no expiry): the record of payments. */
   async push(key: string, value: string): Promise<void> {
     await cmd(["RPUSH", key, value]);

@@ -1,5 +1,6 @@
 {
   "crons": [
-    { "path": "/api/cron/close-snapshot", "schedule": "*/5 19-21 * * 1-5" }
+    { "path": "/api/cron/close-snapshot", "schedule": "*/5 19-21 * * 1-5" },
+    { "path": "/api/cron/mint-watch", "schedule": "23 * * * *" }
   ]
 }

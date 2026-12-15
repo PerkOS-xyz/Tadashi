@@ -2,7 +2,7 @@
 
 **Built by PerkOS** · Check a tokenized stock on Solana before you buy it: can a normal wallet buy it, what can the issuer do to it, and how much more are you paying than the estimated close. Each check can be sealed in a receipt anyone can verify.
 
-**Live:** https://www.tadashi.app (English and Spanish)
+**Live:** https://www.tadashi.app (English, Spanish and Brazilian Portuguese)
 
 > Tadashi reports facts and measures costs. It does not give financial advice or say which token to buy. Buying through the app is not available to US persons, or in the UK, Canada or Australia.
 
@@ -54,12 +54,15 @@ Around that answer:
 - **What your amount changes:** the same tokens quoted at $50, $500 and $5,000, side by side. It loads when you ask for it, to keep the number of quotes per visit low.
 - **A receipt** you can seal and share: see [Receipts](#receipts).
 - **Sharing:** a card with one fact and no prices, and a ready-to-paste text for chat groups.
+- **What you actually own with each token:** one closed card per issuer on the stock page (what the token legally is, vote, dividends, how to get out, who can't hold it), written from each issuer's own documents with the sources linked and the date they were read (`App/lib/issuers.ts`).
+- **What changed in the rules:** Tadashi reads the rules of all 36 mints every hour and keeps a history (`App/lib/mint-watch.ts`). The stock page says whether any rule changed and since when Tadashi has been watching; the dashboard lists changes in the last 30 days for the tokens a wallet holds.
+- **Simple by default:** the stock page shows the answer, the cards and the buy panel; "More data" adds the chart, Tadashi's data checks and the three-amount table. The choice is remembered.
 - **A check of the tokens you already hold.** Connect a wallet, or paste any wallet address (nothing is connected or signed; what a wallet holds is public on Solana). You get one sentence, for example "You hold 3 stock tokens. On 2 of them, the issuer can move the tokens out of your wallet", then each token with what its issuer can do, its value now and its gap to the last close. Basic view (cards) or Expert view (a table).
 - **Buying** the token you chose, from your own wallet: see [Buying](#buying-optional). It is optional.
 - **An API** for wallets, bots and apps that want to run the check inside their own product: see [The API](#the-api).
 - **Three plain pages:** [How it works](https://www.tadashi.app/en/how) (the check explained without jargon: what a tokenized stock is, what each fact means, what the issuer's powers are, what "estimated close" means), [Contact](https://www.tadashi.app/en/contact) and [Terms of use](https://www.tadashi.app/en/terms).
 
-The check, the receipt and the dashboard are free. The app is in English and Spanish, and works on a phone.
+The check, the receipt and the dashboard are free. The app is in English, Spanish and Brazilian Portuguese, and works on a phone.
 
 ![The share card of a stock: one fact, no prices](Docs/screens/2026-12-14-share-card-nvda-en.png)
 
@@ -144,6 +147,11 @@ Every share image is drawn with HTML on the server when it is requested (`next/o
 
 The dashboard reviews any wallet by its public address, without connecting it: the stock tokens it holds, what each issuer can do with them, and what each mint says right now (transfers paused, a transfer hook, the issuer's adjustment of balances). Holdings without a price right now stay visible as such. **"Remember this wallet in this browser"** keeps one reading on the device (nothing on the server, no account): the next time the dashboard opens that wallet by itself and shows **what changed since the last visit**: tokens that arrived or left, balances, the issuer's powers, pauses, transfer hooks and balance adjustments. Prices are shown only as context; a field that could not be read is never reported as a change (`App/lib/wallet-diff.ts`).
 
+Two more questions the dashboard answers, with nothing to connect or sign:
+
+- **"Can I still sell?"** A button on each holding asks Jupiter what selling all of it for USDC would give right now, with the price impact. A quote only: nothing is sent. Paused tokens say so.
+- **"Is this the token I think it is?"** Paste a token's contract address. Tadashi says whether it is one of the 36 tokens it reads; if its name or symbol borrows one of those stocks, it shows the real ones with their addresses. A token not on the list is never called fake: Tadashi only says it can't tell anything about it (`App/lib/token-check.ts`).
+
 ## Receipts
 
 A receipt keeps exactly what Tadashi showed, and when. It records the result; it doesn't guarantee the sources were right.
@@ -218,9 +226,10 @@ curl -H "Authorization: Bearer tds_your_key" "https://www.tadashi.app/api/v1/che
 
 | Route | What it returns |
 |---|---|
-| `GET /api/v1/check?ticker=&amount=&lang=` | Every token of a stock: can a normal wallet buy it (and why not), what its issuer can do, a quote for that amount, the gap to the estimated close, Tadashi's data flags, and the answer in words (English or Spanish) |
+| `GET /api/v1/check?ticker=&amount=&lang=` | Every token of a stock: can a normal wallet buy it (and why not), what its issuer can do, a quote for that amount, the gap to the estimated close, Tadashi's data flags, and the answer in words (English, Spanish or Portuguese) |
 | `GET /api/v1/tokens` · `?ticker=` · `/{mint}` | The covered tokens with their rules read from the mint: who can hold them and what the issuer can do. No prices |
 | `GET /api/v1/wallet/{address}` | The stock tokens an address holds, valued, with what the issuer can do to each |
+| `GET /api/v1/changes?since=&ticker=&mint=` | Changes in the rules of the covered mints (pauses, issuer powers, transfer hooks, balance adjustments), from Tadashi's hourly reading, with when it started watching |
 | `GET /api/v1/usage` | The key's plan and the calls used this month and per day. Not counted |
 | `GET /api/v1/billing` | How to pay for a plan: the treasury address, the price in USDC, the key's payment reference and a Solana Pay link per plan. Not counted |
 | `POST /api/v1/billing/confirm` | `{ plan }` → reads the key's payments on Solana and switches the plan on. Not counted |
@@ -351,7 +360,10 @@ Without the optional ones, the check still works; saving receipts and connecting
 | `GET /api/health` | Status of every provider, the anchor wallet and the buy fee |
 | `GET /api/anchor?sig=<signature>` | A receipt's anchor transaction read from Solana by the server (the Verify button's fallback) |
 | `POST /api/buy` | An unsigned Jupiter swap for your wallet (blocked for US visitors) |
+| `GET /api/token-check?mint=` | Is this contract one of the covered stock tokens, a token borrowing one's name, or not on the list |
+| `GET /api/sell-quote?mint=&amount=` | What Jupiter would give in USDC for that amount right now (a quote; nothing is sent) |
 | `GET /api/cron/close-snapshot` | The close-history job (needs `CRON_SECRET`) |
+| `GET /api/cron/mint-watch` | The hourly reading of every mint's rules (needs `CRON_SECRET`) |
 | `GET /api/v1/…` | The paid API, with a key: see [The API](#the-api) |
 
 ## Tests
@@ -380,12 +392,15 @@ npm run smoke       # read-only smoke test of the live site
 | `receipt-summary.test.ts` | The one-line answer the X bot posts: the sentence of the check in both languages, within the length limit, never "lowest" or "best"; what it says when Jupiter doesn't answer |
 | `docs.test.ts` | How it works, Contact, Terms and the API page: the same sections in both languages, the buy fee shown is the one the server runs with, the plans' prices and limits are the ones the server enforces, every API route is documented, the examples are valid JSON, no advice wording, every link goes to a real page |
 | `wallet-diff.test.ts` | What changed in a wallet since the last visit: pauses, issuer powers, transfer hooks, balance adjustments, tokens that arrived or left, balances; never a change from an unread mint or from the price; what the browser keeps |
+| `mint-watch.test.ts` | The hourly reading of the rules: the first reading is a baseline, an unread mint is skipped (never a change), each field change in plain words, filters by date and token |
+| `token-check.test.ts` | A covered token is recognised; a token borrowing a stock's name (even with invisible characters) gets the real ones; a token not on the list is never called fake; a wallet is not a token |
+| `issuers.test.ts` | Every issuer has the same five answers in every language, with https sources, and no advice or ranking words |
 | `shares.test.ts` | "1 token tracks 1 share" and the dividends added to balances, from the mint's multiplier, in both languages and in the API |
 | `without-coingecko.test.ts` | With CoinGecko down: the check is built from the registry, Jupiter's prices and Tadashi's own close; no close rather than a made-up one; the stock list priced from Jupiter; the chart gets no points instead of an error |
 | `api-billing.test.ts` | Paying for a plan in USDC: the payment reference of each key, the Solana Pay link, what the treasury received read from the balances before and after, whole payments only (a cent short is not a payment), 30 days per payment added to the time left, a payment is never counted twice, payments to another wallet, in another token, failed or with another key's reference are ignored, nothing changes when Solana doesn't answer, the Trial limits apply when the paid time is over |
 | `api.test.ts` | The paid API: a call without a key or with a switched-off key is refused; the limits per minute and per month; refused and failed calls are not counted; each customer is counted apart; the estimated close from Tadashi's own samples (and no close rather than a wrong one); the API's check agrees with the page's check; an unread mint is never "no powers"; recent checks are reused and new ones share a budget; the OpenAPI file matches the routes; no API route imports a market-data provider |
 
-**Smoke test** (`App/scripts/smoke.mjs`): against a running site, it checks the pages in both languages (the landing, How it works, Contact, Terms and the API page), three live checks, the share cards, every API, that the paid API is closed without a key (and, with `TADASHI_API_KEY` set, its real answers), and a real receipt end to end: the text shown hashes to the fingerprint, and the same fingerprint is in a Memo transaction read from a public Solana node.
+**Smoke test** (`App/scripts/smoke.mjs`): against a running site, it checks the pages in each language (the landing in three, and that a Portuguese browser lands on /pt; How it works, Contact, Terms and the API page), three live checks, the share cards, every API (including the token check and a sell quote), that the paid API is closed without a key (and, with `TADASHI_API_KEY` set, its real answers), and a real receipt end to end: the text shown hashes to the fingerprint, and the same fingerprint is in a Memo transaction read from a public Solana node.
 
 ```bash
 node scripts/smoke.mjs                         # https://www.tadashi.app

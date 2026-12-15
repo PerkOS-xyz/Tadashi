@@ -81,10 +81,14 @@ body {
 @keyframes live { 50% { opacity: 0.35; } }
 
 .rise { animation: rise var(--dur-enter) var(--ease-out) both; }
+
+/* The card the person picked lands in the buy panel: one glow, then still. */
+.pick-flash { animation: pick-flash 900ms var(--ease-out) 1; }
+@keyframes pick-flash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sol-purple) 70%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
 @keyframes rise { from { opacity: 0; transform: translateY(var(--move-sm)); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .tape, .flash-up, .flash-down, .live-dot, .rise, .skeleton { animation: none; }
+  .tape, .flash-up, .flash-down, .live-dot, .rise, .skeleton, .pick-flash { animation: none; }
 }
 
 /* ---------- Effects. Rule: light is data. Each glow or motion marks something real. ---------- */

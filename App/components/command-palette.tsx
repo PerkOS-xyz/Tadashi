@@ -85,9 +85,9 @@ export function CommandPalette({ lang, labels }: { lang: string; labels: Palette
     else if (it.id === "dashboard") router.push(`/${lang}/app`);
     else if (it.id === "how") router.push(`/${lang}/how`);
     else {
-      const other = lang === "es" ? "en" : "es";
+      const other = lang === "en" ? "es" : "en";
       document.cookie = `lang=${other}; path=/; max-age=31536000; samesite=lax`;
-      router.push(path.replace(/^\/(en|es)/, `/${other}`));
+      router.push(path.replace(/^\/(en|es|pt)(?=\/|$)/, `/${other}`));
     }
   };
 

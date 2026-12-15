@@ -10,6 +10,8 @@ import { Gap } from "@/components/gap";
 import { ReceiptButton } from "@/components/receipt-button";
 import { ShareButton } from "@/components/share-button";
 import { TrackView } from "@/components/track";
+import { ExpertOnly, ViewToggle } from "@/components/view-mode";
+import { ISSUER_FACTS_READ, issuerFacts, type IssuerFacts } from "@/lib/issuers";
 import { AMOUNTS, getCheck, parseAmount, type CheckData } from "@/lib/check";
 import { getCompare, stockByTicker } from "@/lib/compare";
 import { getCurve } from "@/lib/curve";
@@ -18,8 +20,10 @@ import { overnightOpen } from "@/lib/market/nyse";
 import { buyFact, chatText, issuerFact, priceFact, shortIssuer, summaryState, verdictText, xText } from "@/lib/summary";
 import { getSeries } from "@/lib/market-board";
 import { nextOpen } from "@/lib/market/nyse";
-import { compactUsd, dict, dividendsAddedPct, feePct, gapPhrase, isLang, nyTime, pct, shares, usd, type Lang } from "@/lib/i18n";
+import { compactUsd, dict, dividendsAddedPct, feePct, gapPhrase, isLang, LOCALE, nyTime, pct, shares, usd, type Lang } from "@/lib/i18n";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
+import { readChanges, watchInfo } from "@/lib/mint-watch-store";
+import { isRestriction, mintChangeText } from "@/lib/mint-watch-text";
 
 /** Buying needs the wallet SDK; without it, no "Buy this one" buttons. */
 const walletEnabled = Boolean(process.env.NEXT_PUBLIC_DYNAMIC_ENV_ID);
@@ -45,7 +49,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
-    alternates: { canonical: path, languages: { en: `/en/s/${stock.ticker}`, es: `/es/s/${stock.ticker}` } },
+    alternates: { canonical: path, languages: { en: `/en/s/${stock.ticker}`, es: `/es/s/${stock.ticker}`, pt: `/pt/s/${stock.ticker}` } },
     openGraph: { title, description, url: path, siteName: "Tadashi", type: "website" },
     twitter: { card: "summary_large_image", title, description },
   };
@@ -82,16 +86,24 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
           <AmountPicker lang={lang} ticker={stock.ticker} amount={amount} presets={AMOUNTS} labels={{ amountLabel: t.amountLabel, amountCustom: t.amountCustom, amountGo: t.amountGo }} />
         </div>
         {/* On phones the answer comes first; the chart moves below the comparison. */}
-        <div className="hidden lg:block">
-          <Suspense fallback={<div className="skeleton h-[380px] rounded-xl" />}>
-            <StockChart lang={lang} ticker={stock.ticker} name={stock.name} />
-          </Suspense>
-        </div>
+        <ExpertOnly>
+          <div className="hidden lg:block">
+            <Suspense fallback={<div className="skeleton h-[380px] rounded-xl" />}>
+              <StockChart lang={lang} ticker={stock.ticker} name={stock.name} />
+            </Suspense>
+          </div>
+        </ExpertOnly>
       </div>
       {adjusted && <p className="mt-2 text-sm text-mute">{t.amountAdjusted(usd(lang, amount, 0))}</p>}
       <Suspense key={amount} fallback={<AskingJupiter lang={lang} amount={amount} />}>
         <CheckBody lang={lang} ticker={stock.ticker} amount={amount} />
       </Suspense>
+      <Suspense fallback={null}>
+        <RuleChanges lang={lang} ticker={stock.ticker} />
+      </Suspense>
+      <WhatYouOwn lang={lang} issuers={stock.versions.map((v) => v.issuer)} />
+      <ViewToggle more={t.viewMore} less={t.viewLess} />
+      <ExpertOnly force={showCurve}>
       <div className="mt-12 lg:hidden">
         <Suspense fallback={<div className="skeleton h-[380px] rounded-xl" />}>
           <StockChart lang={lang} ticker={stock.ticker} name={stock.name} />
@@ -110,7 +122,79 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
           </p>
         )}
       </div>
+      </ExpertOnly>
     </>
+  );
+}
+
+/** What changed in the rules of this stock's tokens, as seen by Tadashi's hourly watch (lib/mint-watch.ts). */
+/** What each issuer's token is, from the issuers' own documents: closed by default, one tap to open. */
+function WhatYouOwn({ lang, issuers }: { lang: Lang; issuers: string[] }) {
+  const t = dict(lang);
+  const facts = issuers.map(issuerFacts).filter((f): f is IssuerFacts => f !== null);
+  if (!facts.length) return null;
+  const read = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(ISSUER_FACTS_READ));
+  const rows: [string, keyof Pick<IssuerFacts, "what" | "vote" | "dividends" | "exit" | "who">][] = [[t.ownWhat, "what"], [t.ownVote, "vote"], [t.ownDividends, "dividends"], [t.ownExit, "exit"], [t.ownWho, "who"]];
+  return (
+    <section id="own" className="mt-10 scroll-mt-24">
+      <h2 className="font-display text-xl font-bold">{t.ownTitle}</h2>
+      <p className="mt-1 text-sm text-mute">{t.ownLead}</p>
+      <div className="mt-3 space-y-2">
+        {facts.map((f) => (
+          <details key={f.issuer} className="group rounded-xl border border-line bg-panel/60 open:border-sol-purple/40">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm">
+              <span><span className="font-medium text-paper">{f.issuer}</span> <span className="text-mute">· {f.what[lang].split(/[.,(]/)[0]}</span></span>
+              <span aria-hidden className="text-mute transition-transform duration-200 group-open:rotate-45">+</span>
+            </summary>
+            <dl className="grid gap-x-4 gap-y-2 px-4 pb-4 text-sm sm:grid-cols-[9rem_1fr]">
+              {rows.map(([label, k]) => (
+                <div key={k} className="contents">
+                  <dt className="text-xs uppercase tracking-wider text-mute sm:pt-0.5">{label}</dt>
+                  <dd className="text-paper">{f[k][lang]}</dd>
+                </div>
+              ))}
+              <dd className="text-xs text-mute sm:col-start-2">
+                {f.sources.map((s, i) => <span key={s.href}>{i ? " · " : ""}<a href={s.href} target="_blank" rel="noopener noreferrer" className="text-sol-blue hover:underline">{s.label}</a></span>)}
+              </dd>
+            </dl>
+          </details>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-mute">{t.ownRead(read)}</p>
+    </section>
+  );
+}
+
+async function RuleChanges({ lang, ticker }: { lang: Lang; ticker: string }) {
+  await connection();
+  const t = dict(lang);
+  const stock = stockByTicker(ticker);
+  if (!stock) return null;
+  const [changes, watch] = await Promise.all([
+    readChanges({ mints: new Set(stock.versions.map((v) => v.mint)), limit: 12 }).catch(() => []),
+    watchInfo().catch(() => ({ since: null, last: null })),
+  ]);
+  if (!watch.since) return null;
+  const day = (iso: string) => new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
+  return (
+    <section className="mt-10 max-w-2xl rounded-xl border border-line px-5 py-4">
+      <h3 className="font-medium">{t.rulesTitle}</h3>
+      {changes.length ? (
+        <>
+          <ul className="mt-3 space-y-2 text-sm">
+            {changes.map((c, i) => (
+              <li key={`${c.at}-${c.mint}-${c.field}-${i}`} className="rise flex gap-2" style={{ animationDelay: `${Math.min(i, 5) * 50}ms` }}>
+                <span className={isRestriction(c) ? "text-amber-300" : "text-sol-blue"} aria-hidden>●</span>
+                <span><span className="text-mute">{day(c.at)} · </span><span className="num">{c.symbol}</span> ({shortIssuer(c.issuer)}): {mintChangeText(lang, c)}.</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-mute">{t.rulesWatch(day(watch.since))}</p>
+        </>
+      ) : (
+        <p className="mt-2 text-sm text-mute">✓ {t.rulesNone(day(watch.since))}</p>
+      )}
+    </section>
   );
 }
 
@@ -294,7 +378,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
         </section>
       )}
 
-      <p className="mt-6 max-w-2xl text-xs text-mute">{t.quoteNote(feeBps ? feePct(feeBps) : null)}</p>
+      <ExpertOnly><p className="mt-6 max-w-2xl text-xs text-mute">{t.quoteNote(feeBps ? feePct(feeBps) : null)}</p></ExpertOnly>
 
       {/* Saving and sharing come after the answer and the options, not before them. */}
       <section className="mt-10 max-w-2xl rounded-xl border border-line px-5 py-4">
@@ -312,8 +396,10 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
         />
       </section>
 
-      <h2 className="mt-14 font-display text-2xl font-bold">{t.detailTitle}</h2>
-      <ChecksPanel lang={lang} checks={guard.checks} blocked={blocked.length} quotes={buyable.length} />
+      <ExpertOnly>
+        <h2 className="mt-14 font-display text-2xl font-bold">{t.detailTitle}</h2>
+        <ChecksPanel lang={lang} checks={guard.checks} blocked={blocked.length} quotes={buyable.length} />
+      </ExpertOnly>
     </>
   );
 }

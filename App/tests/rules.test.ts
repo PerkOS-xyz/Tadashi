@@ -66,6 +66,12 @@ describe("inputs", () => {
     expect(parseIntent("hello there")).toMatchObject({ ok: false });
     expect(guessLang("revisa apple")).toBe("es");
   });
+
+  it("answers in Portuguese when the caller asks for it", () => {
+    expect(parseIntent("check NVDA $500", "pt")).toMatchObject({ ok: true, intent: { ticker: "NVDA", amount: 500, lang: "pt" } });
+    expect(parseIntent("check FOO", "pt")).toMatchObject({ ok: false, error: "unknown-stock", hint: "Não conheço FOO. Tente NVDA, TSLA ou AAPL." });
+    expect(parseIntent("hello there", "pt")).toMatchObject({ ok: false, error: "no-stock", hint: 'Diga o nome de uma ação, por exemplo "check NVDA $500".' });
+  });
 });
 
 describe("the registry of tracked tokens", () => {

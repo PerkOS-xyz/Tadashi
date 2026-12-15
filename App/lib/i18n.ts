@@ -1,5 +1,6 @@
 // Copy in English and Spanish. Plain language first; numbers in dollars.
-export const LANGS = ["en", "es"] as const;
+import { pt } from "@/lib/i18n-pt";
+export const LANGS = ["en", "es", "pt"] as const;
 export type Lang = (typeof LANGS)[number];
 export const isLang = (x: string): x is Lang => (LANGS as readonly string[]).includes(x);
 
@@ -95,6 +96,36 @@ const en = {
   holdPausedNow: "Transfers paused right now",
   holdHook: "A rule runs on every transfer (transfer hook)",
   holdNoPrice: "No price right now",
+  rulesTitle: "Changes in these tokens' rules",
+  rulesNone: (since: string) => `Tadashi reads these tokens' rules every hour since ${since}. It has seen no changes.`,
+  rulesWatch: (since: string) => `Read every hour since ${since}.`,
+  walletRulesTitle: "Changes in your tokens' rules (last 30 days)",
+  ownTitle: "What do you actually own with each token?",
+  ownLead: "Four issuers, four different things. From each issuer's own documents.",
+  ownWhat: "What it is",
+  ownVote: "Vote",
+  ownDividends: "Dividends",
+  ownExit: "Getting out",
+  ownWho: "Who can't",
+  ownRead: (d: string) => `Read in the issuers' documents on ${d}. They can change: the sources are linked.`,
+  verifyTitle: "Is this the token you think it is?",
+  verifyBody: "Paste a token's contract address (someone sent it to you, or you found it on X). Tadashi checks it against the tokens it reads. Nothing to connect or sign.",
+  verifyPlaceholder: "Token contract address (mint)",
+  verifyGo: "Check",
+  verifyBad: "That doesn't look like a Solana address.",
+  verifyCovered: (sym: string, issuer: string, stock: string, n: number) => `Yes: it is ${sym} from ${issuer}, one of the ${n} ${stock} tokens Tadashi reads.`,
+  verifyLookalike: (label: string, stock: string) => `${label} is not one of the ${stock} tokens Tadashi reads. These are:`,
+  verifyNotListed: (label: string) => `${label} is not on the list Tadashi reads (36 tokens of 10 stocks). That doesn't make it fake, but Tadashi can't tell you anything about it.`,
+  verifyThisToken: "This token",
+  verifyNotToken: "That address is not a token. If it is a wallet, review it above by pasting it as a wallet.",
+  verifyUnread: "Solana didn't answer right now. Try again in a minute.",
+  verifyCheckStock: (ticker: string) => `Check ${ticker} →`,
+  sellAsk: "Can I sell?",
+  sellAsking: "Asking Jupiter…",
+  sellOk: (usdc: string, impact: string) => `Selling all of it now: about ${usdc} in USDC (price impact ${impact}). A quote, nothing is sent.`,
+  sellNoRoute: "Jupiter finds no way to sell it right now.",
+  sellPaused: "Transfers are paused: it can't be sold right now.",
+  sellError: "Jupiter didn't answer. Try again in a minute.",
   walletShareTitle: "Share this wallet's state (no amounts, no address)",
   walletShareText: (n: number, k: number) => `I checked the tokenized stocks in my wallet on Solana: ${n} ${n === 1 ? "token" : "tokens"}${k ? `; on ${k}, the issuer can move them out of the wallet` : ""}. Check yours, nothing to connect:`,
   walletShareX: (n: number, k: number) => `I checked the ${n === 1 ? "tokenized stock" : `${n} tokenized stocks`} in my wallet on Solana${k ? `: on ${k}, the issuer can move them out of the wallet` : ""}. Checked with @PerkOS_Tadashi by @PerkOS_Solana. Not investment advice.`,
@@ -106,6 +137,8 @@ const en = {
   colIssuerCan: "Issuer can",
   viewBasic: "Basic",
   viewExpert: "Expert",
+  viewMore: "More data: the chart, Tadashi's data checks and prices for $50, $500 and $5,000 →",
+  viewLess: "Less data",
   dashEmpty: "This wallet doesn't hold any of the stock tokens Tadashi covers yet.",
   dashGap: (gap: string) => `It trades ${gap} the last close.`,
   dashCheck: "Check this stock",
@@ -365,7 +398,7 @@ const en = {
   estCloseNote: "The close is an estimate made from the tokens themselves, not an official stock quote.",
 };
 
-type Dict = typeof en;
+export type Dict = typeof en;
 
 const es: Dict = {
   tagline: "Stock Tokens",
@@ -459,6 +492,36 @@ const es: Dict = {
   holdPausedNow: "Transferencias en pausa ahora",
   holdHook: "Corre una regla en cada transferencia (transfer hook)",
   holdNoPrice: "Sin precio ahora",
+  rulesTitle: "Cambios en las reglas de estos tokens",
+  rulesNone: (since: string) => `Tadashi revisa las reglas de estos tokens cada hora desde el ${since}. No vio cambios.`,
+  rulesWatch: (since: string) => `Revisadas cada hora desde el ${since}.`,
+  walletRulesTitle: "Cambios en las reglas de tus tokens (últimos 30 días)",
+  ownTitle: "¿Qué tienes de verdad con cada token?",
+  ownLead: "Cuatro emisores, cuatro cosas distintas. Sacado de los documentos de cada emisor.",
+  ownWhat: "Qué es",
+  ownVote: "Voto",
+  ownDividends: "Dividendos",
+  ownExit: "Cómo salir",
+  ownWho: "Quién no puede",
+  ownRead: (d: string) => `Leído en los documentos de los emisores el ${d}. Pueden cambiar: las fuentes están enlazadas.`,
+  verifyTitle: "¿Este token es el que crees?",
+  verifyBody: "Pega la dirección del contrato de un token (te la mandaron o la viste en X). Tadashi la compara con los tokens que lee. Sin conectar ni firmar nada.",
+  verifyPlaceholder: "Dirección del contrato del token (mint)",
+  verifyGo: "Verificar",
+  verifyBad: "Eso no parece una dirección de Solana.",
+  verifyCovered: (sym: string, issuer: string, stock: string, n: number) => `Sí: es ${sym} de ${issuer}, uno de los ${n} tokens de ${stock} que lee Tadashi.`,
+  verifyLookalike: (label: string, stock: string) => `${label} no es ninguno de los tokens de ${stock} que lee Tadashi. Estos sí:`,
+  verifyNotListed: (label: string) => `${label} no está en la lista que lee Tadashi (36 tokens de 10 acciones). Eso no lo hace falso, pero Tadashi no puede decirte nada de él.`,
+  verifyThisToken: "Este token",
+  verifyNotToken: "Esa dirección no es un token. Si es una wallet, revísala arriba pegándola como wallet.",
+  verifyUnread: "Solana no respondió ahora. Intenta de nuevo en un minuto.",
+  verifyCheckStock: (ticker: string) => `Revisar ${ticker} →`,
+  sellAsk: "¿Puedo vender?",
+  sellAsking: "Preguntando a Jupiter…",
+  sellOk: (usdc: string, impact: string) => `Si vendes todo ahora: unos ${usdc} en USDC (impacto en el precio ${impact}). Es una cotización, no se envía nada.`,
+  sellNoRoute: "Jupiter no encuentra cómo venderlo ahora.",
+  sellPaused: "Las transferencias están en pausa: no se puede vender ahora.",
+  sellError: "Jupiter no respondió. Intenta de nuevo en un minuto.",
   walletShareTitle: "Comparte el estado de esta wallet (sin montos ni dirección)",
   walletShareText: (n: number, k: number) => `Revisé las acciones tokenizadas de mi wallet en Solana: ${n} ${n === 1 ? "token" : "tokens"}${k ? `; en ${k}, el emisor puede sacarlos de la wallet` : ""}. Revisa la tuya, sin conectar nada:`,
   walletShareX: (n: number, k: number) => `Revisé ${n === 1 ? "la acción tokenizada" : `las ${n} acciones tokenizadas`} de mi wallet en Solana${k ? `: en ${k}, el emisor puede sacarlas de la wallet` : ""}. Revisado con @PerkOS_Tadashi de @PerkOS_Solana. No es consejo de inversión.`,
@@ -470,6 +533,8 @@ const es: Dict = {
   colIssuerCan: "El emisor puede",
   viewBasic: "Básico",
   viewExpert: "Experto",
+  viewMore: "Más datos: el gráfico, los chequeos de Tadashi y los precios con $50, $500 y $5,000 →",
+  viewLess: "Menos datos",
   dashEmpty: "Esta wallet todavía no tiene ninguna de las acciones tokenizadas que cubre Tadashi.",
   dashGap: (gap: string) => `Cotiza ${gap} del último cierre.`,
   dashCheck: "Revisar esta acción",
@@ -729,9 +794,9 @@ const es: Dict = {
   estCloseNote: "El cierre es una estimación hecha con los propios tokens, no una cotización oficial de la acción.",
 };
 
-export const dict = (lang: Lang): Dict => (lang === "es" ? es : en);
+export const dict = (lang: Lang): Dict => (lang === "es" ? es : lang === "pt" ? pt : en);
 
-const LOCALE: Record<Lang, string> = { en: "en-US", es: "es-MX" };
+export const LOCALE: Record<Lang, string> = { en: "en-US", es: "es-MX", pt: "pt-BR" };
 
 export function usd(lang: Lang, n: number, digits = 2) {
   return new Intl.NumberFormat(LOCALE[lang], { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);

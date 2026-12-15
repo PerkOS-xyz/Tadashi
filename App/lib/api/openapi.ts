@@ -4,7 +4,7 @@ import { PLAN_IDS, PLANS } from "@/lib/api/plans";
 import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
 
 export const API_BASE = "https://www.tadashi.app";
-export const API_PATHS = ["/api/v1/check", "/api/v1/tokens", "/api/v1/tokens/{mint}", "/api/v1/wallet/{address}", "/api/v1/usage", "/api/v1/billing", "/api/v1/billing/confirm"] as const;
+export const API_PATHS = ["/api/v1/check", "/api/v1/tokens", "/api/v1/tokens/{mint}", "/api/v1/wallet/{address}", "/api/v1/changes", "/api/v1/usage", "/api/v1/billing", "/api/v1/billing/confirm"] as const;
 
 const str = { type: "string" } as const;
 const num = { type: "number" } as const;
@@ -56,7 +56,7 @@ export function openApiSpec() {
           [
             { name: "ticker", in: "query", required: true, schema: str, example: "NVDA", description: "The stock's ticker. GET /api/v1/tokens lists the ones covered." },
             { name: "amount", in: "query", schema: { type: "integer", minimum: MIN_AMOUNT, maximum: MAX_AMOUNT, default: 500 }, description: "US dollars to buy with. The price depends on it." },
-            { name: "lang", in: "query", schema: { type: "string", enum: ["en", "es"], default: "en" }, description: "Language of the sentences in `answer`." },
+            { name: "lang", in: "query", schema: { type: "string", enum: ["en", "es", "pt"], default: "en" }, description: "Language of the sentences in `answer`: English, Spanish or Brazilian Portuguese." },
           ],
           ref("Check"),
         ),
@@ -92,6 +92,47 @@ export function openApiSpec() {
             },
           },
         ),
+      },
+      "/api/v1/changes": {
+        get: {
+          summary: "Changes in the tokens' rules",
+          description:
+            "What changed in the rules of the stock tokens Tadashi covers, as its hourly watch saw it: transfers paused, new holders frozen, issuer powers (freeze, move out of any wallet, pause), transfer hooks and balance adjustments. A mint that could not be read is never reported as a change. Newest first.",
+          security: [{ bearer: [] }],
+          parameters: [
+            { name: "since", in: "query", schema: { type: "string", format: "date-time" }, description: "Default: 30 days ago." },
+            { name: "ticker", in: "query", schema: { type: "string" }, description: "One stock, e.g. NVDA." },
+            { name: "mint", in: "query", schema: { type: "string" }, description: "One token's mint address." },
+          ],
+          responses: {
+            "200": {
+              description: "OK",
+              ...json({
+                type: "object",
+                properties: {
+                  asOf: str, watchingSince: nullable(str), lastRead: nullable(str), since: str, count: num,
+                  changes: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        at: str, mint: str, ticker: str, symbol: str, issuer: str,
+                        field: { type: "string", enum: ["paused", "frozenByDefault", "move", "freeze", "pause", "hook", "multiplier"] },
+                        from: { type: ["boolean", "number", "null"] },
+                        to: { type: ["boolean", "number", "null"] },
+                      },
+                    },
+                  },
+                },
+              }),
+            },
+            "400": errors["400"],
+            "401": errors["401"],
+            "403": errors["403"],
+            "404": errors["404"],
+            "429": errors["429"],
+          },
+        },
       },
       "/api/v1/usage": {
         get: {

@@ -109,6 +109,33 @@ export async function swapOrder(mint: string, amountUsd: number, taker?: string,
   return { ...(await get(base)), tadashiFeeBps: 0 };
 }
 
+/**
+ * What selling `raw` base units of a token for USDC would give right now, as Jupiter quotes it to anyone (no fee, no
+ * transaction). Throws on rate limits and server errors: those are not "no route".
+ */
+export async function sellQuote(mint: string, raw: bigint): Promise<{ available: boolean; usdc: number | null; priceImpactPct: number | null; route: string[] }> {
+  const res = await jupFetch(`${SWAP}/order?inputMint=${mint}&outputMint=${USDC_MINT}&amount=${raw.toString()}`);
+  if (res.status === 429 || res.status >= 500) throw new Error(`Jupiter swap ${res.status}`);
+  const o = (await res.json()) as SwapOrder;
+  if (!o.outAmount) return { available: false, usdc: null, priceImpactPct: null, route: [] };
+  return {
+    available: true,
+    usdc: Number(o.outAmount) / 1e6,
+    priceImpactPct: o.priceImpactPct != null ? Math.abs(Number(o.priceImpactPct)) * 100 : null,
+    route: [...new Set((o.routePlan ?? []).map((r) => r.swapInfo?.label).filter((l): l is string => Boolean(l)))],
+  };
+}
+
+/** A token's name and symbol as Jupiter lists them (works for classic SPL tokens with Metaplex metadata too). */
+export async function tokenLabel(mint: string): Promise<{ name: string | null; symbol: string | null } | null> {
+  const res = await jupFetch(`${BASE}/tokens/v2/search?query=${mint}`);
+  if (!res.ok) return null;
+  const rows = (await res.json()) as { id?: string; name?: string; symbol?: string }[];
+  const t = Array.isArray(rows) ? rows.find((r) => r.id === mint) : undefined;
+  const clean = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 40) : null);
+  return t ? { name: clean(t.name), symbol: clean(t.symbol) } : null;
+}
+
 /** Sends a signed Swap V2 transaction through Jupiter, which lands it (and co-signs RFQ fills). */
 export async function swapExecute(signedTransaction: string, requestId: string): Promise<{ status?: string; signature?: string; error?: string; code?: number }> {
   // Not retried: executing twice must never happen. Jupiter dedupes by requestId, but one call is the rule.

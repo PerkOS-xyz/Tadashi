@@ -44,6 +44,10 @@ await section("Pages", async () => {
   const es = await get("/es");
   check(es.status === 200 && es.body.includes("Revisa una acción en Solana"), "landing in Spanish", `HTTP ${es.status}`);
   check(!/(^|[^a-záéíóúñ])versi[oó]n(es)?([^a-záéíóúñ]|$)/i.test(unescape(es.body).replace(/<script[\s\S]*?<\/script>/g, "")), 'the word "versión" is gone from the Spanish landing');
+  const pt = await get("/pt");
+  check(pt.status === 200 && pt.body.includes('lang="pt"'), "landing in Portuguese", `HTTP ${pt.status}`);
+  const rootPt = await get("/", { headers: { "accept-language": "pt-BR,pt;q=0.9,en;q=0.8" } });
+  check((rootPt.headers.get("location") ?? "").endsWith("/pt"), "/ sends a Portuguese browser to /pt", `HTTP ${rootPt.status}`);
   const root = await get("/", { headers: { "accept-language": "es-MX,es;q=0.9" } });
   check(root.status >= 300 && root.status < 400 && (root.headers.get("location") ?? "").endsWith("/es"), "/ sends a Spanish browser to /es", `HTTP ${root.status}`);
   const dash = await get("/en/app");
@@ -106,6 +110,12 @@ await section("APIs", async () => {
   const h = await json("/api/health");
   const bad = Object.entries(h.data?.checks ?? {}).filter(([, c]) => c.level !== "ok").map(([n, c]) => `${n}: ${c.code}`);
   check(h.status === 200 && h.data?.status === "ok", "health is ok", bad.join(", "));
+  const real = await json("/api/token-check?mint=Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh");
+  check(real.status === 200 && real.data?.state === "covered" && real.data?.ticker === "NVDA", "token check recognises NVDAx", real.data?.state);
+  const usdc = await json("/api/token-check?mint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+  check(usdc.status === 200 && usdc.data?.state === "not-listed", "token check: USDC is not on the list", usdc.data?.state);
+  const sell = await json("/api/sell-quote?mint=Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh&amount=0.1");
+  check(sell.status === 200 && ["ok", "no-route", "paused"].includes(sell.data?.state), "sell quote for 0.1 NVDAx", sell.data?.state === "ok" ? `$${sell.data.usdc.toFixed(2)}` : sell.data?.state);
   const tokens = await json("/api/tokens");
   const rows = tokens.data?.rows ?? [];
   check(rows.length === 36, "all 36 tokens are listed", `${rows.length}`);
@@ -183,8 +193,8 @@ async function verifyReceipt(id, label) {
 await section("The paid API (/api/v1)", async () => {
   const spec = await json("/api/v1/openapi.json");
   const paths = Object.keys(spec.data?.paths ?? {});
-  check(spec.status === 200 && paths.length === 7 && paths.includes("/api/v1/check"), "openapi.json", `${paths.length} routes`);
-  for (const path of ["/api/v1/check?ticker=NVDA&amount=500", "/api/v1/tokens", "/api/v1/tokens/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", "/api/v1/wallet/CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED", "/api/v1/usage", "/api/v1/billing"]) {
+  check(spec.status === 200 && paths.length === 8 && paths.includes("/api/v1/check"), "openapi.json", `${paths.length} routes`);
+  for (const path of ["/api/v1/check?ticker=NVDA&amount=500", "/api/v1/tokens", "/api/v1/tokens/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", "/api/v1/wallet/CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED", "/api/v1/usage", "/api/v1/changes", "/api/v1/billing"]) {
     const r = await json(path);
     check(r.status === 401 && r.data?.error?.code === "unauthorized", `closed without a key: ${path.split("?")[0]}`, `HTTP ${r.status}`);
   }

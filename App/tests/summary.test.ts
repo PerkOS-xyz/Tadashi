@@ -27,6 +27,24 @@ describe("the sentence and the three facts (lib/summary.ts)", () => {
   it("says how many can be bought and in how many the issuer can move the tokens", () => {
     expect(verdictText("en", nvda)).toBe("You can buy 3 of the 4 Nvidia tokens with a normal wallet. On 2 of them, the issuer can move the tokens out of your wallet.");
     expect(verdictText("es", nvda)).toBe("Puedes comprar 3 de los 4 tokens de Nvidia con una wallet normal. En 2 de ellos, el emisor puede sacarlos de tu wallet.");
+    expect(verdictText("pt", nvda)).toBe("Você pode comprar 3 dos 4 tokens de Nvidia com uma carteira comum. Em 2 deles, o emissor pode tirá-los da sua carteira.");
+  });
+
+  it("says the sentence and the three facts in Brazilian Portuguese", () => {
+    expect(buyFact("pt", nvda)).toBe("Sim: o da xStocks, o da Ondo e o da Backpack. O da Securitize não: só carteiras que o emissor já aprovou. Uma compra comum falharia.");
+    expect(issuerFact("pt", nvda)).toBe("Todos podem congelar seus tokens e pausar as transferências. O da xStocks, o da Backpack e o da Securitize também podem tirá-los da sua carteira; o da Ondo não.");
+    // Portuguese writes the decimal comma, and dollars the pt-BR way.
+    expect(priceFact("pt", { ...nvda, best: { ...nvda.best!, gapPct: -1.2 }, spreadUsd: 9.99 })).toBe(
+      "1,2% abaixo do fechamento estimado: cerca de $\u00a06,00 dos seus $\u00a0500, com taxas. Entre os 3 que você pode comprar, a diferença chega a $\u00a09,99.",
+    );
+    const timeout: Summary = { ...nvda, best: null, spreadUsd: null, tokens: nvda.tokens.map((t) => (t.why ? t : { ...t, buyable: false, why: "error" as const })) };
+    expect(verdictText("pt", timeout)).toBe("Não conseguimos cotar NVDA agora: a Jupiter não respondeu a tempo. Isso não diz nada sobre o token.");
+    const none: Summary = { ...nvda, best: null, spreadUsd: null, tokens: [tok("Securitize", "NVDA", { buyable: false, why: "approval" })] };
+    expect(verdictText("pt", none)).toBe("Agora nenhum token de Nvidia pode ser comprado na Solana com uma carteira comum.");
+    const text = chatText("pt", nvda);
+    expect(text).toContain("Verifiquei Nvidia na Solana antes de comprar.");
+    expect(text).toContain("O da Securitize não pode ser comprado com uma carteira comum.");
+    expect(text).toContain("não é recomendação de investimento");
   });
 
   it("fact 1 lists what can be bought and why not the rest", () => {
@@ -95,27 +113,33 @@ describe("the sentence and the three facts (lib/summary.ts)", () => {
   it("the post for X names Tadashi and PerkOS on Solana, and always fits X's limit with the link", () => {
     const longName: Summary = { ...nvda, name: "SPDR S&P 500 ETF Trust" };
     const alphabet: Summary = { ...nvda, name: "Alphabet Class A" };
-    for (const lang of ["en", "es"] as const) {
+    const nfa = { en: "Not investment advice.", es: "No es consejo de inversión.", pt: "Não é recomendação de investimento." };
+    for (const lang of ["en", "es", "pt"] as const) {
       for (const s of [nvda, longName, alphabet]) {
         const post = xText(lang, s);
         expect(post).toContain(X_HANDLES.product);
         expect(post).toContain(X_HANDLES.hub);
-        expect(post).toContain(lang === "es" ? "No es consejo de inversión." : "Not investment advice.");
+        expect(post).toContain(nfa[lang]);
         expect(post.length + 1 + 23).toBeLessThanOrEqual(X_LIMIT);
         expect(post).toContain(verdictText(lang, s));
-        expect(post).not.toMatch(/\$PERKOS|\bbet\b|apuesta/i);
+        expect(post).not.toMatch(/\$PERKOS|\bbet\b|apuesta|apost/i);
       }
     }
     // What matters stays: the result, the token that can't be bought, and who checked it. The opening line goes first.
     expect(xText("en", nvda)).toBe("You can buy 3 of the 4 Nvidia tokens with a normal wallet. On 2 of them, the issuer can move the tokens out of your wallet. The one from Securitize can't be bought with a normal wallet. Checked with @PerkOS_Tadashi by @PerkOS_Solana. Not investment advice.");
     // A longer name in Spanish keeps the result and the accounts, and lets the blocked-token line go.
     expect(xText("es", alphabet)).toBe("Puedes comprar 3 de los 4 tokens de Alphabet Class A con una wallet normal. En 2 de ellos, el emisor puede sacarlos de tu wallet. Revisado con @PerkOS_Tadashi de @PerkOS_Solana. No es consejo de inversión.");
+    // Portuguese runs longer: it keeps the result and the accounts, and stays inside the limit.
+    const pt = xText("pt", nvda);
+    expect(pt).toBe("Você pode comprar 3 dos 4 tokens de Nvidia com uma carteira comum. Em 2 deles, o emissor pode tirá-los da sua carteira. Verificado com @PerkOS_Tadashi da @PerkOS_Solana. Não é recomendação de investimento.");
+    expect(pt.length + 1 + 23).toBeLessThanOrEqual(X_LIMIT);
   });
 
   it("never recommends: no 'best', 'recommended' or 'safe' in any text", () => {
-    for (const lang of ["en", "es"] as const) {
+    for (const lang of ["en", "es", "pt"] as const) {
       const all = [verdictText(lang, nvda), buyFact(lang, nvda), issuerFact(lang, nvda), priceFact(lang, nvda), chatText(lang, nvda), xText(lang, nvda)].join(" ");
       expect(all).not.toMatch(/\b(best|recommend|safe|mejor|recomend|segur[oa])\b/i);
+      expect(all).not.toMatch(/melhor|recomendad|segur[oa]|garantid|apost/i);
     }
   });
 
@@ -151,6 +175,9 @@ describe("the sentence for a wallet (lib/summary.ts)", () => {
     expect(walletVerdict("en", [can, can])).toBe("You hold 2 stock tokens. On all of them, the issuer can move the tokens out of your wallet.");
     expect(walletVerdict("es", [cant, cant])).toBe("Tienes 2 tokens de acciones. En ninguno el emisor puede sacarlos de tu wallet.");
     expect(walletVerdict("en", [cant])).toBe("You hold 1 stock token. The issuer can't move it out of your wallet.");
+    expect(walletVerdict("pt", [can, cant, can])).toBe("Você tem 3 tokens de ações. Em 2 deles, o emissor pode tirá-los da sua carteira.");
+    expect(walletVerdict("pt", [can], false)).toBe("Esta carteira tem 1 token de ação. O emissor pode tirá-lo desta carteira.");
+    expect(walletVerdict("pt", [cant, unread])).toBe("Você tem 2 tokens de ações. Lemos as regras de 1 dos 2. Nesse, o emissor não pode tirá-lo da sua carteira.");
   });
 
   it("talks about \"this wallet\" when the address was pasted, not connected", () => {

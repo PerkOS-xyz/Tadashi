@@ -1,14 +1,15 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LANGS } from "@/lib/i18n";
 
-/** EN | ES that keeps you on the same page, and remembers the choice. */
+/** EN | ES | PT that keeps you on the same page, and remembers the choice. */
 export function LangSwitch({ lang }: { lang: string }) {
   const path = usePathname() ?? `/${lang}`;
-  const rest = path.replace(/^\/(en|es)/, "");
+  const rest = path.replace(/^\/(en|es|pt)(?=\/|$)/, "");
   return (
     <nav className="flex rounded-md border border-line p-0.5 text-xs" aria-label="Language">
-      {(["en", "es"] as const).map((l) => (
+      {LANGS.map((l) => (
         <Link
           key={l}
           href={`/${l}${rest}`}

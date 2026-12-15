@@ -24,6 +24,7 @@ vi.mock("@/lib/adapters/solana-rpc", () => ({
 }));
 let jupiterPrice: number | null = 128;
 vi.mock("@/lib/adapters/jupiter", () => ({ jupiter: { prices: async () => new Map(jupiterPrice == null ? [] : [[NVDAX, { usdPrice: jupiterPrice }]]) } }));
+vi.mock("@/lib/mint-watch-store", () => ({ readChanges: async () => [], watchInfo: async () => ({ since: null, last: null }) }));
 vi.mock("@/lib/compare", () => ({ getCompare: async () => ({ market: "closed", reference: { priceUsd: 127.5 }, versions: [] }) }));
 
 const { getHoldings } = await import("@/lib/holdings");
@@ -37,7 +38,7 @@ describe("a wallet's stock tokens (lib/holdings.ts)", () => {
     expect(asked).toContain(USDC);
     expect(asked).toContain(NVDAX);
     expect(asked).toHaveLength(37); // 36 stock tokens and USDC
-    expect(h).toEqual({ owner: OWNER, holdings: [], totalUsd: 0, usdc: 25.5, sol: 0.0125 });
+    expect(h).toEqual({ owner: OWNER, holdings: [], totalUsd: 0, usdc: 25.5, sol: 0.0125, issuerChanges: [], watchingSince: null });
   });
 
   it("reads the SOL a buy needs for the network, and says it doesn't know when no node answered", async () => {

@@ -1,7 +1,8 @@
 import "server-only";
 // The summary a partner (the Aun bot) turns into a reply, including a ready short line that fits on X.
 import type { CheckData } from "@/lib/check";
-import { buyFact, issuerFact, priceFact, shortIssuer, summaryState, verdictText } from "@/lib/summary";
+import { LOCALE, usd, type Lang } from "@/lib/i18n";
+import { buyFact, issuerFact, pick, priceFact, shortIssuer, summaryState, verdictText } from "@/lib/summary";
 
 const MAX_LINE = 180;
 
@@ -9,7 +10,7 @@ export interface ReceiptSummary {
   id: string;
   root: string;
   url: string;
-  lang: "en" | "es";
+  lang: Lang;
   ticker: string;
   amountUsd: number;
   market: "open" | "closed";
@@ -25,10 +26,11 @@ export interface ReceiptSummary {
   shortLineAlt: string;
 }
 
-const amountText = (n: number) => "$" + n.toLocaleString("en-US");
+/** "$5,000" in English and Spanish (as they always were); "$ 5.000" in Portuguese, the way priceFact writes it. */
+const amountText = (lang: Lang, n: number) => (lang === "pt" ? usd(lang, n, 0) : "$" + n.toLocaleString("en-US"));
 
-function weekday(iso: string, lang: "en" | "es") {
-  return new Intl.DateTimeFormat(lang === "es" ? "es-MX" : "en-US", { timeZone: "America/New_York", weekday: "short" }).format(new Date(iso)).replace(".", "");
+function weekday(iso: string, lang: Lang) {
+  return new Intl.DateTimeFormat(LOCALE[lang], { timeZone: "America/New_York", weekday: "short" }).format(new Date(iso)).replace(".", "");
 }
 
 /**
@@ -36,31 +38,37 @@ function weekday(iso: string, lang: "en" | "es") {
  * The line is the check's answer (lib/summary.ts): how many tokens a normal wallet can buy and what the issuer can do.
  * It never names a token to buy.
  */
-function lines(c: CheckData, lang: "en" | "es"): string[] {
-  const es = lang === "es";
+function lines(c: CheckData, lang: Lang): string[] {
   const s = c.summary;
   const verdict = verdictText(lang, s);
   if (summaryState(s) !== "ok") return [verdict, verdict, verdict, verdict, verdict];
   const first = verdict.split(". ")[0].replace(/\.?$/, ".");
   const approval = s.tokens.find((t) => t.why === "approval");
   const blocked = approval
-    ? es ? ` El de ${shortIssuer(approval.issuer)} no se puede comprar con una wallet normal.` : ` The one from ${shortIssuer(approval.issuer)} can't be bought with a normal wallet.`
+    ? pick(lang,
+      ` The one from ${shortIssuer(approval.issuer)} can't be bought with a normal wallet.`,
+      ` El de ${shortIssuer(approval.issuer)} no se puede comprar con una wallet normal.`,
+      ` O da ${shortIssuer(approval.issuer)} não pode ser comprado com uma carteira comum.`)
     : "";
   const g = s.best?.gapPct;
-  const amt = amountText(c.amountUsd);
+  const amt = amountText(lang, c.amountUsd);
   const price =
     g != null && Math.abs(g) >= 0.05
-      ? es ? ` Con ${amt} pagas ${Math.abs(g).toFixed(1)}% ${g > 0 ? "sobre" : "bajo"} el cierre estimado.` : ` For ${amt} you pay ${Math.abs(g).toFixed(1)}% ${g > 0 ? "over" : "under"} the estimated close.`
+      ? pick(lang,
+        ` For ${amt} you pay ${Math.abs(g).toFixed(1)}% ${g > 0 ? "over" : "under"} the estimated close.`,
+        ` Con ${amt} pagas ${Math.abs(g).toFixed(1)}% ${g > 0 ? "sobre" : "bajo"} el cierre estimado.`,
+        ` Com ${amt} você paga ${Math.abs(g).toFixed(1).replace(".", ",")}% ${g > 0 ? "acima" : "abaixo"} do fechamento estimado.`)
       : "";
   const n = s.tokens.filter((t) => t.buyable).length;
   const m = s.tokens.length;
-  const tiny = es
-    ? `${c.stock.ticker} en Solana: ${n} de ${m} ${m === 1 ? "token se puede" : "tokens se pueden"} comprar con una wallet normal.`
-    : `${c.stock.ticker} on Solana: ${n} of ${m} token${m === 1 ? "" : "s"} can be bought with a normal wallet.`;
+  const tiny = pick(lang,
+    `${c.stock.ticker} on Solana: ${n} of ${m} token${m === 1 ? "" : "s"} can be bought with a normal wallet.`,
+    `${c.stock.ticker} en Solana: ${n} de ${m} ${m === 1 ? "token se puede" : "tokens se pueden"} comprar con una wallet normal.`,
+    `${c.stock.ticker} na Solana: ${n} de ${m} ${m === 1 ? "token pode ser comprado" : "tokens podem ser comprados"} com uma carteira comum.`);
   return [`${verdict}${blocked}${price}`, `${verdict}${blocked}`, verdict, first, tiny];
 }
 
-export function buildSummary(c: CheckData, r: { id: string; root: string; anchored: boolean }, lang: "en" | "es", source?: string): ReceiptSummary {
+export function buildSummary(c: CheckData, r: { id: string; root: string; anchored: boolean }, lang: Lang, source?: string): ReceiptSummary {
   const wd = c.reference ? weekday(c.reference.closeAt, lang) : null;
   const all = lines(c, lang);
   let level = all.findIndex((l) => l.length <= MAX_LINE);

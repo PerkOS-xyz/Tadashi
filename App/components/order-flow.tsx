@@ -6,9 +6,9 @@ interface Trade { id: string; symbol: string; ticker: string; side: "buy" | "sel
 
 function ago(iso: string, now: number, lang: string) {
   const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
-  if (s < 60) return lang === "es" ? `hace ${s} s` : `${s}s ago`;
+  if (s < 60) return lang === "es" ? `hace ${s} s` : lang === "pt" ? `há ${s} s` : `${s}s ago`;
   const m = Math.round(s / 60);
-  return lang === "es" ? `hace ${m} min` : `${m}m ago`;
+  return lang === "es" ? `hace ${m} min` : lang === "pt" ? `há ${m} min` : `${m}m ago`;
 }
 
 /**

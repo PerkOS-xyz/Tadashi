@@ -1,7 +1,8 @@
 import { ImageResponse } from "next/og";
+import { isLang, type Lang, usd } from "@/lib/i18n";
 import { ogFonts } from "@/lib/og";
 import { redisReceipts } from "@/lib/stores/redis";
-import { summaryFromReceipt, verdictText } from "@/lib/summary";
+import { pick, summaryFromReceipt, verdictText } from "@/lib/summary";
 
 export const alt = "Tadashi receipt";
 export const size = { width: 1200, height: 630 };
@@ -11,14 +12,15 @@ type Body = Parameters<typeof summaryFromReceipt>[0] & { createdAt: string };
 
 /** The share card of a receipt: what was checked, the one-sentence answer, a short fingerprint and Tadashi's stamp. No prices. */
 export default async function Image({ params }: { params: Promise<{ lang: string; id: string }> }) {
-  const { lang, id } = await params;
-  const es = lang === "es";
+  const { lang: raw, id } = await params;
+  const lang: Lang = isLang(raw) ? raw : "en";
   const fonts = await ogFonts();
   const r = /^[0-9a-f]{12}$/.test(id) ? await redisReceipts.load(id).catch(() => null) : null;
   const b = r?.body as unknown as Body | undefined;
-  const title = b ? (es ? `${b.ticker} con $${b.amountUsd.toLocaleString("en-US")}` : `${b.ticker} for $${b.amountUsd.toLocaleString("en-US")}`) : "Tadashi";
-  const line = b ? verdictText(es ? "es" : "en", summaryFromReceipt(b)) : "";
-  const kind = es ? "Revisión sellada" : "Sealed check";
+  const amount = b ? `$${b.amountUsd.toLocaleString("en-US")}` : "";
+  const title = b ? pick(lang, `${b.ticker} for ${amount}`, `${b.ticker} con ${amount}`, `${b.ticker} com ${usd(lang, b.amountUsd, 0)}`) : "Tadashi";
+  const line = b ? verdictText(lang, summaryFromReceipt(b)) : "";
+  const kind = pick(lang, "Sealed check", "Revisión sellada", "Verificação selada");
 
   return new ImageResponse(
     (
@@ -39,7 +41,7 @@ export default async function Image({ params }: { params: Promise<{ lang: string
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ fontSize: 18, color: "#A19CB8" }}>SHA-256</div>
             <div style={{ fontSize: 22, color: "#DC1FFF" }}>{r ? r.root.slice(0, 16) : ""}</div>
-            <div style={{ fontSize: 18, color: "#A19CB8" }}>{r?.meta?.requestedBy ? `tadashi.app · ${es ? "pedido por" : "requested by"} @${r.meta.requestedBy.handle}` : "tadashi.app · @PerkOS_Tadashi"}</div>
+            <div style={{ fontSize: 18, color: "#A19CB8" }}>{r?.meta?.requestedBy ? `tadashi.app · ${pick(lang, "requested by", "pedido por", "pedido por")} @${r.meta.requestedBy.handle}` : "tadashi.app · @PerkOS_Tadashi"}</div>
           </div>
           <div style={{ width: 150, height: 150, border: "5px solid #DC1FFF", borderRadius: 18, transform: "rotate(-8deg)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "#DC1FFF" }}>
             <div style={{ fontSize: 76, lineHeight: 1 }}>正</div>

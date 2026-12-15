@@ -1,7 +1,9 @@
 import { ImageResponse } from "next/og";
 import { connection } from "next/server";
 import { stockByTicker } from "@/lib/compare";
+import { isLang, type Lang } from "@/lib/i18n";
 import { HANDLES, OG, ogArt, ogFonts, stockFacts } from "@/lib/og";
+import { pick } from "@/lib/summary";
 
 /**
  * A story image (1080×1920) of a stock's check, to share on Instagram (or any app that takes an image) from the phone's
@@ -10,11 +12,11 @@ import { HANDLES, OG, ogArt, ogFonts, stockFacts } from "@/lib/og";
  */
 export async function GET(_req: Request, { params }: RouteContext<"/api/story/[lang]/[ticker]">) {
   await connection();
-  const { lang, ticker } = await params;
+  const { lang: raw, ticker } = await params;
   if (!stockByTicker(ticker)) return Response.json({ error: "not covered" }, { status: 404 });
-  const es = lang === "es";
-  const [fonts, art, f] = await Promise.all([ogFonts(), ogArt("story-bg"), stockFacts(ticker, es)]);
-  const link = `tadashi.app/${es ? "es" : "en"}/s/${f.sym}`;
+  const lang: Lang = isLang(raw) ? raw : "en";
+  const [fonts, art, f] = await Promise.all([ogFonts(), ogArt("story-bg"), stockFacts(ticker, lang)]);
+  const link = `tadashi.app/${lang}/s/${f.sym}`;
 
   return new ImageResponse(
     (
@@ -27,11 +29,11 @@ export async function GET(_req: Request, { params }: RouteContext<"/api/story/[l
           <div style={{ width: 76, height: 76, borderRadius: 18, display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg, #9945FF, #5FA4D6, #14F195)", color: OG.ink, fontSize: 52 }}>正</div>
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ fontSize: 40 }}>Tadashi</div>
-            <div style={{ fontSize: 26, color: OG.mute }}>{es ? "Acciones tokenizadas en Solana" : "Stock tokens on Solana"}</div>
+            <div style={{ fontSize: 26, color: OG.mute }}>{pick(lang, "Stock tokens on Solana", "Acciones tokenizadas en Solana", "Ações tokenizadas na Solana")}</div>
           </div>
         </div>
 
-        <div style={{ display: "flex", fontSize: 30, color: OG.mute, marginTop: 40, flexShrink: 0 }}>{es ? "Lo revisé antes de comprar" : "I checked it before buying"}</div>
+        <div style={{ display: "flex", fontSize: 30, color: OG.mute, marginTop: 40, flexShrink: 0 }}>{pick(lang, "I checked it before buying", "Lo revisé antes de comprar", "Verifiquei antes de comprar")}</div>
         <div style={{ display: "flex", flexDirection: "column", marginTop: 12, flexShrink: 0 }}>
           <div style={{ display: "flex", fontSize: 62, lineHeight: 1.12 }}>{f.title}</div>
           <div style={{ display: "flex", fontSize: 62, lineHeight: 1.12, color: f.blocked ? OG.stop : OG.paper }}>{f.second}</div>
@@ -50,10 +52,10 @@ export async function GET(_req: Request, { params }: RouteContext<"/api/story/[l
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", marginTop: "auto", gap: 8, paddingTop: 28, flexShrink: 0 }}>
-          <div style={{ display: "flex", fontSize: 32, color: OG.mute }}>{es ? "Revisa la tuya antes de comprar:" : "Check yours before you buy:"}</div>
+          <div style={{ display: "flex", fontSize: 32, color: OG.mute }}>{pick(lang, "Check yours before you buy:", "Revisa la tuya antes de comprar:", "Verifique a sua antes de comprar:")}</div>
           <div style={{ display: "flex", fontSize: 46, color: OG.green, fontFamily: "Geist" }}>{link}</div>
           <div style={{ display: "flex", fontSize: 30, color: OG.paper, fontFamily: "Geist", marginTop: 14 }}>{HANDLES}</div>
-          <div style={{ display: "flex", fontSize: 24, color: OG.mute, marginTop: 6 }}>{es ? `Revisado ${f.when} ET. No es consejo de inversión.` : `Checked ${f.when} ET. Not investment advice.`}</div>
+          <div style={{ display: "flex", fontSize: 24, color: OG.mute, marginTop: 6 }}>{pick(lang, `Checked ${f.when} ET. Not investment advice.`, `Revisado ${f.when} ET. No es consejo de inversión.`, `Verificado em ${f.when} ET. Não é recomendação de investimento.`)}</div>
         </div>
       </div>
     ),
