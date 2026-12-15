@@ -11,7 +11,9 @@ import { ShareButton } from "@/components/share-button";
 import { Sparkline } from "@/components/sparkline";
 import type { Board } from "@/lib/market-board";
 import { useWallet, walletEnabled } from "@/lib/wallet-store";
-import { dict, gapPhrase, shares, type Lang } from "@/lib/i18n";
+import { dict, dividendsAddedPct, gapPhrase, shares, type Lang } from "@/lib/i18n";
+import { track } from "@/components/track";
+import { diffSnapshots, parseRemembered, pricedTotal, snapshotOf, WALLET_KEY, type Change, type Snapshot } from "@/lib/wallet-diff";
 import type { HoldingsData } from "@/lib/holdings";
 import { walletVerdict } from "@/lib/summary";
 import type { TokenBoard } from "@/lib/token-board";
@@ -33,8 +35,11 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
   // Any wallet can be checked without connecting it: what an address holds is public on Solana.
   // It comes from ?wallet=<address> (a link someone shared) or from the field below.
   const fromUrl = useSyncExternalStore(noSubscribe, readWalletParam, () => null);
+  // A wallet remembered in this browser opens by itself when its owner comes back (only when none is connected).
+  const rememberedRaw = useSyncExternalStore(subscribeRemembered, readRemembered, () => null);
+  const remembered = parseRemembered(rememberedRaw);
   const [typed, setTyped] = useState<string | null>(null); // "" means the pasted wallet was closed
-  const pasted = typed === "" ? null : (typed ?? fromUrl);
+  const pasted = typed === "" ? null : (typed ?? fromUrl ?? (wallet.address ? null : remembered?.address ?? null));
   const own = !pasted;
   const address = pasted ?? wallet.address;
   const ready = Boolean(pasted) || wallet.ready;
@@ -49,6 +54,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
     try { window.history.replaceState(null, "", `?wallet=${a}`); } catch { /* the page still works without the link */ }
   };
   const closeWallet = () => {
+    if (remembered && remembered.address === pasted) writeRemembered(null);
     setTyped("");
     setDraft("");
     try { window.history.replaceState(null, "", window.location.pathname); } catch { /* same */ }
@@ -60,14 +66,25 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
   const pick = (v: View) => { setChosen(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* private mode */ } };
 
   // Results are tagged with the address they belong to, so switching wallets never shows the old one's data.
-  const [result, setResult] = useState<{ address: string; data: HoldingsData | null; error: boolean } | null>(null);
+  // When this wallet is remembered here, the reading is compared with the last one kept, and then replaces it.
+  const [result, setResult] = useState<{ address: string; data: HoldingsData | null; error: boolean; since: Snapshot | null; changes: Change[] | null } | null>(null);
   useEffect(() => {
     if (!address) return;
     let live = true;
     fetch(`/api/holdings?owner=${address}`)
       .then(async (r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
-      .then((d: HoldingsData) => { if (live) setResult({ address, data: d, error: false }); })
-      .catch(() => { if (live) setResult({ address, data: null, error: true }); });
+      .then((d: HoldingsData) => {
+        if (!live) return;
+        const kept = parseRemembered(readRemembered());
+        const now = snapshotOf(d.holdings, new Date());
+        const prev = kept && kept.address === address ? kept.last : null;
+        setResult({ address, data: d, error: false, since: prev, changes: prev ? diffSnapshots(prev, now) : null });
+        if (kept && kept.address === address) {
+          if (prev) track("wallet_return", { once: "session" });
+          writeRemembered({ address, last: now });
+        }
+      })
+      .catch(() => { if (live) setResult({ address, data: null, error: true, since: null, changes: null }); });
     return () => { live = false; };
   }, [address]);
   // The market is always shown: a dashboard is never an empty page.
@@ -262,6 +279,39 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
   const money = { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
   const enter = (i: number) =>
     reduce ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: { delay: i * 0.05, duration: 0.3, ease: [0.2, 0.7, 0.2, 1] as const } };
+  const isRemembered = Boolean(remembered && remembered.address === address);
+  const remember = () => {
+    if (!address) return;
+    writeRemembered({ address, last: snapshotOf(data.holdings, new Date()) });
+    track("wallet_saved");
+  };
+  const forget = () => writeRemembered(null);
+  const movable = data.holdings.filter((h) => h.powers?.move).length;
+  const usdFmt = (n: number) => new Intl.NumberFormat(lang === "es" ? "es-MX" : "en-US", { ...money, currencyDisplay: "narrowSymbol" }).format(n);
+  const when = (iso: string) => new Intl.DateTimeFormat(lang === "es" ? "es" : "en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+  const adj = (m: number) => (m > 1.00005 ? `+${dividendsAddedPct(lang, m)}` : "0%");
+  const powerName = { freeze: t.ctrlFreeze, move: t.ctrlMove, pause: t.ctrlPause } as const;
+  const changeText = (c: Change) => {
+    const sym = c.h.symbol;
+    switch (c.kind) {
+      case "new": return t.chNew(sym, c.h.issuer);
+      case "gone": return t.chGone(sym, c.h.issuer);
+      case "amount": return t.chAmount(sym, shares(lang, c.from), shares(lang, c.to));
+      case "power": return c.now ? t.chPowerOn(sym, powerName[c.power]) : t.chPowerOff(sym, powerName[c.power]);
+      case "paused": return c.now ? t.chPausedOn(sym) : t.chPausedOff(sym);
+      case "hook": return c.now ? t.chHookOn(sym) : t.chHookOff(sym);
+      case "multiplier": return t.chMultiplier(sym, adj(c.from), adj(c.to));
+    }
+  };
+  // What the mint says right now about a holding (A3): a pause, a transfer hook, the issuer's adjustment of balances.
+  const nowLines = (h: (typeof data.holdings)[number]) => {
+    const lines: { text: string; warn: boolean }[] = [];
+    if (h.paused) lines.push({ text: t.holdPausedNow, warn: true });
+    if (h.hook) lines.push({ text: t.holdHook, warn: true });
+    const a = dividendsAddedPct(lang, h.multiplier);
+    if (a) lines.push({ text: t.dividendsAdded(a), warn: false });
+    return lines;
+  };
   const held = data.holdings.filter((h) => tokenMatches({ ticker: h.ticker, stockName: h.ticker, symbol: h.symbol, issuer: h.issuer, mint: h.mint }, q) || stockMatches(h.ticker, q));
 
   return shell(
@@ -289,10 +339,59 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
             <li key={h.mint} className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full" style={{ background: COLORS[i % COLORS.length] }} aria-hidden />
               <span className="num text-paper">{h.symbol}</span>
-              {(((h.valueUsd ?? 0) / (data.totalUsd || 1)) * 100).toFixed(0)}%
+              {h.valueUsd != null ? `${((h.valueUsd / (data.totalUsd || 1)) * 100).toFixed(0)}%` : t.holdNoPrice}
             </li>
           ))}
         </ul>
+
+        {/* Since the last visit: what changed in the rules and the balances. The price is context only. */}
+        <div className="mt-6 border-t border-line pt-4" aria-live="polite">
+          {isRemembered && current?.since ? (
+            <>
+              <p className="text-xs uppercase tracking-wider text-mute">{t.dashSince(when(current.since.at))}</p>
+              {current.changes && current.changes.length ? (
+                <ul className="mt-2 space-y-1.5 text-sm">
+                  {current.changes.map((c, i) => (
+                    <motion.li key={`${c.kind}-${c.h.mint}-${i}`} {...enter(i)} className="flex gap-2">
+                      <span className={(c.kind === "paused" || c.kind === "power" || c.kind === "hook") && c.now ? "text-amber-300" : "text-sol-blue"} aria-hidden>●</span>
+                      <span>{changeText(c)}</span>
+                    </motion.li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-paper">✓ {t.dashNoChanges}</p>
+              )}
+              {pricedTotal(current.since) > 0 && <p className="mt-2 text-xs text-mute">{t.dashValueThen(usdFmt(data.totalUsd), usdFmt(pricedTotal(current.since)))}</p>}
+            </>
+          ) : isRemembered ? (
+            <p className="text-sm text-mute">{t.dashFirstReading}</p>
+          ) : null}
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+            {isRemembered ? (
+              <button type="button" onClick={forget} className="text-mute hover:text-paper">{t.dashForget}</button>
+            ) : (
+              <label className="flex cursor-pointer items-center gap-2">
+                <input type="checkbox" onChange={(e) => e.target.checked && remember()} className="accent-[var(--sol-purple)]" />
+                <span>{t.dashRemember}</span>
+              </label>
+            )}
+            <span className="text-xs text-mute">{t.dashRememberNote}</span>
+          </div>
+        </div>
+
+        {/* The state of the wallet, to share: no amounts, no address. */}
+        <div className="mt-5 border-t border-line pt-4">
+          <p className="text-xs text-mute">{t.walletShareTitle}</p>
+          <ShareButton
+            className="mt-2"
+            path={`/${lang}/app`}
+            text={t.walletShareX(data.holdings.length, movable)}
+            waText={t.walletShareText(data.holdings.length, movable)}
+            storyUrl={`/api/wallet-card/${lang}?owner=${address}`}
+            storyName="tadashi-wallet.png"
+            copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied, wa: t.shareWa, waCopied: t.shareWaCopied, ig: t.shareIg, igSaved: t.shareIgSaved }}
+          />
+        </div>
       </section>
 
       <AnimatePresence mode="wait" initial={false}>
@@ -324,7 +423,8 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
                         : <span className="rounded bg-line px-1.5 py-0.5 text-xs text-paper">{t.dashRulesUnread}</span>}
                     </p>
                     {issuerCan(h) && <p className="mt-2 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {issuerCan(h)}</p>}
-                    <p className="num mt-3 text-2xl">{h.valueUsd != null ? <NumberFlow value={h.valueUsd} format={money} /> : "—"}</p>
+                    {nowLines(h).map((l) => <p key={l.text} className={`mt-1 text-xs ${l.warn ? "text-amber-300" : "text-mute"}`}>{l.text}</p>)}
+                    <p className="num mt-3 text-2xl">{h.valueUsd != null ? <NumberFlow value={h.valueUsd} format={money} /> : <span className="font-sans text-base text-mute">{t.holdNoPrice}</span>}</p>
                     <p className="mt-1 text-sm text-mute">
                       {h.amount != null ? `${shares(lang, h.amount)} ${h.symbol}` : ""}
                       {h.market === "closed" && h.gapPct != null && <> · {t.dashGap(gapWord(h.gapPct))}</>}
@@ -364,9 +464,12 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
                     <td className="px-4 py-3"><Sparkline points={sparkOf(h.ticker)} width={90} height={26} /></td>
                     <td className="num px-4 py-3 text-right">{h.amount != null ? shares(lang, h.amount) : "—"}</td>
                     <td className="num px-4 py-3 text-right">{h.priceUsd != null ? <NumberFlow value={h.priceUsd} format={money} /> : "—"}</td>
-                    <td className="num px-4 py-3 text-right">{h.valueUsd != null ? <NumberFlow value={h.valueUsd} format={money} /> : "—"}</td>
+                    <td className="num px-4 py-3 text-right">{h.valueUsd != null ? <NumberFlow value={h.valueUsd} format={money} /> : <span className="font-sans text-xs text-mute">{t.holdNoPrice}</span>}</td>
                     <td className="px-4 py-3">{h.market === "closed" ? <Gap value={h.gapPct} /> : <Move value={changeOf(h.ticker)} className="text-xs" />}</td>
-                    <td className="px-4 py-3 text-xs text-paper">{issuerCan(h) ?? t.dashRulesUnread}</td>
+                    <td className="px-4 py-3 text-xs text-paper">
+                      {issuerCan(h) ?? t.dashRulesUnread}
+                      {nowLines(h).map((l) => <span key={l.text} className={`block ${l.warn ? "text-amber-300" : "text-mute"}`}>{l.text}</span>)}
+                    </td>
                   </motion.tr>
                 ))}
               </tbody>
@@ -393,4 +496,19 @@ function readWalletParam(): string | null {
 }
 function readStoredView(): string | null {
   try { return localStorage.getItem(VIEW_KEY); } catch { return null; }
+}
+
+// One wallet remembered in this browser (lib/wallet-diff.ts). Nothing leaves the device.
+const rememberedListeners = new Set<() => void>();
+function subscribeRemembered(l: () => void) {
+  rememberedListeners.add(l);
+  window.addEventListener("storage", l);
+  return () => { rememberedListeners.delete(l); window.removeEventListener("storage", l); };
+}
+function readRemembered(): string | null {
+  try { return localStorage.getItem(WALLET_KEY); } catch { return null; }
+}
+function writeRemembered(v: { address: string; last: Snapshot } | null) {
+  try { if (v) localStorage.setItem(WALLET_KEY, JSON.stringify(v)); else localStorage.removeItem(WALLET_KEY); } catch { /* private mode */ }
+  rememberedListeners.forEach((l) => l());
 }

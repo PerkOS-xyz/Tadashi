@@ -22,7 +22,8 @@ vi.mock("@/lib/adapters/solana-rpc", () => ({
   },
   solanaRpc: { controls: async () => controls },
 }));
-vi.mock("@/lib/adapters/jupiter", () => ({ jupiter: { prices: async () => new Map([[NVDAX, { usdPrice: 128 }]]) } }));
+let jupiterPrice: number | null = 128;
+vi.mock("@/lib/adapters/jupiter", () => ({ jupiter: { prices: async () => new Map(jupiterPrice == null ? [] : [[NVDAX, { usdPrice: jupiterPrice }]]) } }));
 vi.mock("@/lib/compare", () => ({ getCompare: async () => ({ market: "closed", reference: { priceUsd: 127.5 }, versions: [] }) }));
 
 const { getHoldings } = await import("@/lib/holdings");
@@ -77,6 +78,28 @@ describe("a wallet's stock tokens (lib/holdings.ts)", () => {
     const h = await getHoldings(OWNER, new Date());
     expect(h.holdings[0].powers).toBeNull();
     controls = { canFreeze: true, canPause: true, canMoveAnyBalance: true, transferHookActive: false, frozenByDefault: false, paused: false };
+  });
+
+  it("says what the mint says right now: paused, transfer hook, the issuer's balance adjustment", async () => {
+    balances.clear();
+    balances.set(NVDAX, BigInt(200_000_000));
+    controls = { canFreeze: true, canPause: true, canMoveAnyBalance: true, transferHookActive: true, frozenByDefault: false, paused: true, balanceMultiplier: 1.0028 };
+    const [h] = (await getHoldings(OWNER, new Date())).holdings;
+    expect(h).toMatchObject({ paused: true, hook: true, multiplier: 1.0028 });
+    controls = null;
+    expect((await getHoldings(OWNER, new Date())).holdings[0]).toMatchObject({ paused: null, hook: null, multiplier: null });
+    controls = { canFreeze: true, canPause: true, canMoveAnyBalance: true, transferHookActive: false, frozenByDefault: false, paused: false };
+  });
+
+  it("keeps a holding that has no price right now, instead of hiding it", async () => {
+    balances.clear();
+    balances.set(NVDAX, BigInt(200_000_000));
+    jupiterPrice = null;
+    const h = await getHoldings(OWNER, new Date());
+    jupiterPrice = 128;
+    expect(h.holdings).toHaveLength(1);
+    expect(h.holdings[0]).toMatchObject({ symbol: "NVDAx", priceUsd: null, valueUsd: null });
+    expect(h.totalUsd).toBe(0);
   });
 
   it("leaves out dust under one cent", async () => {

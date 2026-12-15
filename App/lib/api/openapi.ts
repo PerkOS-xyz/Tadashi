@@ -192,10 +192,10 @@ export function openApiSpec() {
         Rules: nullable({ type: "object", properties: { newHoldersStartFrozen: bool, transfersPaused: bool, transferHook: bool } }),
         Tracks: {
           type: "object",
-          description: "How much of the real stock one token is. Every covered issuer designs its token to track one share. Issuers that add dividends to holders' balances do it with a multiplier on the mint.",
+          description: "How much of the real stock one token is. Every covered issuer designs its token to track one share. Issuers that reinvest dividends (or apply other adjustments) do it with a multiplier on the mint that scales every balance.",
           properties: {
             sharesPerToken: { type: "number", enum: [1] },
-            balanceMultiplier: nullable({ ...num, description: "The multiplier in force, read on the mint: 1.0028 means dividends have added 0.28% to balances. Null when the token has none, or when the mint could not be read." }),
+            balanceMultiplier: nullable({ ...num, description: "The multiplier in force, read on the mint: 1.0028 means the issuer has adjusted balances +0.28% since the token launched (reinvested dividends, or other adjustments such as splits). It is not what one holder received. Null when the token has none, or when the mint could not be read." }),
           },
         },
         Token: {

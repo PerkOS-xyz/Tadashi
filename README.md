@@ -110,7 +110,7 @@ The reasons, as the app words them:
 - **No quote right now:** Jupiter didn't answer in time. This is not a fact about the token.
 - **Rules not read right now:** no Solana node answered. Also not a fact about the token; it is shown apart, with "Try again".
 
-**How much of the stock one token is.** Every issuer Tadashi covers designs its token to track one share, and each card says so, without pretending the token is the share ("1 token tracks the price of 1 NVDA share. It is not the share itself."). Issuers that pay dividends to holders add them to the balance with a multiplier on the mint (Token-2022 `scaledUiAmountConfig`); Tadashi reads it and shows how much it has added so far ("Dividends are added to your balance: +0.28% so far"). A multiplier scheduled for later counts only once its time has come.
+**How much of the stock one token is.** Every issuer Tadashi covers designs its token to track one share, and each card says so, without pretending the token is the share ("1 token tracks the price of 1 NVDA share. It is not the share itself."). Issuers that reinvest dividends (or apply other adjustments, such as splits) scale every balance with a multiplier on the mint (Token-2022 `scaledUiAmountConfig`); Tadashi reads it and says how much balances have been adjusted since the token launched ("The issuer has adjusted balances +0.28% since the token launched (reinvested dividends or other adjustments)"). It is not what one holder received. A multiplier scheduled for later counts only once its time has come.
 
 The code is in `App/lib/check.ts` (the check), `App/lib/summary.ts` (the sentence and the three facts, in both languages) and `App/lib/guard.ts` (the data checks).
 
@@ -138,6 +138,11 @@ Every share image is drawn with HTML on the server when it is requested (`next/o
 - **X:** the post names @PerkOS_Tadashi and @PerkOS_Solana and always fits X's 280 characters with the link (`xText` in `App/lib/summary.ts`); the link opens a card with the stock's facts.
 - **Instagram:** there is no web link to post on Instagram, so the Instagram button hands a 1080×1920 story image (`/api/story/{lang}/{ticker}`) to the phone's share sheet, where Instagram appears. On a computer it saves the image. The image is fetched when the share block comes into view, because Safari only lets a page share right after a tap.
 - **WhatsApp:** a ready-to-paste text with the link.
+- **A wallet's state:** the dashboard shares a story image of the tokens a wallet holds and what each issuer can do with them, with no amounts and no address (`/api/wallet-card/{lang}?owner=`); the shared link is the dashboard, not the wallet.
+
+## Your wallet, every week
+
+The dashboard reviews any wallet by its public address, without connecting it: the stock tokens it holds, what each issuer can do with them, and what each mint says right now (transfers paused, a transfer hook, the issuer's adjustment of balances). Holdings without a price right now stay visible as such. **"Remember this wallet in this browser"** keeps one reading on the device (nothing on the server, no account): the next time the dashboard opens that wallet by itself and shows **what changed since the last visit**: tokens that arrived or left, balances, the issuer's powers, pauses, transfer hooks and balance adjustments. Prices are shown only as context; a field that could not be read is never reported as a change (`App/lib/wallet-diff.ts`).
 
 ## Receipts
 
@@ -374,6 +379,7 @@ npm run smoke       # read-only smoke test of the live site
 | `rules.test.ts` | Countries where buying is blocked, the fee range, free-text requests, the registry of 36 tokens |
 | `receipt-summary.test.ts` | The one-line answer the X bot posts: the sentence of the check in both languages, within the length limit, never "lowest" or "best"; what it says when Jupiter doesn't answer |
 | `docs.test.ts` | How it works, Contact, Terms and the API page: the same sections in both languages, the buy fee shown is the one the server runs with, the plans' prices and limits are the ones the server enforces, every API route is documented, the examples are valid JSON, no advice wording, every link goes to a real page |
+| `wallet-diff.test.ts` | What changed in a wallet since the last visit: pauses, issuer powers, transfer hooks, balance adjustments, tokens that arrived or left, balances; never a change from an unread mint or from the price; what the browser keeps |
 | `shares.test.ts` | "1 token tracks 1 share" and the dividends added to balances, from the mint's multiplier, in both languages and in the API |
 | `without-coingecko.test.ts` | With CoinGecko down: the check is built from the registry, Jupiter's prices and Tadashi's own close; no close rather than a made-up one; the stock list priced from Jupiter; the chart gets no points instead of an error |
 | `api-billing.test.ts` | Paying for a plan in USDC: the payment reference of each key, the Solana Pay link, what the treasury received read from the balances before and after, whole payments only (a cent short is not a payment), 30 days per payment added to the time left, a payment is never counted twice, payments to another wallet, in another token, failed or with another key's reference are ignored, nothing changes when Solana doesn't answer, the Trial limits apply when the paid time is over |

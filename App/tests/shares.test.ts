@@ -17,7 +17,8 @@ describe("how much of the stock one token is", () => {
   it("writes the line in plain words", () => {
     expect(dict("es").oneShare("NVDA")).toBe("1 token sigue el precio de 1 acción de NVDA. No es la acción en sí.");
     expect(dict("en").oneShare("NVDA")).toBe("1 token tracks the price of 1 NVDA share. It is not the share itself.");
-    expect(dict("es").dividendsAdded("0,28%")).toBe("Los dividendos se suman a tu saldo: +0,28% hasta hoy");
+    expect(dict("es").dividendsAdded("0,28%")).toBe("El emisor ajustó los saldos +0,28% desde que salió el token (dividendos reinvertidos u otros ajustes)");
+    expect(dict("en").dividendsAdded("0.28%")).toBe("The issuer has adjusted balances +0.28% since the token launched (reinvested dividends or other adjustments)");
   });
 
   it("gives the API one share per token and the multiplier read on the mint", () => {

@@ -45,11 +45,18 @@ export async function getHoldings(owner: string, now: Date) {
         gapPct: ref && priceUsd ? (priceUsd / ref - 1) * 100 : null,
         market: compare?.market ?? null,
         powers: c ? { freeze: c.canFreeze, pause: c.canPause, move: c.canMoveAnyBalance } : null,
+        // What the mint says right now, not only what the issuer could do. null: not read.
+        paused: c ? c.paused : null,
+        hook: c ? c.transferHookActive : null,
+        multiplier: c ? (c.balanceMultiplier ?? null) : null,
       };
     }),
   );
-  // Dust (under a cent) is left out: it isn't a holding anyone acts on.
-  const kept = holdings.filter((h) => (h.valueUsd ?? 0) >= 0.01).sort((a, b) => (b.valueUsd ?? 0) - (a.valueUsd ?? 0));
+  // Dust (under a cent) is left out: it isn't a holding anyone acts on. A holding without a price right now stays,
+  // shown as such: "we can't value this now" is something its owner needs to see.
+  const kept = holdings
+    .filter((h) => (h.valueUsd == null ? (h.amount ?? 0) > 0 : h.valueUsd >= 0.01))
+    .sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1));
   return { owner, holdings: kept, totalUsd: kept.reduce((s, h) => s + (h.valueUsd ?? 0), 0), usdc, sol };
 }
 
