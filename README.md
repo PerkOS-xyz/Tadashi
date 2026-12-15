@@ -147,6 +147,8 @@ Every share image is drawn with HTML on the server when it is requested (`next/o
 
 The dashboard reviews any wallet by its public address, without connecting it: the stock tokens it holds, what each issuer can do with them, and what each mint says right now (transfers paused, a transfer hook, the issuer's adjustment of balances). Holdings without a price right now stay visible as such. **"Remember this wallet in this browser"** keeps one reading on the device (nothing on the server, no account): the next time the dashboard opens that wallet by itself and shows **what changed since the last visit**: tokens that arrived or left, balances, the issuer's powers, pauses, transfer hooks and balance adjustments. Prices are shown only as context; a field that could not be read is never reported as a change (`App/lib/wallet-diff.ts`).
 
+**Coming back every week.** A stock page has **"+ Follow"**: up to three stocks, kept in the browser, even without holding them. The dashboard's **"Your week"** puts the remembered wallet and the followed stocks in at most five lines: what the issuers changed this week, what the wallet holds and on how many tokens the issuer can move them out, and for each followed stock how many of its tokens a normal wallet can buy by their rules. It can be copied or sent on WhatsApp (`App/lib/weekly.ts`). With the Telegram bot on, **"Get alerts on Telegram"** links a chat: the bot writes when the hourly watch sees a rule change in what the person holds or follows, and sends the weekly summary every Monday at 12:00 UTC, before the US market opens. Only the chat, the stocks and the wallet are kept for it, and `/stop` ends it (`App/lib/telegram.ts`; set up with `scripts/telegram-setup.mjs`).
+
 Two more questions the dashboard answers, with nothing to connect or sign:
 
 - **"Can I still sell?"** A button on each holding asks Jupiter what selling all of it for USDC would give right now, with the price impact. Paused tokens say so. When the wallet shown is the one connected, the person can then **sell all of it or half** from there: a fresh price, the "not a US resident" declaration, their own signature, the result with its transaction. Same countries blocked and same fee as buying (`POST /api/sell`).
@@ -367,6 +369,10 @@ Without the optional ones, the check still works; saving receipts and connecting
 | `GET /api/history?owner=&format=csv` | A wallet's movements in the covered tokens, as a CSV for an accountant |
 | `GET /api/sell-quote?mint=&amount=` | What Jupiter would give in USDC for that amount right now (a quote; nothing is sent) |
 | `GET /api/cron/close-snapshot` | The close-history job (needs `CRON_SECRET`) |
+| `GET /api/weekly?lang=&owner=&tickers=` | The weekly summary of a wallet and up to three followed stocks |
+| `GET/POST /api/alerts` | Whether Telegram alerts are on; a one-day link that opens the bot and links the chat |
+| `POST /api/telegram/webhook` | Messages to the bot (only with Telegram's secret header): `/start <id>`, `/stop` |
+| `GET /api/cron/weekly` | Mondays 12:00 UTC: the weekly summary to every Telegram subscriber (needs `CRON_SECRET`) |
 | `GET /api/cron/mint-watch` | The hourly reading of every mint's rules (needs `CRON_SECRET`) |
 | `GET /api/v1/…` | The paid API, with a key: see [The API](#the-api) |
 
@@ -398,6 +404,7 @@ npm run smoke       # read-only smoke test of the live site
 | `wallet-diff.test.ts` | What changed in a wallet since the last visit: pauses, issuer powers, transfer hooks, balance adjustments, tokens that arrived or left, balances; never a change from an unread mint or from the price; what the browser keeps |
 | `mint-watch.test.ts` | The hourly reading of the rules: the first reading is a baseline, an unread mint is skipped (never a change), each field change in plain words, filters by date and token |
 | `token-check.test.ts` | A covered token is recognised; a token borrowing a stock's name (even with invisible characters) gets the real ones; a token not on the list is never called fake; a wallet is not a token |
+| `weekly.test.ts` | Following up to three stocks; the weekly summary puts issuer changes first, never passes five lines, never reads an unread mint as "no powers", is written in every language without advice; a Telegram alert only tells a subscriber about the mints they watch |
 | `history.test.ts` | A wallet's movements: a USD price only when the other side was USDC alone, buys and sells against other tokens without a made-up price, transfers, failed and unrelated transactions skipped, a CSV a spreadsheet opens |
 | `webhooks.test.ts` | Webhooks call only https addresses on public host names (no IPs, local names, private addresses or odd ports) and sign the raw body with HMAC-SHA256 |
 | `issuers.test.ts` | Every issuer has the same five answers in every language, with https sources, and no advice or ranking words |

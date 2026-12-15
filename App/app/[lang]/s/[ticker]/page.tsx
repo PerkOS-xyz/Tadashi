@@ -11,6 +11,7 @@ import { ReceiptButton } from "@/components/receipt-button";
 import { ShareButton } from "@/components/share-button";
 import { TrackView } from "@/components/track";
 import { ExpertOnly, ViewToggle } from "@/components/view-mode";
+import { FollowButton } from "@/components/follow-button";
 import { ISSUER_FACTS_READ, issuerFacts, type IssuerFacts } from "@/lib/issuers";
 import { AMOUNTS, getCheck, parseAmount, type CheckData } from "@/lib/check";
 import { getCompare, stockByTicker } from "@/lib/compare";
@@ -81,6 +82,7 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
         <div>
           <Link href={`/${lang}`} className="text-sm text-mute hover:text-paper">← {t.back}</Link>
           <h1 className="mt-3 font-display text-2xl font-bold sm:mt-4 sm:text-5xl">{t.compareTitle(stock.name)}</h1>
+          <div className="mt-3"><FollowButton ticker={stock.ticker} labels={{ follow: t.followBtn, following: t.followingBtn, full: t.followFull }} /></div>
           <p className="mt-3 hidden max-w-2xl text-mute sm:block">{t.compareBody}</p>
           <TrackView event="visit_stock" />
           <AmountPicker lang={lang} ticker={stock.ticker} amount={amount} presets={AMOUNTS} labels={{ amountLabel: t.amountLabel, amountCustom: t.amountCustom, amountGo: t.amountGo }} />

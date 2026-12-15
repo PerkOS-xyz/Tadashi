@@ -10,6 +10,7 @@ import { Move } from "@/components/move";
 import { SellCheck } from "@/components/sell-check";
 import { ShareButton } from "@/components/share-button";
 import { TokenCheck } from "@/components/token-check";
+import { WeekBox } from "@/components/week-box";
 import { Sparkline } from "@/components/sparkline";
 import type { Board } from "@/lib/market-board";
 import { useWallet, walletEnabled } from "@/lib/wallet-store";
@@ -222,6 +223,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
       {header}
       {search}
       {portfolio}
+      <WeekBox lang={lang} owner={address ?? null} />
       <TokenCheck lang={lang} />
       {explore}
     </>

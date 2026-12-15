@@ -124,6 +124,12 @@ await section("APIs", async () => {
   check(sell.status === 200 && ["ok", "no-route", "paused"].includes(sell.data?.state), "sell quote for 0.1 NVDAx", sell.data?.state === "ok" ? `$${sell.data.usdc.toFixed(2)}` : sell.data?.state);
   const sellNoCountry = await json("/api/sell", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mint: "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", amount: 0.1, wallet: "CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED" }) });
   check(sellNoCountry.status === 403 || sellNoCountry.status === 400, "sell refuses a request without a country or a declaration", `HTTP ${sellNoCountry.status} ${sellNoCountry.data?.error ?? ""}`);
+  const week = await json("/api/weekly?lang=es&tickers=TSLA");
+  check(week.status === 200 && (week.data?.lines ?? []).length >= 2 && week.data.lines.length <= 5, "weekly summary for a followed stock", week.data?.lines?.[1]);
+  const tg = await get("/api/telegram/webhook", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  check(tg.status === 403, "the Telegram webhook refuses calls without Telegram's secret", `HTTP ${tg.status}`);
+  const alerts = await json("/api/alerts");
+  ok("Telegram alerts", alerts.data?.telegram ? "on" : "off (no bot yet)");
   const tokens = await json("/api/tokens");
   const rows = tokens.data?.rows ?? [];
   check(rows.length === 36, "all 36 tokens are listed", `${rows.length}`);
