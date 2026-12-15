@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { groupHolders, holderText, parseSquadsMultisig, type Holder } from "@/lib/key-holders";
+import { PublicKey } from "@solana/web3.js";
+import { groupHolders, holderText, onCurve, parseSquadsMultisig, type Holder } from "@/lib/key-holders";
 
 // Who holds the issuer's keys: a Squads multisig read from its bytes, and every kind of holder said plainly.
 function multisig(threshold: number, members: number, timeLock: number, rentCollector = false) {
@@ -49,5 +50,14 @@ describe("who holds the issuer's keys (lib/key-holders.ts)", () => {
     expect(groupHolders({ mint: key, adjust: { kind: "single-key", address: "K2" } })).toHaveLength(2);
     // Two unread keys are never merged as if they were the same holder.
     expect(groupHolders({ mint: { kind: "unread", address: "x" }, freeze: { kind: "unread", address: "x" } })).toHaveLength(2);
+  });
+
+  it("tells a key with a private key from a program-derived address (real issuer keys on Solana)", () => {
+    const bytes = (a: string) => new PublicKey(a).toBytes();
+    expect(onCurve(bytes("7pt9tkctJPK7PPNQJ77GKg8ZffSF6QxoMiCFYHxrtaCj"))).toBe(true); // xStocks: creates tokens
+    expect(onCurve(bytes("Ui3bQKRdTzNRv21sPuXTgmzuz4dLh3sH3B9Y5sxapSR"))).toBe(true); // Securitize: moves, pauses
+    expect(onCurve(bytes("JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs"))).toBe(false); // xStocks: Squads vault
+    expect(onCurve(bytes("5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq"))).toBe(false); // xStocks: program-derived
+    expect(onCurve(bytes("8WP8xVrxNmVsGi7WJNG2WHi16rRTFfZAapTyzkuLJTac"))).toBe(false); // Securitize: program-derived
   });
 });

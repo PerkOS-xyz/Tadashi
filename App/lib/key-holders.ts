@@ -2,6 +2,7 @@
 // adjust balances), what kind of holder Solana shows. One ordinary key, a Squads multisig (how many must approve, and
 // any waiting time before a change runs), a program, or nobody. Pure: lib/key-holders-read.ts reads Solana.
 import { createHash } from "node:crypto";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import type { KeyRole } from "@/lib/adapters/solana-rpc";
 import type { Lang } from "@/lib/i18n";
 import { pick } from "@/lib/summary";
@@ -20,6 +21,15 @@ export type Holder =
   | { kind: "multisig"; address: string; threshold: number | null; members: number | null; timeLockSeconds: number | null }
   | { kind: "program"; address: string; program: string | null }
   | { kind: "unread"; address: string };
+
+/**
+ * Whether 32 bytes are a point on the ed25519 curve (an address with a private key). Done here with @noble/curves v2
+ * rather than PublicKey.isOnCurve: in the production bundle that one resolved to another version of the curve library
+ * and called program-derived addresses single keys.
+ */
+export function onCurve(bytes: Uint8Array): boolean {
+  try { ed25519.Point.fromBytes(bytes); return true; } catch { return false; }
+}
 
 export const ROLES: KeyRole[] = ["mint", "freeze", "move", "pause", "adjust"];
 

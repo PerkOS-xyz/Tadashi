@@ -1,6 +1,7 @@
 import "server-only";
 // The market board: every tracked stock with its price, move, sparkline and the lowest total cost at $500.
 import { coingecko } from "@/lib/adapters/coingecko";
+import { storedSeries } from "@/lib/chart-store";
 import { jupiter } from "@/lib/adapters/jupiter";
 import { marketState, nextOpen } from "@/lib/market/nyse";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
@@ -19,6 +20,13 @@ function median(xs: number[]): number | null {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
+/** CoinGecko's history first; when it has none (no credits, down), the history the charts cron keeps (GeckoTerminal). */
+async function history(rwaId: string, ticker: string, days: 1 | 7 | 30 | 90): Promise<[number, number][]> {
+  const cg = await coingecko.history(rwaId, days).catch(() => [] as [number, number][]);
+  if (cg.length > 1) return cg;
+  return storedSeries(ticker, days).catch(() => [] as [number, number][]);
+}
+
 export interface BoardRow {
   ticker: string;
   name: string;
@@ -33,8 +41,8 @@ export async function getBoard(now: Date) {
   const rows = await Promise.all(
     SOLANA_STOCKS.map(async (s): Promise<BoardRow> => {
       const [day, week] = await Promise.all([
-        coingecko.history(s.rwaId, 1).catch(() => [] as [number, number][]),
-        coingecko.history(s.rwaId, 7).catch(() => [] as [number, number][]),
+        history(s.rwaId, s.ticker, 1),
+        history(s.rwaId, s.ticker, 7),
       ]);
       const last = day.at(-1)?.[1] ?? week.at(-1)?.[1] ?? null;
       const first = day[0]?.[1] ?? null;
@@ -71,5 +79,5 @@ export type Board = Awaited<ReturnType<typeof getBoard>>;
 export async function getSeries(ticker: string, days: 1 | 7 | 30 | 90) {
   const s = SOLANA_STOCKS.find((x) => x.ticker === ticker);
   if (!s) return [];
-  return downsample(await coingecko.history(s.rwaId, days).catch(() => [] as [number, number][]), 160);
+  return downsample(await history(s.rwaId, s.ticker, days), 160);
 }

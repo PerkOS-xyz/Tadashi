@@ -4,7 +4,7 @@ import "server-only";
 import { PublicKey } from "@solana/web3.js";
 import { cacheLife } from "next/cache";
 import { mintAuthorities, rpcRead, type KeyRole } from "@/lib/adapters/solana-rpc";
-import { KNOWN_PROGRAMS, parseSquadsMultisig, SQUADS_V4, type Holder } from "@/lib/key-holders";
+import { KNOWN_PROGRAMS, onCurve, parseSquadsMultisig, SQUADS_V4, type Holder } from "@/lib/key-holders";
 
 const SYSTEM = "11111111111111111111111111111111";
 // Programs that appear in almost every transaction and say nothing about who is in control.
@@ -20,7 +20,7 @@ async function classify(address: string): Promise<Holder> {
     // An account owned by a program (not a wallet): that program is in control.
     if (acc && acc.owner !== SYSTEM) return { kind: "program", address, program: acc.owner === SQUADS_V4 ? null : acc.owner };
     // An address on the ed25519 curve has a private key: one key signs alone.
-    if (PublicKey.isOnCurve(new PublicKey(address).toBytes())) return { kind: "single-key", address };
+    if (onCurve(new PublicKey(address).toBytes())) return { kind: "single-key", address };
     // Off the curve: a program-derived address. Its recent transactions show which program signs for it.
     const sigs = await rpcRead<{ signature: string; err: unknown }[]>("getSignaturesForAddress", [address, { limit: 5 }]).catch(() => []);
     const seen = new Set<string>();
