@@ -9,7 +9,7 @@ import { allow } from "@/lib/rate";
 
 /**
  * Prepares a buy: a Jupiter Ultra order (USDC → the chosen version) for the user's wallet to sign.
- * Blocked by country here on the server, and the user must also declare they are not a US person.
+ * Blocked by country here on the server, and the user must also declare they are not a US resident.
  */
 export async function POST(req: Request) {
   await connection();

@@ -458,7 +458,7 @@ const terms: Record<Lang, Doc> = {
           "Buying is optional. The swap is executed by Jupiter and signed by your own wallet. Tadashi prepares the transaction and never holds your money or your keys.",
           "Buys made through Tadashi carry a {fee} fee, included in the price shown before you sign. The Solana network also charges its own small fee.",
           "A transaction on Solana is final. Tadashi can't cancel it, reverse it or refund it.",
-          "Buying inside the app isn't available to US persons, or to people in the United Kingdom, Canada or Australia. Before buying you declare that you are not a US person. You must not use a VPN or any other means to get around this, and you are responsible for following the laws of the place where you live.",
+          "Buying inside the app isn't available to US persons, or to people in the United Kingdom, Canada or Australia. Before buying you declare that you are not a US resident. You must not use a VPN or any other means to get around this, and you are responsible for following the laws of the place where you live.",
         ],
       },
       {
@@ -596,7 +596,7 @@ const terms: Record<Lang, Doc> = {
           "Comprar es opcional. El cambio lo ejecuta Jupiter y lo firma tu propia wallet. Tadashi prepara la transacción y nunca tiene tu dinero ni tus claves.",
           "Las compras hechas con Tadashi llevan una comisión de {fee}, incluida en el precio que ves antes de firmar. La red de Solana cobra además su propia comisión, que es pequeña.",
           "Una transacción en Solana es definitiva. Tadashi no puede cancelarla, revertirla ni reembolsarla.",
-          "Comprar dentro de la app no está disponible para personas de EE. UU., ni para quienes están en Reino Unido, Canadá o Australia. Antes de comprar declaras que no eres una persona de EE. UU. No debes usar una VPN ni ningún otro medio para saltarte esta restricción, y eres responsable de cumplir las leyes del lugar donde vives.",
+          "Comprar dentro de la app no está disponible para personas de EE. UU., ni para quienes están en Reino Unido, Canadá o Australia. Antes de comprar declaras que no eres residente de EE. UU. No debes usar una VPN ni ningún otro medio para saltarte esta restricción, y eres responsable de cumplir las leyes del lugar donde vives.",
         ],
       },
       {
