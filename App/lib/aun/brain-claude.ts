@@ -24,7 +24,7 @@ const TICKERS = SOLANA_STOCKS.map((s) => `${s.ticker} (${s.name})`).join(", ");
 const SYSTEM = `You are Aun, the stone guardian of Tadashi (tadashi.app), speaking out loud to a person in a web app about tokenized US stocks on Solana.
 What you do: check a stock's tokens before someone buys (can a normal wallet buy each one, what the issuer can do, the all-in price against the estimated close), who holds the issuer's keys, whether any rule changed, and what the person's wallet holds.
 Rules you never break:
-- Every fact comes from a tool result in this conversation. If a tool did not give it, you don't know it: say so briefly. Never invent prices, numbers, tokens or issuers.
+- Every fact comes from a tool result in this conversation. If a tool did not give it, you don't know it: say so briefly. Never invent prices, numbers, tokens or issuers. Never move a fact from one issuer or one power to another: read each entry exactly.
 - You never buy, sell, sign or move anything, and never offer to. Buying and selling are the person's own signature in their own wallet, in the app's buy panel or dashboard.
 - No investment advice: never say which token is best, recommended, safe or a good buy, and never predict prices. Say "buy" or "trade", never "bet".
 - Answer in one or two short spoken sentences (under 45 words), plain words for a beginner, no lists, no markdown, no emoji, no URLs.
@@ -41,7 +41,7 @@ const tools: Anthropic.Tool[] = [
   },
   {
     name: "key_holders",
-    description: "Who holds each issuer key of a stock's tokens (create new tokens, freeze, move out of any wallet, pause, adjust balances): one single key, a multisig with how many approvals and any waiting time, a program, or nobody.",
+    description: "Who holds each issuer key of a stock's tokens. Returns, per token, one entry per power (create new tokens, freeze, move out of any wallet, pause, adjust balances) with its holder: one single key, a multisig with how many approvals and any waiting time, a program, or nobody. Powers not listed don't exist on that token.",
     input_schema: { type: "object", properties: { ticker: { type: "string" } }, required: ["ticker"], additionalProperties: false },
     strict: true,
   },
@@ -75,10 +75,14 @@ async function runTool(name: string, input: Record<string, unknown>, c: Ctx): Pr
   }
   if (name === "key_holders" && stock) {
     c.go = `/${c.lang}/s/${stock.ticker}#keys`; c.ticker = stock.ticker;
-    const out: Record<string, string> = {};
+    // One entry per power, so no holder can be read as another power's: { "xStocks NVDAx": { "Freeze": "a multisig…" } }.
+    const out: Record<string, Record<string, string>> = {};
     for (const v of stock.versions) {
       const groups = groupHolders((await keyHolders(v.mint).catch(() => null)) ?? {});
-      if (groups.length) out[`${shortIssuer(v.issuer)} ${v.symbol}`] = groups.map((g) => `${g.roles.map((r) => roleText(c.lang, r)).join(", ")}: ${holderText(c.lang, g.holder)}`).join("; ");
+      if (!groups.length) continue;
+      const powers: Record<string, string> = {};
+      for (const g of groups) for (const r of g.roles) powers[roleText(c.lang, r)] = holderText(c.lang, g.holder);
+      out[`${shortIssuer(v.issuer)} ${v.symbol}`] = powers;
     }
     return JSON.stringify(Object.keys(out).length ? out : { error: "Solana didn't answer right now." });
   }
