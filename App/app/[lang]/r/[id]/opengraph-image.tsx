@@ -22,7 +22,7 @@ export default async function Image({ params }: { params: Promise<{ lang: string
 
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#08070D", color: "#F2EFFB", padding: 64, fontFamily: "Shippori", position: "relative" }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#08070D", color: "#F2EFFB", padding: "56px 64px 100px", fontFamily: "Shippori", position: "relative" }}>
         <div style={{ position: "absolute", top: -120, right: -80, width: 520, height: 520, borderRadius: 9999, background: "rgba(220,31,255,0.18)", filter: "blur(80px)", display: "flex" }} />
         <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
           <div style={{ width: 72, height: 72, borderRadius: 16, display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg, #9945FF, #5FA4D6, #14F195)", color: "#08070D", fontSize: 48 }}>正</div>

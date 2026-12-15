@@ -18,7 +18,7 @@ export default async function Image({ params }: { params: Promise<{ lang: string
         <img src={art} width={1200} height={630} style={{ position: "absolute", top: 0, left: 0 }} alt="" />
         {/* The seal on the art gets Tadashi's own mark. */}
         <div style={{ position: "absolute", left: 1001, top: 224, width: 100, height: 96, display: "flex", alignItems: "center", justifyContent: "center", color: OG.magenta, fontSize: 64, transform: "rotate(-8deg)" }}>正</div>
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 72, width: 760 }}>
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "64px 72px 110px", width: 760 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
             <div style={{ width: 84, height: 84, borderRadius: 18, display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg, #9945ff, #14f195)", color: OG.ink, fontSize: 56 }}>正</div>
             <div style={{ display: "flex", flexDirection: "column" }}>

@@ -20,7 +20,7 @@ export default async function Image({ params }: { params: Promise<{ lang: string
 
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: OG.ink, color: OG.paper, padding: "44px 64px 40px", fontFamily: "Shippori", position: "relative" }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: OG.ink, color: OG.paper, padding: "44px 64px 0", fontFamily: "Shippori", position: "relative" }}>
         {/* The art, quieted behind the facts: they have to read first. */}
         { }
         <img src={art} width={1200} height={630} style={{ position: "absolute", top: 0, left: 0, opacity: 0.55 }} alt="" />
@@ -34,7 +34,11 @@ export default async function Image({ params }: { params: Promise<{ lang: string
               <div style={{ fontSize: 18, color: OG.mute }}>{es ? "Acciones tokenizadas en Solana" : "Stock tokens on Solana"}</div>
             </div>
           </div>
-          <div style={{ display: "flex", fontSize: 20, color: OG.mute }}>{`${es ? "Revisado" : "Checked"} ${f.when} ET`}</div>
+          {/* Link and account up here: X lays the page title over the bottom of the card. */}
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+            <div style={{ display: "flex", fontSize: 21, color: OG.green, fontFamily: "Geist" }}>{`tadashi.app/${es ? "es" : "en"}/s/${f.sym} · @PerkOS_Tadashi`}</div>
+            <div style={{ display: "flex", fontSize: 18, color: OG.mute }}>{`${es ? "Revisado" : "Checked"} ${f.when} ET`}</div>
+          </div>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", marginTop: 30 }}>
@@ -52,10 +56,6 @@ export default async function Image({ params }: { params: Promise<{ lang: string
           ))}
         </div>
 
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "auto", fontSize: 22 }}>
-          <div style={{ display: "flex", color: OG.green }}>{es ? "Revisa antes de comprar" : "Check before you buy"}</div>
-          <div style={{ display: "flex", color: OG.mute, fontFamily: "Geist" }}>{`tadashi.app/${es ? "es" : "en"}/s/${f.sym} · @PerkOS_Tadashi`}</div>
-        </div>
       </div>
     ),
     { ...size, fonts },
