@@ -13,6 +13,8 @@ import { TrackView } from "@/components/track";
 import { ExpertOnly, ViewToggle } from "@/components/view-mode";
 import { FollowButton } from "@/components/follow-button";
 import { ISSUER_FACTS_READ, issuerFacts, type IssuerFacts } from "@/lib/issuers";
+import { groupHolders, holderText, roleText } from "@/lib/key-holders";
+import { keyHolders } from "@/lib/key-holders-read";
 import { AMOUNTS, getCheck, parseAmount, type CheckData } from "@/lib/check";
 import { getCompare, stockByTicker } from "@/lib/compare";
 import { getCurve } from "@/lib/curve";
@@ -104,6 +106,9 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
         <RuleChanges lang={lang} ticker={stock.ticker} />
       </Suspense>
       <WhatYouOwn lang={lang} issuers={stock.versions.map((v) => v.issuer)} />
+      <Suspense fallback={null}>
+        <KeyHolders lang={lang} ticker={stock.ticker} />
+      </Suspense>
       <ViewToggle more={t.viewMore} less={t.viewLess} />
       <ExpertOnly force={showCurve}>
       <div className="mt-12 lg:hidden">
@@ -163,6 +168,38 @@ function WhatYouOwn({ lang, issuers }: { lang: Lang; issuers: string[] }) {
         ))}
       </div>
       <p className="mt-2 text-xs text-mute">{t.ownRead(read)}</p>
+    </section>
+  );
+}
+
+/** Who holds each of the issuer's keys, per token, grouped by holder. Read on Solana; hidden if nothing could be read. */
+async function KeyHolders({ lang, ticker }: { lang: Lang; ticker: string }) {
+  const t = dict(lang);
+  const stock = stockByTicker(ticker);
+  if (!stock) return null;
+  const rows = await Promise.all(stock.versions.map(async (v) => ({ v, groups: groupHolders((await keyHolders(v.mint).catch(() => null)) ?? {}) })));
+  if (!rows.some((r) => r.groups.length)) return null;
+  const tone = (k: string) => (k === "single-key" ? "text-amber-300" : k === "multisig" ? "text-sol-green" : "text-paper");
+  return (
+    <section id="keys" className="mt-10 scroll-mt-24">
+      <h2 className="font-display text-xl font-bold">{t.keysTitle}</h2>
+      <p className="mt-1 max-w-2xl text-sm text-mute">{t.keysLead}</p>
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        {rows.filter((r) => r.groups.length).map(({ v, groups }) => (
+          <div key={v.mint} className="rounded-xl border border-line bg-panel/60 p-4 text-sm">
+            <p><span className="font-medium text-paper">{shortIssuer(v.issuer)}</span> <span className="num text-xs text-mute">{v.symbol}</span></p>
+            <ul className="mt-2 space-y-1.5">
+              {groups.map((g) => (
+                <li key={g.roles.join()}>
+                  <span className="text-mute">{g.roles.map((r) => roleText(lang, r)).join(" · ")}:</span>{" "}
+                  <span className={tone(g.holder.kind)}>{holderText(lang, g.holder)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-mute">{t.keysNote}</p>
     </section>
   );
 }

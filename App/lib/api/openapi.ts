@@ -12,6 +12,14 @@ const bool = { type: "boolean" } as const;
 const nullable = (s: object) => ({ anyOf: [s, { type: "null" }] });
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const json = (schema: object) => ({ content: { "application/json": { schema } } });
+/** Who holds one of the issuer's keys (lib/key-holders.ts). */
+const holderSchema = { anyOf: [
+  { type: "object", properties: { kind: { const: "none" } } },
+  { type: "object", properties: { kind: { const: "single-key" }, address: str } },
+  { type: "object", properties: { kind: { const: "multisig" }, address: str, threshold: nullable(num), members: nullable(num), timeLockSeconds: nullable(num) } },
+  { type: "object", properties: { kind: { const: "program" }, address: str, program: nullable(str) } },
+  { type: "object", properties: { kind: { const: "unread" }, address: str } },
+] };
 
 const errors = {
   "400": { description: "The request is not valid (invalid-request).", ...json(ref("Error")) },
@@ -72,9 +80,9 @@ export function openApiSpec() {
       "/api/v1/tokens/{mint}": {
         get: op(
           "The rules of one token",
-          "One token by its mint address.",
+          "One token by its mint address, with who holds each of the issuer's keys: create new tokens (mint), freeze, move out of any wallet (move), pause, adjust balances (adjust). Each holder is nobody, one single key (an address with a private key), a Squads multisig (how many must approve, of how many, and the waiting time in seconds) or a program. keyHolders is null when the mint could not be read.",
           [{ name: "mint", in: "path", required: true, schema: str, example: "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh" }],
-          { type: "object", properties: { asOf: str, token: ref("Token"), page: str } },
+          { type: "object", properties: { asOf: str, token: { allOf: [ref("Token"), { type: "object", properties: { keyHolders: nullable({ type: "object", properties: { mint: holderSchema, freeze: holderSchema, move: holderSchema, pause: holderSchema, adjust: holderSchema } }) } }] }, page: str } },
         ),
       },
       "/api/v1/wallet/{address}": {

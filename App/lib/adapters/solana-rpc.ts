@@ -38,7 +38,7 @@ export async function rpcRead<T>(method: string, params: unknown[], rounds = 2):
 
 interface Ext { extension: string; state?: Record<string, unknown> }
 
-interface MintInfo { decimals: number; freezeAuthority?: string | null; extensions?: Ext[] }
+interface MintInfo { decimals: number; mintAuthority?: string | null; freezeAuthority?: string | null; extensions?: Ext[] }
 type MintAccount = { value: { owner?: string; data?: { parsed?: { type?: string; info?: MintInfo } } } | null };
 
 async function mintInfo(mint: string): Promise<MintInfo | null> {
@@ -60,6 +60,24 @@ function scaledMultiplier(info: MintInfo): number | null {
     multiplier = Number(cfg.newMultiplier);
   }
   return Number.isFinite(multiplier) && multiplier > 0 ? multiplier : null;
+}
+
+/** Who holds each of the issuer's keys on a mint: the address, or null when nobody does (or the power doesn't exist). */
+export type KeyRole = "mint" | "freeze" | "move" | "pause" | "adjust";
+export async function mintAuthorities(mint: string): Promise<Record<KeyRole, string | null> | null> {
+  const info = await mintInfo(mint);
+  if (!info) return null;
+  const ext = (name: string, key: string) => {
+    const v = info.extensions?.find((e) => e.extension === name)?.state?.[key];
+    return typeof v === "string" && v ? v : null;
+  };
+  return {
+    mint: info.mintAuthority ?? null,
+    freeze: info.freezeAuthority ?? null,
+    move: ext("permanentDelegate", "delegate"),
+    pause: ext("pausableConfig", "authority"),
+    adjust: ext("scaledUiAmountConfig", "authority"),
+  };
 }
 
 /** Decimals and the scaled-UI multiplier in force now: what turns a raw amount into what a wallet shows. */

@@ -1,3 +1,4 @@
+import { keyHolders } from "@/lib/key-holders-read";
 import "server-only";
 // The rules of every stock token Tadashi covers, and of the stock tokens a wallet holds. Read from each mint on
 // Solana; prices (wallet only) from Jupiter. No third-party market data.
@@ -33,8 +34,8 @@ export function tokenRow(mint: string, c: MintControls | null) {
 
 export async function getToken(mint: string, now: Date) {
   if (!INDEX.has(mint)) return null;
-  const c = await solanaRpc.controls(mint).catch(() => null);
-  return { asOf: now.toISOString(), token: tokenRow(mint, c), page: `https://www.tadashi.app/en/s/${INDEX.get(mint)!.stock.ticker}` };
+  const [c, holders] = await Promise.all([solanaRpc.controls(mint).catch(() => null), keyHolders(mint).catch(() => null)]);
+  return { asOf: now.toISOString(), token: { ...tokenRow(mint, c), keyHolders: holders }, page: `https://www.tadashi.app/en/s/${INDEX.get(mint)!.stock.ticker}` };
 }
 
 /** Every covered token, or the tokens of one stock. Null for a stock Tadashi doesn't cover. */
