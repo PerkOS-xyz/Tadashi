@@ -12,11 +12,12 @@ import { ShareButton } from "@/components/share-button";
 import { TrackView } from "@/components/track";
 import { ExpertOnly, ViewToggle } from "@/components/view-mode";
 import { FollowButton } from "@/components/follow-button";
+import { PendingDim } from "@/components/pending-dim";
 import { ISSUER_FACTS_READ, issuerFacts, type IssuerFacts } from "@/lib/issuers";
 import { groupHolders, holderText, roleText } from "@/lib/key-holders";
 import { keyHolders } from "@/lib/key-holders-read";
 import { AMOUNTS, getCheck, parseAmount, type CheckData } from "@/lib/check";
-import { getCompare, stockByTicker } from "@/lib/compare";
+import { compareOnce, controlsOnce, getCompare, stockByTicker } from "@/lib/compare";
 import { getCurve } from "@/lib/curve";
 import { isSuspect, type Flag } from "@/lib/guard";
 import { overnightOpen } from "@/lib/market/nyse";
@@ -99,9 +100,12 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
         </ExpertOnly>
       </div>
       {adjusted && <p className="mt-2 text-sm text-mute">{t.amountAdjusted(usd(lang, amount, 0))}</p>}
-      <Suspense key={amount} fallback={<AskingJupiter lang={lang} amount={amount} />}>
-        <CheckBody lang={lang} ticker={stock.ticker} amount={amount} />
-      </Suspense>
+      {/* No key on this boundary: a new amount loads in a transition and the last answer stays (dimmed) meanwhile. */}
+      <PendingDim label={t.amountLoading} lang={lang}>
+        <Suspense fallback={<AskingJupiter lang={lang} amount={amount} ticker={stock.ticker} />}>
+          <CheckBody lang={lang} ticker={stock.ticker} amount={amount} />
+        </Suspense>
+      </PendingDim>
       <Suspense fallback={null}>
         <RuleChanges lang={lang} ticker={stock.ticker} />
       </Suspense>
@@ -168,6 +172,35 @@ function WhatYouOwn({ lang, issuers }: { lang: Lang; issuers: string[] }) {
         ))}
       </div>
       <p className="mt-2 text-xs text-mute">{t.ownRead(read)}</p>
+      <details className="group mt-4 rounded-xl border border-line bg-panel/60 open:border-sol-purple/40">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm">
+          <span className="font-medium text-paper">{t.vsTitle}</span>
+          <span aria-hidden className="text-mute transition-transform duration-200 group-open:rotate-45">+</span>
+        </summary>
+        <div className="px-4 pb-4">
+          <p className="text-xs text-mute">{t.vsLead}</p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[34rem] text-left text-sm">
+              <thead>
+                <tr className="text-xs uppercase tracking-wider text-mute">
+                  <th className="w-36 py-2 pr-3 font-normal" />
+                  <th className="py-2 pr-3 font-normal">{t.vsCols[0]}</th>
+                  <th className="py-2 font-normal">{t.vsCols[1]}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {t.vsRows.map(([label, token, broker]) => (
+                  <tr key={label} className="border-t border-line align-top">
+                    <th scope="row" className="py-2 pr-3 text-xs font-normal text-mute">{label}</th>
+                    <td className="py-2 pr-3 text-paper">{token}</td>
+                    <td className="py-2 text-paper">{broker}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
     </section>
   );
 }
@@ -626,10 +659,35 @@ function Details({ lang, r }: { lang: Lang; r: CheckData["rows"][number] }) {
 }
 
 /** While the real quotes are on their way: says what is being asked, and to whom. */
-function AskingJupiter({ lang, amount }: { lang: Lang; amount: number }) {
+function LoadingRow({ label, state, done = false }: { label: string; state: string; done?: boolean }) {
+  return (
+    <span className="flex items-baseline justify-between gap-3 text-sm">
+      <span>{done && <span aria-hidden className="mr-1.5 text-sol-green">✓</span>}{label}</span>
+      <span className={`num shrink-0 text-xs ${done ? "text-sol-green" : "text-mute"}`}>{state}</span>
+    </span>
+  );
+}
+
+/** Done when every token's rules have been read (the same read the check uses, once per request). */
+async function RulesRead({ ticker, label, done }: { ticker: string; label: string; done: string }) {
+  await connection();
+  const stock = stockByTicker(ticker);
+  await Promise.all((stock?.versions ?? []).map((v) => controlsOnce(v.mint).catch(() => null)));
+  return <LoadingRow label={label} state={done} done />;
+}
+
+/** Done when the estimated close and the reference prices have been read. */
+async function CloseRead({ ticker, label, done }: { ticker: string; label: string; done: string }) {
+  await connection();
+  await compareOnce(ticker, new Date()).catch(() => null);
+  return <LoadingRow label={label} state={done} done />;
+}
+
+function AskingJupiter({ lang, amount, ticker }: { lang: Lang; amount: number; ticker: string }) {
   const t = dict(lang);
   const money = usd(lang, amount, amount < 10 ? 2 : 0);
-  // The three things a check reads, named. They run at once, so there is one indicator and no fake order.
+  // The three things a check reads. The rules and the close each say "done" when their read really ends; the Jupiter
+  // row stays in progress until the whole answer replaces this box, because the answer is what it was waiting for.
   return (
     <div className="mt-8 max-w-2xl" aria-busy role="status">
       <div className="rounded-xl border border-sol-purple/40 bg-sol-purple/10 px-5 py-4">
@@ -638,12 +696,17 @@ function AskingJupiter({ lang, amount }: { lang: Lang; amount: number }) {
           {t.checkingTitle(money)}
         </p>
         <ul className="mt-3 space-y-2">
-          {t.loadingRows(money).map((row) => (
-            <li key={row} className="flex items-baseline justify-between gap-3 text-sm">
-              <span>{row}</span>
-              <span className="num shrink-0 text-xs text-mute">{t.loadingNow}</span>
-            </li>
-          ))}
+          {t.loadingRows(money).map((row, i) => {
+            const pending = <LoadingRow label={row} state={t.loadingNow} />;
+            if (i === 1) return <li key={row}>{pending}</li>;
+            return (
+              <li key={row}>
+                <Suspense fallback={pending}>
+                  {i === 0 ? <RulesRead ticker={ticker} label={row} done={t.loadingDone} /> : <CloseRead ticker={ticker} label={row} done={t.loadingDone} />}
+                </Suspense>
+              </li>
+            );
+          })}
         </ul>
         <p className="mt-3 text-xs text-mute">{t.loadingNote}</p>
       </div>

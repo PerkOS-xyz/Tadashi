@@ -19,7 +19,9 @@ vi.mock("@/lib/adapters/jupiter", () => ({
 }));
 vi.mock("@/lib/adapters/solana-rpc", () => ({ solanaRpc: { controls: async (mint: string) => controls.get(mint) ?? null } }));
 vi.mock("@/lib/adapters/coingecko", () => ({ coingecko: { name: "mock", tokenHistory: async () => [] } }));
-vi.mock("@/lib/compare", () => ({
+vi.mock("@/lib/compare", async () => {
+  const { solanaRpc } = await import("@/lib/adapters/solana-rpc");
+  const m = {
   getCompare: async (ticker: string) =>
     ticker === "NVDA"
       ? {
@@ -32,7 +34,9 @@ vi.mock("@/lib/compare", () => ({
           cheapest: null,
         }
       : null,
-}));
+};
+  return { ...m, compareOnce: m.getCompare, controlsOnce: (mint: string) => solanaRpc.controls(mint) };
+});
 
 const { getCheck, parseAmount } = await import("@/lib/check");
 

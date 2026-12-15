@@ -1,3 +1,8 @@
+import { getHoldings } from "@/lib/holdings";
+import { guessLang } from "@/lib/intent";
+import { isLang, type Lang } from "@/lib/i18n";
+import { walletVerdict } from "@/lib/summary";
+import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 import { connection } from "next/server";
 import { verifyBuy } from "@/lib/adapters/solana-rpc";
 import { anchorEnabled, solanaMemo } from "@/lib/adapters/solana-memo";
@@ -44,13 +49,26 @@ export async function POST(req: Request) {
   }
 
   const input = ((await req.json().catch(() => null)) ?? {}) as Input;
-  const langHint = input.lang === "es" || input.lang === "en" ? input.lang : undefined;
+  const langHint = typeof input.lang === "string" && isLang(input.lang) ? input.lang : undefined;
 
   // What to check: explicit ticker + amount, or free text parsed here (one source of truth for aliases).
   let ticker = String(input.ticker ?? "");
   let amount = Number(input.amount);
-  let lang: "en" | "es" = langHint ?? "en";
+  let lang: Lang = langHint ?? "en";
   let intentInfo: { amountDefaulted: boolean; amountClamped: boolean } | undefined;
+  // A wallet address in a partner's text ("check my wallet <address>") gets the wallet's state, not a stock check:
+  // the same answer shape (short lines and a link), no receipt sealed. The link opens the dashboard on that wallet.
+  if (partner && typeof input.text === "string") {
+    const owner = walletIn(input.text);
+    if (owner) {
+      const wlang = langHint ?? guessLang(input.text);
+      const h = await getHoldings(owner, new Date()).catch(() => null);
+      if (!h) return Response.json({ error: "wallet unread" }, { status: 502 });
+      const source = isSource(input.source) ? input.source : "aun";
+      const line = walletVerdict(wlang, h.holdings, false);
+      return Response.json({ kind: "wallet", summary: { shortLine: line, shortLineAlt: "", url: `https://www.tadashi.app/${wlang}/app?wallet=${owner}&s=${source}`, lang: wlang } });
+    }
+  }
   if (typeof input.text === "string" && input.text.trim()) {
     const parsed = parseIntent(input.text.slice(0, 500), langHint);
     if (!parsed.ok) return Response.json({ error: parsed.error, hint: parsed.hint, ...(parsed.covered ? { covered: parsed.covered } : {}) }, { status: 422 });
@@ -121,4 +139,11 @@ export async function POST(req: Request) {
     if (idemKey) await kv.del(idemKey).catch(() => {});
     return Response.json({ error: (err as Error).message.slice(0, 160) }, { status: 502 });
   }
+}
+
+const MINTS = new Set(SOLANA_STOCKS.flatMap((x) => x.versions.map((v) => v.mint)));
+/** The first Solana address in a text that is not one of the covered tokens' mints (those are stocks, not wallets). */
+function walletIn(text: string): string | null {
+  for (const m of text.matchAll(/[1-9A-HJ-NP-Za-km-z]{32,44}/g)) if (!MINTS.has(m[0])) return m[0];
+  return null;
 }

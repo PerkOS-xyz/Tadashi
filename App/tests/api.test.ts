@@ -51,7 +51,9 @@ vi.mock("@/lib/adapters/coingecko", () => ({ coingecko: { name: "mock", tokenHis
 
 const NVDA = SOLANA_STOCKS.find((s) => s.ticker === "NVDA")!;
 const [X, ONDO, BACKPACK, SECURITIZE] = NVDA.versions.map((v) => v.mint);
-vi.mock("@/lib/compare", () => ({
+vi.mock("@/lib/compare", async () => {
+  const { solanaRpc } = await import("@/lib/adapters/solana-rpc");
+  const m = {
   getCompare: async (ticker: string) =>
     ticker === "NVDA"
       ? {
@@ -64,7 +66,9 @@ vi.mock("@/lib/compare", () => ({
           cheapest: null,
         }
       : null,
-}));
+};
+  return { ...m, compareOnce: m.getCompare, controlsOnce: (mint: string) => solanaRpc.controls(mint) };
+});
 
 const { formatCount, judgeUsage, KEY_PATTERN, monthOf, nextMonthStart, PLAN_IDS, PLANS } = await import("@/lib/api/plans");
 const { hashKey, keyFromRequest, keyRedisKey, parseRecord, usageKeys } = await import("@/lib/api/keys");

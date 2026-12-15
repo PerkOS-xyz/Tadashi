@@ -2,8 +2,7 @@ import "server-only";
 // The check: for a USD amount, what each Solana version really costs per share, all-in.
 import { coingecko } from "@/lib/adapters/coingecko";
 import { jupiterQuotes } from "@/lib/adapters/jupiter";
-import { solanaRpc } from "@/lib/adapters/solana-rpc";
-import { getCompare } from "@/lib/compare";
+import { compareOnce, controlsOnce } from "@/lib/compare";
 import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
 import type { SwapQuote } from "@/lib/core/types";
 import { dataChecks } from "@/lib/guard";
@@ -22,7 +21,7 @@ export function parseAmount(raw: string | string[] | undefined): { amount: numbe
 }
 
 export async function getCheck(ticker: string, amountUsd: number, now: Date) {
-  const compare = await getCompare(ticker, now);
+  const compare = await compareOnce(ticker, now);
   if (!compare) return null;
   const ref = compare.reference?.priceUsd ?? null;
   const rows = await Promise.all(
@@ -31,7 +30,7 @@ export async function getCheck(ticker: string, amountUsd: number, now: Date) {
         jupiterQuotes.quoteUsdc(v.mint as string, amountUsd).catch(
           (): SwapQuote => ({ mint: v.mint as string, amountUsd, available: false, shares: null, costPerShareUsd: null, priceImpactPct: null, route: [], reason: "error" }),
         ),
-        solanaRpc.controls(v.mint as string).catch(() => null),
+        controlsOnce(v.mint as string).catch(() => null),
         coingecko
           .tokenHistory(v.coinId, 1)
           .then((pts) => {

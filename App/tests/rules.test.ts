@@ -67,6 +67,15 @@ describe("inputs", () => {
     expect(guessLang("revisa apple")).toBe("es");
   });
 
+  it("knows a request in Portuguese or Japanese without being told", () => {
+    expect(guessLang("quanto custa a Tesla com 100 dólares?")).toBe("pt");
+    expect(guessLang("verifique minha carteira")).toBe("pt");
+    expect(guessLang("テスラを500ドルで確認")).toBe("ja");
+    expect(guessLang("check TSLA $50")).toBe("en");
+    expect(parseIntent("quanto custa Apple com 200?")).toMatchObject({ ok: true, intent: { ticker: "AAPL", amount: 200, lang: "pt" } });
+    expect(parseIntent("テスラを500ドルで確認")).toMatchObject({ ok: true, intent: { ticker: "TSLA", amount: 500, lang: "ja" } });
+  });
+
   it("answers in Portuguese when the caller asks for it", () => {
     expect(parseIntent("check NVDA $500", "pt")).toMatchObject({ ok: true, intent: { ticker: "NVDA", amount: 500, lang: "pt" } });
     expect(parseIntent("check FOO", "pt")).toMatchObject({ ok: false, error: "unknown-stock", hint: "Não conheço FOO. Tente NVDA, TSLA ou AAPL." });

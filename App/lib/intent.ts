@@ -35,7 +35,7 @@ export type IntentError = "no-stock" | "unknown-stock";
 /** Words after which the next word is the stock the person means. */
 const COMMAND_VERBS = new Set(["CHECK", "REVISA", "REVISAR", "PRICE", "PRECIO"]);
 
-export interface Intent<L extends Lang = "en" | "es"> {
+export interface Intent<L extends Lang = Lang> {
   ticker: string;
   amount: number;
   amountDefaulted: boolean;
@@ -43,9 +43,12 @@ export interface Intent<L extends Lang = "en" | "es"> {
   lang: L;
 }
 
-/** Spanish if it says so (¿, accents, common words); English otherwise. */
-export function guessLang(text: string): "en" | "es" {
-  return /[¿¡ñáéíóú]|\b(cu[aá]nto|cuesta|con|d[oó]lares|revisa|qu[eé]|comprar|acci[oó]n)\b/i.test(text) ? "es" : "en";
+/** Japanese if it has kana or kanji; Portuguese or Spanish if their own letters or words say so; English otherwise. */
+export function guessLang(text: string): Lang {
+  if (/[\u3040-\u30ff\u4e00-\u9faf]/.test(text)) return "ja";
+  if (/[ãõç]|\b(quanto|custa|verifique|verificar|voc[eê]|n[aã]o|a[cç][oõ]es|a[cç][aã]o|minha|carteira|reais)\b/i.test(text)) return "pt";
+  if (/[¿¡ñ]|\b(cu[aá]nto|cuesta|con|d[oó]lares|revisa|qu[eé]|comprar|acci[oó]n|mi|billetera)\b/i.test(text)) return "es";
+  return "en";
 }
 
 function parseAmount(text: string): number | null {
@@ -53,6 +56,7 @@ function parseAmount(text: string): number | null {
   const m =
     text.match(/\$\s*([\d.,]+)\s*(k|mil)?/i) ??
     text.match(/([\d.,]+)\s*(k|mil)?\s*(?:usd|usdc|d[oó]lares|dollars|bucks)\b/i) ??
+    text.match(/([\d.,]+)\s*(k|mil)?\s*ドル/) ??
     text.match(/\b(?:con|for|with|por|de)\s+([\d.,]+)\s*(k|mil)?\b/i) ??
     text.match(/(?:^|\s)([\d.,]+)\s*(k|mil)?(?:\s|$|[?!.])/i);
   if (!m) return null;
@@ -70,11 +74,11 @@ function parseAmount(text: string): number | null {
  * Parses a free-text check request. Returns the intent, or why it could not.
  * The guess from the text is English or Spanish; Portuguese and Japanese come only as a hint from the caller.
  */
-export function parseIntent<L extends Lang = "en" | "es">(
+export function parseIntent<L extends Lang = Lang>(
   input: string,
   langHint?: L,
-): { ok: true; intent: Intent<L | "en" | "es"> } | { ok: false; error: IntentError; hint: string; covered?: string[] } {
-  const lang: L | "en" | "es" = langHint ?? guessLang(input);
+): { ok: true; intent: Intent<L | Lang> } | { ok: false; error: IntentError; hint: string; covered?: string[] } {
+  const lang: L | Lang = langHint ?? guessLang(input);
   let rest = ` ${input.toLowerCase()} `;
   let ticker: string | null = null;
 
