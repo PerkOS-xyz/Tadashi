@@ -1,9 +1,9 @@
 // Free text → what to check. "check NVDA $500", "¿cuánto me cuesta Tesla con 200?", "nvidia 5k".
 // Pure and dependency-free: used by the partner API (the X bot) and, later, the command palette.
 
+import { MAX_AMOUNT as MAX, MIN_AMOUNT as MIN } from "@/lib/core/inputs";
+
 export const DEFAULT_AMOUNT = 500;
-const MIN = 10;
-const MAX = 100_000;
 
 /** Names people use for each tracked stock, in English and Spanish. Longest first so "s&p 500" wins over "500". */
 const ALIASES: [string, string][] = [

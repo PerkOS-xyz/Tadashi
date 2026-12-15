@@ -167,10 +167,29 @@ describe("the amount (parseAmount)", () => {
   it("defaults to $500 and keeps amounts inside $10 to $100,000", () => {
     expect(parseAmount(undefined)).toEqual({ amount: 500, adjusted: false });
     expect(parseAmount("250")).toEqual({ amount: 250, adjusted: false });
-    expect(parseAmount("5")).toEqual({ amount: 10, adjusted: true });
+    expect(parseAmount("5")).toEqual({ amount: 5, adjusted: false });
+    expect(parseAmount("2")).toEqual({ amount: 2, adjusted: false });
+    expect(parseAmount("1")).toEqual({ amount: 2, adjusted: true });
     expect(parseAmount("9999999")).toEqual({ amount: 100_000, adjusted: true });
     expect(parseAmount("abc")).toEqual({ amount: 500, adjusted: true });
     expect(parseAmount(["50", "500"])).toEqual({ amount: 50, adjusted: false });
     expect(parseAmount("99.6")).toEqual({ amount: 100, adjusted: true });
+  });
+});
+
+describe("the smallest amount", () => {
+  it("is the same in the page, the free-text requests, the API description and the docs", async () => {
+    const { MIN_AMOUNT } = await import("@/lib/core/inputs");
+    const { parseIntent } = await import("@/lib/intent");
+    const { openApiSpec } = await import("@/lib/api/openapi");
+    const { dict } = await import("@/lib/i18n");
+    expect(MIN_AMOUNT).toBe(2);
+    expect(parseAmount(String(MIN_AMOUNT))).toEqual({ amount: MIN_AMOUNT, adjusted: false });
+    expect(parseIntent("check NVDA $1")).toMatchObject({ ok: true, intent: { amount: MIN_AMOUNT } });
+    expect(parseIntent("nvidia con 2 dólares")).toMatchObject({ ok: true, intent: { ticker: "NVDA" } });
+    const amountParam = JSON.parse(JSON.stringify(openApiSpec())).paths["/api/v1/check"].get.parameters.find((p: { name: string }) => p.name === "amount");
+    expect(amountParam.schema.minimum).toBe(MIN_AMOUNT);
+    expect(dict("en").amountAdjusted("$2")).toContain(`$${MIN_AMOUNT} to`);
+    expect(dict("es").amountAdjusted("$2")).toContain(`de $${MIN_AMOUNT} a`);
   });
 });

@@ -1,6 +1,7 @@
 // The API described for machines (OpenAPI 3.1), served at /api/v1/openapi.json. The limits come from lib/api/plans.ts,
 // so this file can't say something the server doesn't enforce. Pure: no I/O.
 import { PLAN_IDS, PLANS } from "@/lib/api/plans";
+import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
 
 export const API_BASE = "https://www.tadashi.app";
 export const API_PATHS = ["/api/v1/check", "/api/v1/tokens", "/api/v1/tokens/{mint}", "/api/v1/wallet/{address}", "/api/v1/usage", "/api/v1/billing", "/api/v1/billing/confirm"] as const;
@@ -54,7 +55,7 @@ export function openApiSpec() {
           "Which of the stock's tokens a normal wallet can buy right now, what each issuer can do, and the price for this amount against the estimated close. The same answer is reused for up to 30 seconds.",
           [
             { name: "ticker", in: "query", required: true, schema: str, example: "NVDA", description: "The stock's ticker. GET /api/v1/tokens lists the ones covered." },
-            { name: "amount", in: "query", schema: { type: "integer", minimum: 10, maximum: 100000, default: 500 }, description: "US dollars to buy with. The price depends on it." },
+            { name: "amount", in: "query", schema: { type: "integer", minimum: MIN_AMOUNT, maximum: MAX_AMOUNT, default: 500 }, description: "US dollars to buy with. The price depends on it." },
             { name: "lang", in: "query", schema: { type: "string", enum: ["en", "es"], default: "en" }, description: "Language of the sentences in `answer`." },
           ],
           ref("Check"),

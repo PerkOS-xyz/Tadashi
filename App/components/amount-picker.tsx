@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { motion } from "motion/react";
+import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
 
 /** $50 / $500 / $5,000 with a sliding highlight, plus any amount. */
 export function AmountPicker({
@@ -47,8 +48,8 @@ export function AmountPicker({
         <input
           name="amount"
           type="number"
-          min={10}
-          max={100000}
+          min={MIN_AMOUNT}
+          max={MAX_AMOUNT}
           defaultValue={custom ? amount : undefined}
           placeholder={labels.amountCustom}
           aria-label={labels.amountCustom}

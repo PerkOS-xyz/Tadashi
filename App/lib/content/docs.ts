@@ -804,7 +804,7 @@ const developers: Record<Lang, Doc> = {
         body: ["GET /api/v1/check takes a stock and an amount. It returns every token of that stock: whether it can be bought, what its issuer can do, a quote for that amount, and the answer in words."],
         list: [
           "ticker (required): the stock, for example NVDA or TSLA.",
-          "amount: US dollars to buy with, from 10 to 100,000. Default 500. The price depends on it, because a bigger buy moves the price more.",
+          "amount: US dollars to buy with, from 2 to 100,000. Default 500. The price depends on it, because a bigger buy moves the price more.",
           "lang: en or es, the language of the sentences in answer. Default en.",
         ],
         code: CODE_CHECK,
@@ -950,7 +950,7 @@ const developers: Record<Lang, Doc> = {
         body: ["GET /api/v1/check recibe una acción y un monto. Devuelve todos los tokens de esa acción: si se pueden comprar, qué puede hacer su emisor, una cotización para ese monto y la respuesta en palabras."],
         list: [
           "ticker (obligatorio): la acción, por ejemplo NVDA o TSLA.",
-          "amount: dólares con los que se compra, de 10 a 100,000. Por defecto 500. El precio depende del monto, porque una compra más grande mueve más el precio.",
+          "amount: dólares con los que se compra, de 2 a 100,000. Por defecto 500. El precio depende del monto, porque una compra más grande mueve más el precio.",
           "lang: en o es, el idioma de las frases de answer. Por defecto en.",
         ],
         code: CODE_CHECK,
