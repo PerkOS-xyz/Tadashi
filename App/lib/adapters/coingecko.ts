@@ -3,11 +3,13 @@ import "server-only";
 // Replaceable: nothing outside lib/adapters imports this file's response shapes.
 import { cacheLife } from "next/cache";
 import type { StockVersion, TokenizedStockSource } from "@/lib/core/types";
+import { shared, type Policy } from "@/lib/shared-cache";
+import { kv } from "@/lib/stores/redis";
 
 const BASE = "https://pro-api.coingecko.com/api/v3";
 
 // After a 429 (per-minute limit, or the month's credits used up), CoinGecko is left alone for a while on this server
-// instance: every page goes straight to Tadashi's own prices instead of waiting for another refusal first.
+// instance: every page goes straight to the shared cache or Tadashi's own prices instead of waiting for another refusal.
 const PAUSE_MS = 10 * 60_000;
 let pausedUntil = 0;
 
@@ -21,6 +23,21 @@ async function cg<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+// Every read goes through a cache all server instances share (Redis): CoinGecko is called once per period for the whole
+// app, so its monthly credits don't depend on traffic. Each instance also keeps a value for a minute ("use cache").
+//   versions and their prices: 5 min · the stock's token list: 1 day · 24 h charts: 10 min · longer charts: 1 h
+//   one token's 24 h history: 30 min · a past price: kept (it doesn't change)
+const MIN = 60, HOUR = 3600, DAY = 86_400;
+const P = {
+  rwa: { fresh: DAY, keep: 7 * DAY },
+  markets: { fresh: 5 * MIN, keep: 30 * MIN },
+  history1: { fresh: 10 * MIN, keep: 6 * HOUR },
+  historyLong: { fresh: HOUR, keep: 2 * DAY },
+  tokenHistory: { fresh: 30 * MIN, keep: 6 * HOUR },
+  priceAt: { fresh: 30 * DAY, keep: 30 * DAY },
+} satisfies Record<string, Policy>;
+const once = <T>(key: string, policy: Policy, fetcher: () => Promise<T>) => shared(kv, `tadashi:cg:${key}`, policy, fetcher);
+
 interface CgRwa {
   name: string;
   symbol: string;
@@ -28,15 +45,13 @@ interface CgRwa {
 }
 interface CgMarket { id: string; current_price: number | null; total_volume: number | null }
 
-// Cache times are set by what each read is for, to keep within the plan's monthly credits: the versions and their
-// prices change by the minute, the charts don't need to.
 async function listVersions(rwaId: string) {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 120, expire: 900 });
-  const rwa = await cg<CgRwa>(`rwas/${encodeURIComponent(rwaId)}?tokens=true`);
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  const rwa = await once(`rwa:${rwaId}`, P.rwa, () => cg<CgRwa>(`rwas/${encodeURIComponent(rwaId)}?tokens=true`));
   const tokens = rwa.tokens ?? [];
   const ids = tokens.map((t) => t.id).join(",");
-  const markets = ids ? await cg<CgMarket[]>(`coins/markets?vs_currency=usd&ids=${ids}&per_page=250`) : [];
+  const markets = ids ? await once(`markets:${rwaId}`, P.markets, () => cg<CgMarket[]>(`coins/markets?vs_currency=usd&ids=${ids}&per_page=250`)) : [];
   const byId = new Map(markets.map((m) => [m.id, m]));
   const versions: StockVersion[] = tokens.map((t) => ({
     coinId: t.id,
@@ -53,8 +68,8 @@ async function listVersions(rwaId: string) {
 async function priceAt(coinId: string, atUnix: number): Promise<number | null> {
   "use cache";
   cacheLife("max");
-  const data = await cg<{ prices: [number, number][] }>(
-    `coins/${encodeURIComponent(coinId)}/market_chart/range?vs_currency=usd&from=${atUnix - 1800}&to=${atUnix + 1800}`,
+  const data = await once(`priceat:${coinId}:${atUnix}`, P.priceAt, () =>
+    cg<{ prices: [number, number][] }>(`coins/${encodeURIComponent(coinId)}/market_chart/range?vs_currency=usd&from=${atUnix - 1800}&to=${atUnix + 1800}`),
   );
   // Nearest sample to the instant, within 15 minutes.
   let best: [number, number] | null = null;
@@ -65,17 +80,20 @@ async function priceAt(coinId: string, atUnix: number): Promise<number | null> {
 /** Aggregate tokenized price history (5-minute points for 1 day, hourly up to 90 days). */
 async function history(rwaId: string, days: 1 | 7 | 30 | 90): Promise<[number, number][]> {
   "use cache";
-  if (days === 1) cacheLife({ stale: 300, revalidate: 600, expire: 3600 });
-  else cacheLife("hours");
-  const d = await cg<{ tokenized_prices?: [number, number][] }>(`rwas/${encodeURIComponent(rwaId)}/market_chart?vs_currency=usd&days=${days}`);
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  const d = await once(`history:${rwaId}:${days}`, days === 1 ? P.history1 : P.historyLong, () =>
+    cg<{ tokenized_prices?: [number, number][] }>(`rwas/${encodeURIComponent(rwaId)}/market_chart?vs_currency=usd&days=${days}`),
+  );
   return d.tokenized_prices ?? [];
 }
 
 /** Price history of one tokenized version (5-minute points for 1 day). */
 async function tokenHistory(coinId: string, days: 1 | 7): Promise<[number, number][]> {
   "use cache";
-  cacheLife({ stale: 300, revalidate: 600, expire: 3600 });
-  const d = await cg<{ prices?: [number, number][] }>(`coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=${days}`);
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  const d = await once(`tokenhistory:${coinId}:${days}`, P.tokenHistory, () =>
+    cg<{ prices?: [number, number][] }>(`coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=${days}`),
+  );
   return d.prices ?? [];
 }
 

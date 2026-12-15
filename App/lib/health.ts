@@ -1,3 +1,4 @@
+import { shared } from "@/lib/shared-cache";
 import "server-only";
 // Health of everything Tadashi depends on. Read by /api/health, which a GitHub Action calls every 15 minutes:
 // anything not "ok" fails that run and GitHub notifies the repo owner. Only status codes go out, never messages or secrets.
@@ -47,9 +48,12 @@ export async function runHealth() {
     timed(async () => {
       const key = process.env.COINGECKO_API_KEY;
       if (!key) return { level: "down", code: "no-key" };
-      const res = await fetch("https://pro-api.coingecko.com/api/v3/ping", { headers: { "x-cg-pro-api-key": key }, cache: "no-store" });
+      // One ping every 5 minutes for the whole app: health is read by monitors and the smoke test often.
+      const status = await shared(kv, "tadashi:cg:ping", { fresh: 300, keep: 600 }, async () =>
+        (await fetch("https://pro-api.coingecko.com/api/v3/ping", { headers: { "x-cg-pro-api-key": key }, cache: "no-store" })).status,
+      );
       const daysLeft = Math.ceil((Date.parse(`${COINGECKO_KEY_ENDS}T23:59:59Z`) - Date.now()) / 86_400_000);
-      if (!res.ok) return { level: "down", code: `http-${res.status}`, daysLeft };
+      if (status !== 200) return { level: "down", code: `http-${status}`, daysLeft };
       return { level: daysLeft <= 7 ? "warn" : "ok", code: daysLeft <= 7 ? "key-ending" : "ok", daysLeft };
     }),
     timed(async () => {
