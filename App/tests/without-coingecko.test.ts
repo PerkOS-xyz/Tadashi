@@ -61,9 +61,11 @@ describe("the check without CoinGecko (lib/snapshot.ts ownSnapshot)", () => {
     expect(snap.solanaVersions.every((v) => v.gapPct === null)).toBe(true);
   });
 
-  it("when Jupiter can't answer either, it fails instead of showing a check without prices", async () => {
+  it("when Jupiter's price list can't answer either, the snapshot stands without listed prices (the check's quotes still say what can be bought)", async () => {
     jupiterDown = true;
-    await expect(ownSnapshot(NVDA, NOW)).rejects.toThrow();
+    const snap = await ownSnapshot(NVDA, NOW);
+    expect(snap.solanaVersions).toHaveLength(NVDA.versions.length);
+    expect(snap.solanaVersions.every((v) => v.priceUsd === null && v.gapPct === null && !v.tradable)).toBe(true);
   });
 });
 

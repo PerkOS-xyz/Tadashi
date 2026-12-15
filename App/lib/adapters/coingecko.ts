@@ -6,10 +6,17 @@ import type { StockVersion, TokenizedStockSource } from "@/lib/core/types";
 
 const BASE = "https://pro-api.coingecko.com/api/v3";
 
+// After a 429 (per-minute limit, or the month's credits used up), CoinGecko is left alone for a while on this server
+// instance: every page goes straight to Tadashi's own prices instead of waiting for another refusal first.
+const PAUSE_MS = 10 * 60_000;
+let pausedUntil = 0;
+
 async function cg<T>(path: string): Promise<T> {
   const key = process.env.COINGECKO_API_KEY;
   if (!key) throw new Error("COINGECKO_API_KEY is not set");
+  if (Date.now() < pausedUntil) throw new Error(`CoinGecko paused after a 429 (${path.split("?")[0]})`);
   const res = await fetch(`${BASE}/${path}`, { headers: { "x-cg-pro-api-key": key, accept: "application/json" } });
+  if (res.status === 429) pausedUntil = Date.now() + PAUSE_MS;
   if (!res.ok) throw new Error(`CoinGecko ${res.status} on ${path.split("?")[0]}`);
   return res.json() as Promise<T>;
 }

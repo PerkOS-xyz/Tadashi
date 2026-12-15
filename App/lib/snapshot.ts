@@ -48,7 +48,12 @@ async function closeReference(sourceName: string, rwaId: string, closeUnix: numb
  * No 24-hour volume here: a token counts as tradable when Jupiter sees enough liquidity for it.
  */
 export async function ownSnapshot(stock: RegistryStock, now: Date): Promise<StockSnapshot> {
-  const [prices, close] = await Promise.all([jupiter.prices(stock.versions.map((v) => v.mint)), ownClose(stock.ticker, now).catch(() => null)]);
+  // Without listed prices (Jupiter's price API rate-limited too), the snapshot still stands: the check's own quotes
+  // are what say whether and at what cost a token can be bought.
+  const [prices, close] = await Promise.all([
+    jupiter.prices(stock.versions.map((v) => v.mint)).catch(() => new Map<string, { usdPrice?: number; liquidityUsd?: number }>()),
+    ownClose(stock.ticker, now).catch(() => null),
+  ]);
   const { status } = marketState(now);
   const reference: CloseReference | null = close
     ? { closeAt: close.closeAt, priceUsd: close.priceUsd, method: "median-of-tokens-at-close", sampleSize: close.sampleSize }
