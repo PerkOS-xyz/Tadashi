@@ -201,7 +201,15 @@ async function verifyReceipt(id, label) {
       await sleep(3000);
     }
   }
-  fail(`${label}: no public Solana node returned the transaction to a browser`, refused.join(", "));
+  // Free public nodes keep only recent history, so an older receipt isn't there. The Verify button then asks
+  // Tadashi's server (/api/anchor), which reads full history, and says so: that is what is checked here.
+  const viaServer = await json(`/api/anchor?sig=${encodeURIComponent(sig)}&network=${devnet ? "devnet" : "mainnet"}`);
+  const memos = (viaServer.data?.tx?.transaction?.message?.instructions ?? []).filter((i) => i.program === "spl-memo").map((i) => String(i.parsed));
+  if (viaServer.status === 200 && viaServer.data?.tx?.meta?.err === null && memos.includes(`tadashi:${root}`)) {
+    ok(`${label}: the fingerprint is on Solana, read by Tadashi's server (no public node gave it to a browser)`, refused.join(", ") || "public nodes don't keep it anymore");
+    return;
+  }
+  fail(`${label}: neither a public Solana node nor Tadashi's server returned the transaction`, refused.join(", "));
 }
 
 await section("The paid API (/api/v1)", async () => {

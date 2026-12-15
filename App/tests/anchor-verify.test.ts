@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { browserNodes, findAnchor, findAnchorViaServer } from "@/lib/anchor-verify";
+import { browserNodes, findAnchor, findAnchorViaServer, verifyAnchor } from "@/lib/anchor-verify";
 
 const ROOT = "a25a4a83ec70aea010c80eedb5b8e93c5baa14ac48d23b765f4c3b929a2b06f7";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -63,5 +63,22 @@ describe("verifying a receipt on Solana from the browser (lib/anchor-verify.ts)"
   it("treats a rate limit sent as HTTP 200 with an error body as no answer", async () => {
     const { fetchFn } = net({ [A]: () => json({ error: { code: 429 } }), [B]: () => json(tx(`tadashi:${ROOT}`)) });
     expect((await findAnchor("sig", "mainnet", ROOT, fetchFn, [A, B])).state).toBe("found");
+  });
+
+  it("an older receipt a public node no longer keeps is confirmed by the server, never called missing on that node's word", async () => {
+    const SERVER = "/api/anchor?sig=sig&network=mainnet";
+    const pruned = net({ [A]: () => json({ result: null }), [B]: () => json({ error: { code: 403 } }, 403), [SERVER]: () => json({ tx: tx(`tadashi:${ROOT}`).result }) });
+    expect(await verifyAnchor("sig", "mainnet", ROOT, pruned.fetchFn, [A, B])).toEqual({ state: "found", node: null, via: "server" });
+    expect(pruned.asked).toContain(SERVER);
+    // The server has full history: if it doesn't have it either, then it is missing.
+    const gone = net({ [A]: () => json({ result: null }), [SERVER]: () => json({ tx: null }) });
+    expect((await verifyAnchor("sig", "mainnet", ROOT, gone.fetchFn, [A])).state).toBe("missing");
+    // A node's "missing" with the server down: nothing was proven.
+    const down = net({ [A]: () => json({ result: null }), [SERVER]: () => json({ error: "down" }, 502) });
+    expect((await verifyAnchor("sig", "mainnet", ROOT, down.fetchFn, [A])).state).toBe("unreachable");
+    // Found in the browser: the server is not asked.
+    const fresh = net({ [A]: () => json(tx(`tadashi:${ROOT}`)) });
+    expect(await verifyAnchor("sig", "mainnet", ROOT, fresh.fetchFn, [A])).toEqual({ state: "found", node: A, via: "browser" });
+    expect(fresh.asked).toEqual([A]);
   });
 });

@@ -395,7 +395,7 @@ npm run smoke       # read-only smoke test of the live site
 | `guard.test.ts` | The data checks and their limits |
 | `solana-rpc.test.ts` | Reads move on to the next node on a rate limit, and a failed read is never taken for "no rules" |
 | `receipt.test.ts` | Deterministic JSON and the fingerprint, checked against Web Crypto (the Verify button) |
-| `anchor-verify.test.ts` | The Verify button's read of Solana: several nodes at once, a refusal is never reported as "not on Solana", the server fallback |
+| `anchor-verify.test.ts` | The Verify button's read of Solana: several nodes at once, a refusal is never reported as "not on Solana", and neither is a public node that no longer keeps an older transaction: the server (full history) confirms it and the button says who read it |
 | `nyse.test.ts` | Market hours, weekends, holidays, early closes, daylight saving time, overnight trading |
 | `holdings.test.ts` | A wallet's tokens valued with the issuer's multiplier, with the issuer's powers; an unread mint is never "no powers" |
 | `rules.test.ts` | Countries where buying is blocked, the fee range, free-text requests, the registry of 36 tokens |

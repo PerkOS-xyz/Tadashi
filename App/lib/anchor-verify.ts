@@ -84,3 +84,16 @@ export async function findAnchorViaServer(signature: string, network: string, ro
     return { state: "unreachable", node: null, via: "server" };
   }
 }
+
+/**
+ * The whole check the Verify button runs. A public node that says "I don't have it" is not proof: free public nodes
+ * keep only recent history, so an older receipt looks missing there. Only a found or different memo from the browser
+ * is final; anything else asks Tadashi's server (which reads full history) before saying the fingerprint isn't there.
+ * If the server can't answer either, nothing was checked: "unreachable", never "missing".
+ */
+export async function verifyAnchor(signature: string, network: string, root: string, fetchFn: typeof fetch = fetch, nodes: string[] = browserNodes(network)): Promise<AnchorResult> {
+  const browser = await findAnchor(signature, network, root, fetchFn, nodes);
+  if (browser.state === "found" || browser.state === "mismatch") return browser;
+  const server = await findAnchorViaServer(signature, network, root, fetchFn);
+  return server.state === "unreachable" ? { state: "unreachable", node: null, via: "browser" } : server;
+}

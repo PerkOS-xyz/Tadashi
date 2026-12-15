@@ -250,7 +250,7 @@ export const ja: Dict = {
   receiptMismatch: "一致しません。",
   receiptChainOk: "さらに、同じフィンガープリントがSolana上にあります。あなたのブラウザがSolanaのノードから直接読み取りました。",
   receiptChainBad: "このフィンガープリントはSolana上で見つかりませんでした。",
-  receiptChainOkServer: "さらに、同じフィンガープリントがSolana上にあります。このブラウザにはSolanaのノードが応答しなかったため、Tadashiのサーバーが読み取りました。Tadashiを通さずに確認するには、取引を開いてください。",
+  receiptChainOkServer: "さらに、同じフィンガープリントがSolana上にあります。このブラウザから使える公開Solanaノードが応答しなかったか、この時期の取引をもう保持していないため、Tadashiのサーバーが読み取りました。Tadashiを通さずに確認するには、取引を開いてください。",
   receiptChainBusy: "Solana上の取引を読み取り中…",
   receiptChainUnknown: "現在、Solanaから応答がないため、この部分は確認できませんでした。取引を開いて、フィンガープリントをご自身で確認できます。",
   receiptPurpose: "レシートには、Tadashiがあなたに何を、いつ表示したかがそのまま残ります。そのフィンガープリントはその時点でSolanaに書き込まれているため、あとから誰も変更できません。記録するのは結果であり、情報源が正しかったことまでは示しません。",

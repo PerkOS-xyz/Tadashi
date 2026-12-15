@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { findAnchor, findAnchorViaServer, type AnchorResult } from "@/lib/anchor-verify";
+import { verifyAnchor, type AnchorResult } from "@/lib/anchor-verify";
 
 interface Labels { verify: string; ok: string; bad: string; chainOk: string; chainOkServer: string; chainBad: string; chainUnknown: string; chainBusy: string; viewTx: string }
 
@@ -21,9 +21,7 @@ export function VerifyButton({ text, root, anchor, labels }: { text: string; roo
     const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
     setHash(hex === root ? "ok" : "bad");
     if (anchor) {
-      let found = await findAnchor(anchor.signature, anchor.network, hex);
-      if (found.state === "unreachable") found = await findAnchorViaServer(anchor.signature, anchor.network, hex);
-      setChain(found);
+      setChain(await verifyAnchor(anchor.signature, anchor.network, hex));
     }
     setBusy(false);
   };

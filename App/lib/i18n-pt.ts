@@ -250,7 +250,7 @@ export const pt: Dict = {
   receiptMismatch: "Não confere.",
   receiptChainOk: "E a mesma impressão digital está na Solana, lida pelo seu navegador direto de um nó da Solana.",
   receiptChainBad: "Não encontramos esta impressão digital na Solana.",
-  receiptChainOkServer: "E a mesma impressão digital está na Solana. Nenhum nó da Solana respondeu a este navegador, então o servidor do Tadashi fez a leitura. Para conferir sem o Tadashi, abra a transação.",
+  receiptChainOkServer: "E a mesma impressão digital está na Solana. Os nós públicos da Solana que este navegador alcança não responderam ou já não guardam transações tão antigas, então o servidor do Tadashi fez a leitura. Para conferir sem o Tadashi, abra a transação.",
   receiptChainBusy: "Lendo a transação na Solana…",
   receiptChainUnknown: "A Solana não respondeu agora, então esta parte não foi conferida. Você pode abrir a transação e ler a impressão digital você mesmo.",
   receiptPurpose: "Um recibo guarda exatamente o que o Tadashi mostrou a você, e quando. A impressão digital dele foi gravada na Solana naquele momento, então ninguém pode alterá-lo depois. Ele registra o resultado; não garante que as fontes estavam certas.",
