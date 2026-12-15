@@ -33,9 +33,10 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
       {/* First screen: one question, one action, one real proof. Market data lives below. */}
       <section className="relative mt-10 sm:mt-16">
         <div className="pointer-events-none absolute left-1/2 top-[-80px] -z-10 h-[620px] w-screen -translate-x-1/2 overflow-hidden" aria-hidden>
-          <div className="absolute left-[8%] top-10 h-80 w-80 rounded-full bg-sol-purple/25 blur-[120px]" />
-          <div className="absolute right-[12%] top-40 h-72 w-72 rounded-full bg-sol-green/10 blur-[120px]" />
-          <Waves className="absolute inset-x-0 bottom-0 h-[460px] w-full opacity-90" />
+          {/* Light only on larger screens: big blurs cost too much on a low-end phone. */}
+          <div className="absolute left-[8%] top-10 hidden h-80 w-80 rounded-full bg-sol-purple/25 blur-[120px] sm:block" />
+          <div className="absolute right-[12%] top-40 hidden h-72 w-72 rounded-full bg-sol-green/10 blur-[120px] sm:block" />
+          <Waves className="absolute inset-x-0 bottom-0 hidden h-[460px] w-full opacity-90 sm:block" />
         </div>
         <div className="max-w-3xl">
           <p className="num inline-flex items-center gap-2 rounded-full border border-sol-purple/40 bg-sol-purple/10 px-3 py-1 text-[11px] uppercase tracking-[0.2em] text-purple-light">
@@ -49,12 +50,13 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
           <p className="mt-5 max-w-2xl text-lg text-mute">{t.heroBody}</p>
           <div className="mt-7">
             <Link
-              href={`/${lang}/s/${FEATURED}?amount=500`}
-              className="btn-shine inline-flex items-center gap-2 rounded-lg bg-sol-green px-5 py-3 text-base font-medium text-ink transition-[filter] hover:brightness-110"
+              href={`/${lang}/s/${FEATURED}?amount=50`}
+              className="inline-flex items-center gap-2 rounded-lg bg-sol-purple px-5 py-3 text-base font-medium text-white shadow-[0_0_24px_-6px_var(--sol-purple)] transition-[filter] hover:brightness-110"
             >
               {t.heroCta} <span aria-hidden>→</span>
             </Link>
           </div>
+          <p className="mt-3 max-w-xl text-sm text-mute">{t.heroNeed}</p>
           <p className="mt-5 text-sm text-mute">{t.heroOr}</p>
           <div className="mt-2 max-w-xl">
             <StockSearch lang={lang} items={items} placeholder={t.searchPlaceholder} emptyText={t.searchEmpty} />
@@ -80,6 +82,30 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
       </section>
 
       <section className="mt-16">
+        <h2 className="font-display text-2xl font-bold">{t.howTitle}</h2>
+        <ol className="relative mt-8 grid gap-8 sm:grid-cols-3">
+          {/* A beam of light travelling along the steps: compare → see → keep. */}
+          <span className="how-beam pointer-events-none absolute left-[6%] right-[6%] top-5 hidden h-px sm:block" aria-hidden />
+          {t.howSteps.map((step, i) => (
+            <li key={step.title} className="reveal relative">
+              <span
+                className="num relative z-10 grid h-10 w-10 place-items-center rounded-full border border-line bg-panel text-sm text-paper"
+                style={{ boxShadow: `0 0 24px -6px ${["var(--sol-purple)", "var(--sol-green)", "var(--sol-magenta)"][i]}` }}
+              >
+                0{i + 1}
+              </span>
+              <p className="mt-4 font-medium">{step.title}</p>
+              <p className="mt-1 text-sm text-mute">{step.body}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-8 text-sm">
+          <Link href={`/${lang}/how`} className="text-sol-blue hover:underline">{t.howMore} →</Link>
+        </p>
+      </section>
+
+      <h2 className="mt-20 border-t border-line pt-10 text-xs uppercase tracking-[0.2em] text-mute">{t.marketTitle}</h2>
+      <section className="mt-6">
         <h2 className="font-display text-2xl font-bold">{t.chartTitle}</h2>
         <div className="mt-5 max-w-3xl">
           <Suspense fallback={<div className="skeleton h-[420px] rounded-xl" />}>
@@ -107,28 +133,6 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         <p className="mt-3 text-xs text-mute">{t.dataBy}</p>
       </section>
 
-      <section className="mt-16">
-        <h2 className="font-display text-2xl font-bold">{t.howTitle}</h2>
-        <ol className="relative mt-8 grid gap-8 sm:grid-cols-3">
-          {/* A beam of light travelling along the steps: compare → see → keep. */}
-          <span className="how-beam pointer-events-none absolute left-[6%] right-[6%] top-5 hidden h-px sm:block" aria-hidden />
-          {t.howSteps.map((step, i) => (
-            <li key={step.title} className="reveal relative">
-              <span
-                className="num relative z-10 grid h-10 w-10 place-items-center rounded-full border border-line bg-panel text-sm text-paper"
-                style={{ boxShadow: `0 0 24px -6px ${["var(--sol-purple)", "var(--sol-green)", "var(--sol-magenta)"][i]}` }}
-              >
-                0{i + 1}
-              </span>
-              <p className="mt-4 font-medium">{step.title}</p>
-              <p className="mt-1 text-sm text-mute">{step.body}</p>
-            </li>
-          ))}
-        </ol>
-        <p className="mt-8 text-sm">
-          <Link href={`/${lang}/how`} className="text-sol-blue hover:underline">{t.howMore} →</Link>
-        </p>
-      </section>
     </main>
   );
 }

@@ -75,7 +75,8 @@ async function Receipt({ params, searchParams }: Pick<Props, "params" | "searchP
   return (
     <>
       <Link href={`/${lang}/s/${b.ticker}?amount=${b.amountUsd}`} className="text-sm text-mute hover:text-paper">← {t.compareTitle(b.ticker)}</Link>
-      <h1 className="mt-4 font-display text-4xl font-bold">{t.receiptTitle} <span className="num text-2xl text-mute">#{r.id}</span></h1>
+      <h1 className="mt-4 font-display text-3xl font-bold sm:text-4xl">{b.trade ? t.receiptTitleTrade : t.receiptTitle} <span className="num text-xl text-mute sm:text-2xl">#{r.id}</span></h1>
+      {!b.trade && <p className="mt-2 text-sm text-mute">{t.receiptKindCheck}</p>}
       <p className="mt-3 text-lg">{t.receiptCheckOf(usd(lang, b.amountUsd, 0), b.ticker)}</p>
       <p className="text-sm text-mute">
         {t.receiptMadeAt} {nyTime(lang, new Date(b.createdAt))}

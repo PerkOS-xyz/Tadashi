@@ -29,6 +29,14 @@ function Bridge() {
   // Counted once per tab; the address itself is never sent.
   useEffect(() => { if (address) track("wallet_connected", { once: "session" }); }, [address]);
   useEffect(() => {
+    // Local development only (removed from production builds): ?demoWallet=<public address> shows the buy panel as that
+    // wallet would see it, and the signature is always "cancelled", so the flow can be checked without moving funds.
+    const demo = process.env.NODE_ENV === "development" ? new URLSearchParams(window.location.search).get("demoWallet") : null;
+    if (demo && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(demo)) {
+      const cancelled = async (): Promise<string> => { await new Promise((ok) => setTimeout(ok, 1500)); throw new Error("User rejected the request (demo)"); };
+      setWalletState({ ready: true, address: demo, connect: () => {}, disconnect: () => {}, signAndSend: cancelled, signTransaction: cancelled });
+      return;
+    }
     setWalletState({
       ready: sdkHasLoaded,
       address,

@@ -110,7 +110,7 @@ The reasons, as the app words them:
 - **No quote right now:** Jupiter didn't answer in time. This is not a fact about the token.
 - **Rules not read right now:** no Solana node answered. Also not a fact about the token; it is shown apart, with "Try again".
 
-**How much of the stock one token is.** Every issuer Tadashi covers designs its token to track one share, and each card says so ("1 token = 1 share of NVDA"). Issuers that pay dividends to holders add them to the balance with a multiplier on the mint (Token-2022 `scaledUiAmountConfig`); Tadashi reads it and shows how much it has added so far ("Dividends are added to your balance: +0.28% so far"). A multiplier scheduled for later counts only once its time has come.
+**How much of the stock one token is.** Every issuer Tadashi covers designs its token to track one share, and each card says so, without pretending the token is the share ("1 token tracks the price of 1 NVDA share. It is not the share itself."). Issuers that pay dividends to holders add them to the balance with a multiplier on the mint (Token-2022 `scaledUiAmountConfig`); Tadashi reads it and shows how much it has added so far ("Dividends are added to your balance: +0.28% so far"). A multiplier scheduled for later counts only once its time has come.
 
 The code is in `App/lib/check.ts` (the check), `App/lib/summary.ts` (the sentence and the three facts, in both languages) and `App/lib/guard.ts` (the data checks).
 
@@ -164,6 +164,9 @@ The browser asks several public Solana nodes at once, because some refuse reques
 The receipt page is `/r/{id}`. A live example on Solana mainnet: https://www.tadashi.app/en/r/a25a4a83ec70
 
 ## Buying (optional)
+
+The buy panel puts what a buyer needs first, before any button: a Solana wallet, the amount in USDC on Solana, and a little SOL for the network fee, each read from the wallet with what is missing and how to get it. Then the purchase is reviewed with a fresh Jupiter price before the wallet opens, and four steps (fresh price, you sign, sent to Solana, receipt) move only on real events. A cancelled signature, a quote that didn't come, a result that couldn't be confirmed and a receipt that couldn't be made each have their own message. "Buy this one" on an issuer's card carries that token into the panel. In local development, `?demoWallet=<public address>` shows the panel as that wallet would see it, with a signature that is always cancelled.
+
 
 Tadashi never holds keys or funds. The server prepares the swap; your wallet signs it.
 
@@ -363,7 +366,7 @@ npm run smoke       # read-only smoke test of the live site
 | `rules.test.ts` | Countries where buying is blocked, the fee range, free-text requests, the registry of 36 tokens |
 | `receipt-summary.test.ts` | The one-line answer the X bot posts: the sentence of the check in both languages, within the length limit, never "lowest" or "best"; what it says when Jupiter doesn't answer |
 | `docs.test.ts` | How it works, Contact, Terms and the API page: the same sections in both languages, the buy fee shown is the one the server runs with, the plans' prices and limits are the ones the server enforces, every API route is documented, the examples are valid JSON, no advice wording, every link goes to a real page |
-| `shares.test.ts` | "1 token = 1 share" and the dividends added to balances, from the mint's multiplier, in both languages and in the API |
+| `shares.test.ts` | "1 token tracks 1 share" and the dividends added to balances, from the mint's multiplier, in both languages and in the API |
 | `without-coingecko.test.ts` | With CoinGecko down: the check is built from the registry, Jupiter's prices and Tadashi's own close; no close rather than a made-up one; the stock list priced from Jupiter; the chart gets no points instead of an error |
 | `api-billing.test.ts` | Paying for a plan in USDC: the payment reference of each key, the Solana Pay link, what the treasury received read from the balances before and after, whole payments only (a cent short is not a payment), 30 days per payment added to the time left, a payment is never counted twice, payments to another wallet, in another token, failed or with another key's reference are ignored, nothing changes when Solana doesn't answer, the Trial limits apply when the paid time is over |
 | `api.test.ts` | The paid API: a call without a key or with a switched-off key is refused; the limits per minute and per month; refused and failed calls are not counted; each customer is counted apart; the estimated close from Tadashi's own samples (and no close rather than a wrong one); the API's check agrees with the page's check; an unread mint is never "no powers"; recent checks are reused and new ones share a budget; the OpenAPI file matches the routes; no API route imports a market-data provider |

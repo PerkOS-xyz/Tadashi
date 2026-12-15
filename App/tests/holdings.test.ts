@@ -5,6 +5,7 @@ const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const NVDAX = "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh";
 const balances = new Map<string, bigint>();
 let asked: string[] = [];
+let lamports: number | null = 12_500_000;
 let controls: Record<string, unknown> | null = { canFreeze: true, canPause: true, canMoveAnyBalance: true, transferHookActive: false, frozenByDefault: false, paused: false };
 
 vi.mock("@/lib/adapters/solana-rpc", () => ({
@@ -14,6 +15,11 @@ vi.mock("@/lib/adapters/solana-rpc", () => ({
     return new Map(balances);
   },
   mintUnits: async () => ({ decimals: 8, multiplier: 1.002 }),
+  rpcRead: async (method: string) => {
+    if (method !== "getBalance") throw new Error(`unexpected ${method}`);
+    if (lamports === null) throw new Error("Solana RPC getBalance: HTTP 429");
+    return { value: lamports };
+  },
   solanaRpc: { controls: async () => controls },
 }));
 vi.mock("@/lib/adapters/jupiter", () => ({ jupiter: { prices: async () => new Map([[NVDAX, { usdPrice: 128 }]]) } }));
@@ -30,7 +36,16 @@ describe("a wallet's stock tokens (lib/holdings.ts)", () => {
     expect(asked).toContain(USDC);
     expect(asked).toContain(NVDAX);
     expect(asked).toHaveLength(37); // 36 stock tokens and USDC
-    expect(h).toEqual({ owner: OWNER, holdings: [], totalUsd: 0, usdc: 25.5 });
+    expect(h).toEqual({ owner: OWNER, holdings: [], totalUsd: 0, usdc: 25.5, sol: 0.0125 });
+  });
+
+  it("reads the SOL a buy needs for the network, and says it doesn't know when no node answered", async () => {
+    balances.clear();
+    lamports = 0;
+    expect((await getHoldings(OWNER, new Date())).sol).toBe(0);
+    lamports = null;
+    expect((await getHoldings(OWNER, new Date())).sol).toBeNull();
+    lamports = 12_500_000;
   });
 
   it("values a holding with the issuer's multiplier and sets it against the estimated close", async () => {

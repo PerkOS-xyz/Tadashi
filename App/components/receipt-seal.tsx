@@ -16,7 +16,7 @@ export function ReceiptSeal({ root, anchored, network, labels }: { root: string;
   useEffect(() => {
     if (reduce) return;
     let frame = 0;
-    const total = 36;
+    const total = 16;
     const start = setTimeout(() => setDone(false), 0);
     const id = setInterval(() => {
       frame += 1;
@@ -27,7 +27,7 @@ export function ReceiptSeal({ root, anchored, network, labels }: { root: string;
         setShown(root);
         setDone(true);
       }
-    }, 28);
+    }, 40);
     return () => {
       clearTimeout(start);
       clearInterval(id);
@@ -39,9 +39,9 @@ export function ReceiptSeal({ root, anchored, network, labels }: { root: string;
       <p className="num min-w-0 flex-1 break-all text-sm">{shown}</p>
       {done && (
         <motion.div
-          initial={reduce ? false : { scale: 1.8, rotate: -18, opacity: 0 }}
+          initial={reduce ? false : { scale: 1.35, rotate: -12, opacity: 0 }}
           animate={{ scale: 1, rotate: -8, opacity: 1 }}
-          transition={{ type: "spring", stiffness: 420, damping: 18 }}
+          transition={{ type: "spring", stiffness: 380, damping: 26 }}
           className="grid h-16 w-16 shrink-0 place-items-center rounded-lg border-2 border-sol-magenta text-sol-magenta shadow-[0_0_28px_-6px_var(--sol-magenta)]"
           title={anchored ? labels.anchored : labels.sealed}
         >

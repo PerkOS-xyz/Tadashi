@@ -13,6 +13,14 @@
   --sol-blue: #03e1ff; /* the outside reference: the real stock */
   --sol-magenta: #dc1fff; /* Tadashi the Auditor: receipts, flags */
   --down: #ff5c7a; /* price moves down (only that) */
+
+  /* Motion. Rule: what is already true stays still; what just became true enters once; what is in progress has one indicator. */
+  --dur-press: 120ms;
+  --dur-state: 160ms;
+  --dur-enter: 260ms;
+  --dur-exit: 140ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --move-sm: 8px;
 }
 
 @theme inline {
@@ -72,8 +80,8 @@ body {
 .live-dot { animation: live 1.6s ease-in-out infinite; }
 @keyframes live { 50% { opacity: 0.35; } }
 
-.rise { animation: rise 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+.rise { animation: rise var(--dur-enter) var(--ease-out) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--move-sm)); } }
 
 @media (prefers-reduced-motion: reduce) {
   .tape, .flash-up, .flash-down, .live-dot, .rise, .skeleton { animation: none; }

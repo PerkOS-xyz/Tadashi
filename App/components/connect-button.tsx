@@ -33,7 +33,7 @@ function Inner({ lang, copy }: { lang: string; copy: ConnectCopy }) {
       <button
         type="button"
         onClick={() => { asked.current = true; connect(); }}
-        className="whitespace-nowrap rounded-md border border-line px-2.5 py-1.5 text-xs text-paper transition-colors duration-150 hover:border-sol-purple/70 sm:px-3 sm:text-sm"
+        className="hidden whitespace-nowrap rounded-md border border-line px-3 py-1.5 text-sm text-paper transition-colors duration-150 hover:border-sol-purple/70 sm:inline-block"
       >
         {copy.connect}
       </button>

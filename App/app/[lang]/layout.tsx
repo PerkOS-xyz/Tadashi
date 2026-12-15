@@ -1,3 +1,4 @@
+import { MotionRoot } from "@/components/motion-root";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Shippori_Mincho, Instrument_Sans, IBM_Plex_Mono } from "next/font/google";
@@ -62,7 +63,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
             </div>
           </div>
         </header>
-        <div className="mx-auto w-full max-w-6xl flex-1 px-5">{children}</div>
+        <div className="mx-auto w-full max-w-6xl flex-1 px-5"><MotionRoot>{children}</MotionRoot></div>
         <footer className="relative mt-20 border-t border-line">
           <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sol-purple/60 to-transparent" aria-hidden />
           <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-5 sm:grid-cols-2 md:grid-cols-[1.4fr_1fr_1fr_1fr]">

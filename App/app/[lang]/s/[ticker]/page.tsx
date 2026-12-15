@@ -21,6 +21,9 @@ import { nextOpen } from "@/lib/market/nyse";
 import { compactUsd, dict, dividendsAddedPct, feePct, gapPhrase, isLang, nyTime, pct, shares, usd, type Lang } from "@/lib/i18n";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
+/** Buying needs the wallet SDK; without it, no "Buy this one" buttons. */
+const walletEnabled = Boolean(process.env.NEXT_PUBLIC_DYNAMIC_ENV_ID);
+
 export function generateStaticParams() {
   return SOLANA_STOCKS.map((s) => ({ ticker: s.ticker }));
 }
@@ -73,8 +76,8 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
       <div className="grid items-start gap-8 lg:grid-cols-[1fr_1.05fr]">
         <div>
           <Link href={`/${lang}`} className="text-sm text-mute hover:text-paper">← {t.back}</Link>
-          <h1 className="mt-4 font-display text-3xl font-bold sm:text-5xl">{t.compareTitle(stock.name)}</h1>
-          <p className="mt-3 max-w-2xl text-mute">{t.compareBody}</p>
+          <h1 className="mt-3 font-display text-2xl font-bold sm:mt-4 sm:text-5xl">{t.compareTitle(stock.name)}</h1>
+          <p className="mt-3 hidden max-w-2xl text-mute sm:block">{t.compareBody}</p>
           <TrackView event="visit_stock" />
           <AmountPicker lang={lang} ticker={stock.ticker} amount={amount} presets={AMOUNTS} labels={{ amountLabel: t.amountLabel, amountCustom: t.amountCustom, amountGo: t.amountGo }} />
         </div>
@@ -86,7 +89,7 @@ async function Compare({ params, searchParams }: Pick<Props, "params" | "searchP
         </div>
       </div>
       {adjusted && <p className="mt-2 text-sm text-mute">{t.amountAdjusted(usd(lang, amount, 0))}</p>}
-      <Suspense key={amount} fallback={<AskingJupiter lang={lang} />}>
+      <Suspense key={amount} fallback={<AskingJupiter lang={lang} amount={amount} />}>
         <CheckBody lang={lang} ticker={stock.ticker} amount={amount} />
       </Suspense>
       <div className="mt-12 lg:hidden">
@@ -193,35 +196,26 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
             />
           )}
         </ol>
-        <div className="mt-5"><ReceiptButton lang={lang} ticker={ticker} amount={amount} /></div>
-        <p className="mt-4 text-xs text-mute">{t.shareThis}</p>
-        <ShareButton
-          className="mt-2"
-          path={path}
-          text={chatText(lang, summary)}
-          waText={chatText(lang, summary)}
-          copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied, wa: t.shareWa, waCopied: t.shareWaCopied }}
-        />
       </section>
 
       {/* One card per issuer, named the way people name them. Tags are facts, never "recommended". */}
       {buyable.length > 0 && (
         <section className="mt-10">
           <ul className="grid gap-3 lg:grid-cols-2">
-            {buyable.map((r) => {
+            {buyable.map((r, i) => {
               const q = r.quote;
               const isBest = best?.mint === r.mint;
               const extra = extraFor.get(r.mint);
               const move = r.controls?.canMoveAnyBalance;
               return (
-                <li key={r.mint} className="rounded-xl border border-line bg-panel/60 p-4">
+                <li key={r.mint} className="rise rounded-xl border border-line bg-panel/60 p-4" style={{ animationDelay: `${260 + Math.min(i, 3) * 50}ms` }}>
                   <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                     <span className="text-base font-medium">{t.theOne(shortIssuer(r.issuer))}</span>
                     <span className="num text-xs text-mute">{r.symbol}</span>
                     {showLowest && isBest && <span className="rounded bg-line px-1.5 py-0.5 text-[11px] text-mute">{t.cheapest}</span>}
                   </p>
                   <p className="mt-2 flex flex-wrap gap-1.5">
-                    <Tag tone="ok">{t.tagBuy}</Tag>
+                    <Tag tone="ok">✓ {t.tagBuy}</Tag>
                     {r.controls && <Tag tone={move ? "warn" : "plain"}>{move ? t.tagMove : t.tagNoMove}</Tag>}
                     {r.mint && isSuspect(guard.flags[r.mint]) && <Tag tone="warn">⚠ {t.flagBadge}</Tag>}
                   </p>
@@ -234,12 +228,25 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
                   {r.mint && guard.flags[r.mint] && <FlagLines lang={lang} flags={guard.flags[r.mint]} />}
                   {controlsLine(r) && <p className="mt-2 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
                   <Details lang={lang} r={r} />
+                  {walletEnabled && r.mint && q.shares && q.costPerShareUsd && (
+                    <a href={`#buy=${r.mint}`} className="mt-3 inline-block rounded-md border border-sol-purple/60 px-3 py-1.5 text-sm text-paper transition-colors hover:bg-sol-purple/15">{t.buyThisOne} →</a>
+                  )}
                 </li>
               );
             })}
           </ul>
         </section>
       )}
+
+      <BuyPanel
+        lang={lang}
+        ticker={ticker}
+        amount={amount}
+        feeBps={feeBps}
+        options={buyable
+          .filter((r) => r.quote.shares && r.quote.costPerShareUsd)
+          .map((r) => ({ symbol: r.symbol, issuer: r.issuer, mint: r.mint as string, shares: r.quote.shares as number, costPerShareUsd: r.quote.costPerShareUsd as number }))}
+      />
 
       {blocked.length > 0 && (
         <section className="mt-8">
@@ -289,15 +296,19 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
 
       <p className="mt-6 max-w-2xl text-xs text-mute">{t.quoteNote(feeBps ? feePct(feeBps) : null)}</p>
 
-      <BuyPanel
-        lang={lang}
-        ticker={ticker}
-        amount={amount}
-        feeBps={feeBps}
-        options={buyable
-          .filter((r) => r.quote.shares && r.quote.costPerShareUsd)
-          .map((r) => ({ symbol: r.symbol, issuer: r.issuer, mint: r.mint as string, shares: r.quote.shares as number, costPerShareUsd: r.quote.costPerShareUsd as number }))}
-      />
+      {/* Saving and sharing come after the answer and the options, not before them. */}
+      <section className="mt-10 max-w-2xl rounded-xl border border-line px-5 py-4">
+        <h3 className="font-medium">{t.saveTitle}</h3>
+        <div className="mt-3"><ReceiptButton lang={lang} ticker={ticker} amount={amount} /></div>
+        <p className="mt-4 text-xs text-mute">{t.shareThis}</p>
+        <ShareButton
+          className="mt-2"
+          path={path}
+          text={chatText(lang, summary)}
+          waText={chatText(lang, summary)}
+          copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied, wa: t.shareWa, waCopied: t.shareWaCopied }}
+        />
+      </section>
 
       <h2 className="mt-14 font-display text-2xl font-bold">{t.detailTitle}</h2>
       <ChecksPanel lang={lang} checks={guard.checks} blocked={blocked.length} quotes={buyable.length} />
@@ -307,7 +318,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
 
 function Fact({ n, q, a, note }: { n: number; q: string; a: string; note?: string }) {
   return (
-    <li className="flex gap-3">
+    <li className="rise flex gap-3" style={{ animationDelay: `${60 + n * 50}ms` }}>
       <span className="num grid h-6 w-6 shrink-0 place-items-center rounded-full border border-sol-purple/50 text-xs text-purple-light" aria-hidden>{n}</span>
       <div>
         <p className="font-medium">{q}</p>
@@ -320,7 +331,7 @@ function Fact({ n, q, a, note }: { n: number; q: string; a: string; note?: strin
 
 function Tag({ tone, children }: { tone: "ok" | "warn" | "stop" | "plain"; children: React.ReactNode }) {
   const cls = {
-    ok: "bg-sol-green/10 text-sol-green",
+    ok: "border border-line text-paper",
     warn: "bg-amber-400/15 text-amber-300",
     stop: "bg-red-400/15 text-red-300",
     plain: "bg-line text-paper",
@@ -488,22 +499,29 @@ function Details({ lang, r }: { lang: Lang; r: CheckData["rows"][number] }) {
 }
 
 /** While the real quotes are on their way: says what is being asked, and to whom. */
-function AskingJupiter({ lang }: { lang: Lang }) {
+function AskingJupiter({ lang, amount }: { lang: Lang; amount: number }) {
   const t = dict(lang);
+  const money = usd(lang, amount, amount < 10 ? 2 : 0);
+  // The three things a check reads, named. They run at once, so there is one indicator and no fake order.
   return (
-    <div className="mt-8 max-w-2xl space-y-3" aria-busy>
-      <div className="beam rounded-xl border border-sol-purple/40 bg-sol-purple/10 px-5 py-4 shadow-[0_0_60px_-24px_var(--sol-purple)]">
-        <p className="flex items-center gap-3 text-sm">
-          <span className="relative flex h-2.5 w-2.5" aria-hidden>
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sol-purple opacity-70" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-sol-purple" />
-          </span>
-          {t.askingJupiter}
+    <div className="mt-8 max-w-2xl" aria-busy role="status">
+      <div className="rounded-xl border border-sol-purple/40 bg-sol-purple/10 px-5 py-4">
+        <p className="flex items-center gap-3 text-sm text-paper">
+          <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-sol-purple/80 border-t-transparent motion-reduce:animate-none" aria-hidden />
+          {t.checkingTitle(money)}
         </p>
-        <p className="mt-1 pl-5 text-xs text-mute">{t.readingChain}</p>
+        <ul className="mt-3 space-y-2">
+          {t.loadingRows(money).map((row) => (
+            <li key={row} className="flex items-baseline justify-between gap-3 text-sm">
+              <span>{row}</span>
+              <span className="num shrink-0 text-xs text-mute">{t.loadingNow}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-xs text-mute">{t.loadingNote}</p>
       </div>
-      {Array.from({ length: 4 }).map((_, i) => (
-        <div key={i} className="skeleton h-14" style={{ animationDelay: `${i * 120}ms` }} />
+      {Array.from({ length: 3 }).map((_, i) => (
+        <div key={i} className="skeleton mt-3 h-14" style={{ animationDelay: `${i * 120}ms` }} />
       ))}
     </div>
   );

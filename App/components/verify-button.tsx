@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { findAnchor, findAnchorViaServer, type AnchorResult } from "@/lib/anchor-verify";
 
 interface Labels { verify: string; ok: string; bad: string; chainOk: string; chainOkServer: string; chainBad: string; chainUnknown: string; chainBusy: string; viewTx: string }
@@ -27,13 +27,19 @@ export function VerifyButton({ text, root, anchor, labels }: { text: string; roo
     }
     setBusy(false);
   };
+  // The check runs by itself when the receipt opens, right after the seal lands; the button repeats it.
+  useEffect(() => {
+    const id = setTimeout(run, 800);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
+  }, []);
   const host = chain?.node ? new URL(chain.node).host : null;
   const txLink = anchor?.url ? <> <a className="text-sol-blue hover:underline" href={anchor.url} target="_blank" rel="noreferrer">{labels.viewTx} ↗</a></> : null;
   return (
     <span className="flex flex-col gap-1">
       <span className="inline-flex flex-wrap items-center gap-3">
         <button type="button" onClick={run} disabled={busy} className="rounded-md border border-sol-magenta/60 px-3 py-1.5 text-sm hover:bg-sol-magenta/10 disabled:opacity-60">{labels.verify}</button>
-        {hash === "ok" && <span className="text-sm text-sol-green">{labels.ok}</span>}
+        {hash === "ok" && <span className="rise text-sm text-sol-green" role="status">{labels.ok}</span>}
         {hash === "bad" && <span className="text-sm text-paper">{labels.bad}</span>}
       </span>
       {busy && anchor && hash && <span className="text-sm text-mute" aria-live="polite">{labels.chainBusy}</span>}
