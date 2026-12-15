@@ -41,9 +41,10 @@ describe("chart store", () => {
     await vi.runAllTimersAsync();
     const r = await run;
     expect(r.limited).toBe(false);
-    expect(calls.findIndex((c) => c.startsWith("1h:"))).toBeGreaterThan(calls.filter((c) => c.startsWith("15m:")).length);
-    expect((await storedSeries("NVDA", 1)).length).toBe(20);
+    expect(calls.findIndex((c) => c.startsWith("1d:"))).toBeGreaterThan(calls.filter((c) => c.startsWith("1h:")).length);
+    expect((await storedSeries("NVDA", 1)).length).toBe(2); // the last day of the hourly series
     expect((await storedSeries("NVDA", 7)).length).toBe(8); // the last 7 days of the hourly series
+    expect((await storedSeries("NVDA", 90)).length).toBe(20);
     calls.length = 0;
     const again = refreshCharts(10_000_000);
     await vi.runAllTimersAsync();
