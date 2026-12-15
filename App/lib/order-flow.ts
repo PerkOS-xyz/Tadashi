@@ -18,7 +18,8 @@ interface CgTrade {
 
 async function tradesOf(mint: string): Promise<CgTrade[]> {
   "use cache";
-  cacheLife({ stale: 20, revalidate: 20, expire: 120 });
+  // Trades are a "what is moving" strip, not a ticker: two minutes is fresh enough and keeps API credits for the checks.
+  cacheLife({ stale: 60, revalidate: 120, expire: 600 });
   const key = process.env.COINGECKO_API_KEY;
   if (!key) return [];
   const res = await fetch(`https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/${mint}/trades`, {

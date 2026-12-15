@@ -28,7 +28,8 @@ export function OrderFlow({ lang, initial, labels }: { lang: string; initial: Tr
       if (Array.isArray(body?.trades) && body.trades.length) setTrades(body.trades.slice(0, 8));
       setNow(Date.now());
     };
-    const a = setInterval(load, 20_000);
+    // Every minute, and only while the page is in front: a tab left open in the background costs no API calls.
+    const a = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60_000);
     const first = setTimeout(() => setNow(Date.now()), 0);
     const b = setInterval(() => setNow(Date.now()), 1_000);
     return () => {

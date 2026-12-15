@@ -28,9 +28,11 @@ interface CgRwa {
 }
 interface CgMarket { id: string; current_price: number | null; total_volume: number | null }
 
+// Cache times are set by what each read is for, to keep within the plan's monthly credits: the versions and their
+// prices change by the minute, the charts don't need to.
 async function listVersions(rwaId: string) {
   "use cache";
-  cacheLife("minutes");
+  cacheLife({ stale: 60, revalidate: 120, expire: 900 });
   const rwa = await cg<CgRwa>(`rwas/${encodeURIComponent(rwaId)}?tokens=true`);
   const tokens = rwa.tokens ?? [];
   const ids = tokens.map((t) => t.id).join(",");
@@ -63,7 +65,7 @@ async function priceAt(coinId: string, atUnix: number): Promise<number | null> {
 /** Aggregate tokenized price history (5-minute points for 1 day, hourly up to 90 days). */
 async function history(rwaId: string, days: 1 | 7 | 30 | 90): Promise<[number, number][]> {
   "use cache";
-  if (days === 1) cacheLife("minutes");
+  if (days === 1) cacheLife({ stale: 300, revalidate: 600, expire: 3600 });
   else cacheLife("hours");
   const d = await cg<{ tokenized_prices?: [number, number][] }>(`rwas/${encodeURIComponent(rwaId)}/market_chart?vs_currency=usd&days=${days}`);
   return d.tokenized_prices ?? [];
@@ -72,7 +74,7 @@ async function history(rwaId: string, days: 1 | 7 | 30 | 90): Promise<[number, n
 /** Price history of one tokenized version (5-minute points for 1 day). */
 async function tokenHistory(coinId: string, days: 1 | 7): Promise<[number, number][]> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife({ stale: 300, revalidate: 600, expire: 3600 });
   const d = await cg<{ prices?: [number, number][] }>(`coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=${days}`);
   return d.prices ?? [];
 }
