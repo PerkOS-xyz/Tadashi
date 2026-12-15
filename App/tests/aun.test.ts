@@ -37,3 +37,20 @@ describe("what Aun understands (lib/aun/understand.ts)", () => {
     expect(understand("", "es").ask).toBe("help");
   });
 });
+
+import { toPcm16Base64 } from "@/lib/aun/voice";
+
+// The microphone's audio, as ElevenLabs Scribe takes it: 16-bit PCM at 16 kHz, base64.
+describe("microphone audio for Scribe (lib/aun/voice.ts)", () => {
+  it("downsamples to 16 kHz and writes signed 16-bit samples", () => {
+    const at48k = new Float32Array(480).fill(0.5); // 10 ms at 48 kHz
+    const bytes = Uint8Array.from(atob(toPcm16Base64(at48k, 48000)), (c) => c.charCodeAt(0));
+    expect(bytes.length).toBe(160 * 2); // 10 ms at 16 kHz
+    expect(new Int16Array(bytes.buffer)[0]).toBe(Math.trunc(0.5 * 0x7fff));
+  });
+  it("clips loud samples instead of wrapping around", () => {
+    const loud = Float32Array.from([2, -2, 2, -2]);
+    const out = new Int16Array(Uint8Array.from(atob(toPcm16Base64(loud, 16000)), (c) => c.charCodeAt(0)).buffer);
+    expect([...out]).toEqual([32767, -32768, 32767, -32768]);
+  });
+});

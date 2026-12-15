@@ -13,6 +13,7 @@
     "api-keys": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file=.env.local scripts/api-keys.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@dynamic-labs/sdk-react-core": "^5.23.1",
     "@dynamic-labs/solana": "^5.23.1",
     "@number-flow/react": "^0.6.2",

@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { track } from "@/components/track";
-import { browserEars, browserVoice } from "@/lib/aun/voice";
+import { browserEars, browserVoice, elevenEars, elevenVoice, unlockAudio, type Ears, type Voice } from "@/lib/aun/voice";
 import { dict, LOCALE, type Lang } from "@/lib/i18n";
 import { parseRemembered, WALLET_KEY } from "@/lib/wallet-diff";
 import { useWallet } from "@/lib/wallet-store";
@@ -23,8 +23,15 @@ export function Aun({ lang }: { lang: Lang }) {
   const path = usePathname() ?? "";
   const search = useSearchParams();
   const wallet = useWallet();
-  const ears = useMemo(() => browserEars(), []);
-  const voice = useMemo(() => browserVoice(), []);
+  // ElevenLabs when the server has it on, the browser's own speech otherwise (and as fallback inside ElevenLabs's).
+  const [provider, setProvider] = useState<"browser" | "elevenlabs">("browser");
+  const ears: Ears = useMemo(() => (provider === "elevenlabs" ? elevenEars(browserEars()) : browserEars()), [provider]);
+  const voice: Voice = useMemo(() => (provider === "elevenlabs" ? elevenVoice(browserVoice()) : browserVoice()), [provider]);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/aun/config").then((r) => r.json()).then((c) => { if (live && c?.voice === "elevenlabs") setProvider("elevenlabs"); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<State>("idle");
   const [heard, setHeard] = useState("");
@@ -54,7 +61,8 @@ export function Aun({ lang }: { lang: Lang }) {
     setHeard(""); setState("thinking");
     let owner = wallet.address;
     if (!owner) { try { owner = parseRemembered(localStorage.getItem(WALLET_KEY))?.address ?? null; } catch { owner = null; } }
-    const r = await fetch("/api/aun", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: q, lang, ticker, amount, owner }) })
+    const history = lines.filter((l) => l.text !== t.aunHello).slice(-6);
+    const r = await fetch("/api/aun", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: q, lang, ticker, amount, owner, history }) })
       .then((x) => (x.ok ? x.json() : null)).catch(() => null);
     const reply: string = r?.text ?? t.verifyUnread;
     setLines((l) => [...l, { who: "aun", text: reply }]);
@@ -67,6 +75,7 @@ export function Aun({ lang }: { lang: Lang }) {
   };
 
   const listen = () => {
+    unlockAudio();
     stop.current();
     if (state === "listening") { setState("idle"); return; }
     setHeard(""); setState("listening");
@@ -121,7 +130,7 @@ export function Aun({ lang }: { lang: Lang }) {
               <div ref={end} />
             </div>
 
-            <form onSubmit={(e) => { e.preventDefault(); const q = draft; setDraft(""); void ask(q); }} className="flex items-center gap-2 border-t border-line p-3">
+            <form onSubmit={(e) => { e.preventDefault(); unlockAudio(); const q = draft; setDraft(""); void ask(q); }} className="flex items-center gap-2 border-t border-line p-3">
               {ears.supported && (
                 <button type="button" onClick={listen} aria-pressed={state === "listening"} aria-label={t.aunMic}
                   className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg transition-colors ${state === "listening" ? "bg-sol-green text-ink" : "bg-sol-purple text-white hover:opacity-90"}`}>

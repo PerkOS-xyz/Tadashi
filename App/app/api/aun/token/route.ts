@@ -1,0 +1,12 @@
+import { connection } from "next/server";
+import { elevenConfigured, scribeToken } from "@/lib/aun/eleven";
+import { allow } from "@/lib/rate";
+
+/** A single-use token so this browser can stream its microphone to ElevenLabs Scribe for one question. */
+export async function POST(req: Request) {
+  await connection();
+  if (!elevenConfigured()) return Response.json({ error: "voice-off" }, { status: 503 });
+  if (!allow(req, "aun-token", 12)) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  const token = await scribeToken();
+  return token ? Response.json({ token }, { headers: { "cache-control": "no-store" } }) : Response.json({ error: "ElevenLabs didn't answer" }, { status: 502 });
+}
