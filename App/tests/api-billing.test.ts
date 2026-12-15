@@ -49,7 +49,7 @@ vi.mock("@/lib/adapters/solana-rpc", () => ({
 }));
 
 const { base58, chainPayments, extendPaidUntil, isAddress, monthsFor, payReference, solanaPayUrl, tokenReceived, toUsd } = await import("@/lib/api/pay");
-const { billingInfo, confirmPayment, paidKey, PAYMENTS_LIST, treasuryWallet } = await import("@/lib/api/billing");
+const { billingInfo, confirmPayment, paidKey, PAYMENTS_LIST, TREASURY_WALLET, treasuryWallet } = await import("@/lib/api/billing");
 const { ApiError, identify, withApiKey } = await import("@/lib/api/gate");
 const { keyRedisKey, paidTimeOver, parseRecord, planInForce } = await import("@/lib/api/keys");
 const { PLANS } = await import("@/lib/api/plans");
@@ -200,11 +200,20 @@ describe("paying for a plan (lib/api/billing.ts)", () => {
     expect(info).toMatchObject({ plan: "trial", paidUntil: null, paidTimeOver: false, limitsInForce: "trial" });
   });
 
-  it("is off, and says so, when the treasury wallet is not configured or is not an address", async () => {
+  it("pays PerkOS's treasury wallet unless another one is configured", () => {
+    delete process.env.TADASHI_TREASURY_WALLET;
+    expect(treasuryWallet()).toBe("4uremahnJMbAiKJZV5zmftaYhjc78hX2jcGvtPqh2txv");
+    expect(new PublicKey(TREASURY_WALLET).toBase58()).toBe(TREASURY_WALLET);
+    process.env.TADASHI_TREASURY_WALLET = "";
+    expect(treasuryWallet()).toBe(TREASURY_WALLET);
+    process.env.TADASHI_TREASURY_WALLET = TREASURY;
+    expect(treasuryWallet()).toBe(TREASURY);
+  });
+
+  it("is off, and says so, when the configured treasury is not an address (\"off\", a typo)", async () => {
     const k = addKey("trial");
-    for (const bad of [undefined, "", "not-an-address", "0x52908400098527886E0F7030069857D2E4169EE7"]) {
-      if (bad === undefined) delete process.env.TADASHI_TREASURY_WALLET;
-      else process.env.TADASHI_TREASURY_WALLET = bad;
+    for (const bad of ["off", "not-an-address", "0x52908400098527886E0F7030069857D2E4169EE7"]) {
+      process.env.TADASHI_TREASURY_WALLET = bad;
       expect(treasuryWallet()).toBeNull();
       expect(billingInfo(await ctxOf(k.raw)).pay).toMatchObject({ on: false });
       await expect(confirmPayment(await ctxOf(k.raw), "starter")).rejects.toMatchObject({ code: "payments-off" });

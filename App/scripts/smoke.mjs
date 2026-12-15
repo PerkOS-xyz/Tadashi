@@ -212,7 +212,7 @@ await section("The paid API (/api/v1)", async () => {
   check(list.status === 200 && list.data?.count >= 30 && list.data.tokens.some((t) => t.access === "issuer-approval"), "the token list with its rules", `${list.data?.count} tokens, ${list.data?.unread} unread`);
   const bill = await json("/api/v1/billing", auth);
   if (bill.status !== 200) fail("how to pay", `HTTP ${bill.status}`);
-  else if (!bill.data.pay?.on) warn("how to pay", "paying from the API is off: TADASHI_TREASURY_WALLET is not set");
+  else if (!bill.data.pay?.on) warn("how to pay", "paying from the API is switched off (TADASHI_TREASURY_WALLET is not an address)");
   else {
     const p = bill.data.pay;
     const links = (p.plans ?? []).every((x) => x.solanaPay.startsWith(`solana:${p.recipient}?amount=${x.priceUsd}&spl-token=${p.mint}&reference=${p.reference}`));

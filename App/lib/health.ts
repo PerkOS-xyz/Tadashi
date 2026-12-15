@@ -96,6 +96,7 @@ export async function runHealth() {
     timed(async () => {
       const treasury = treasuryWallet();
       if (!treasury) return { level: "ok", code: "off" };
+      // Without a USDC account on the treasury, a Solana Pay link can't send it USDC. Anyone sending it a first USDC creates it.
       const accounts = await rpcRead<{ value?: unknown[] }>("getTokenAccountsByOwner", [treasury, { mint: USDC_MAINNET }, { encoding: "jsonParsed" }]);
       return accounts?.value?.length ? { level: "ok", code: "ok" } : { level: "warn", code: "no-usdc-account" };
     }),
