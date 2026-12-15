@@ -3,7 +3,7 @@ import "server-only";
 // Solana; prices (wallet only) from Jupiter. No third-party market data.
 import { jupiter } from "@/lib/adapters/jupiter";
 import { mintUnits, rawBalances, solanaRpc } from "@/lib/adapters/solana-rpc";
-import { issuerPowers, mintRules } from "@/lib/api/check";
+import { issuerPowers, mintRules, tracksOf } from "@/lib/api/check";
 import type { MintControls } from "@/lib/core/types";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
@@ -27,6 +27,7 @@ export function tokenRow(mint: string, c: MintControls | null) {
     access: accessOf(c),
     issuerCan: issuerPowers(c),
     rules: mintRules(c),
+    tracks: tracksOf(c),
   };
 }
 

@@ -29,7 +29,8 @@ export interface StockSnapshot {
   reference: CloseReference | null;
   /** Versions tradable on Solana, each with its gap to the reference (percent). */
   solanaVersions: (StockVersion & { gapPct: number | null; tradable: boolean })[];
-  source: "CoinGecko";
+  /** Where the listed prices and the close came from: CoinGecko, or Tadashi's own (Jupiter prices and its close sample) when CoinGecko can't answer. */
+  source: "CoinGecko" | "Tadashi";
   asOf: string;
 }
 
@@ -96,6 +97,11 @@ export interface MintControls {
   canMoveAnyBalance: boolean; // permanent delegate
   canPause: boolean;
   transferHookActive: boolean;
+  /**
+   * The issuer's scaled-UI multiplier in force: how much the balances it shows have grown since launch, mostly
+   * dividends added to each holder's balance (1.0028 = +0.28%). Null when the mint has no such adjustment.
+   */
+  balanceMultiplier?: number | null;
 }
 
 /** Port: reads mint controls from a Solana RPC. */

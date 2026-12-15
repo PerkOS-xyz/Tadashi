@@ -110,6 +110,8 @@ The reasons, as the app words them:
 - **No quote right now:** Jupiter didn't answer in time. This is not a fact about the token.
 - **Rules not read right now:** no Solana node answered. Also not a fact about the token; it is shown apart, with "Try again".
 
+**How much of the stock one token is.** Every issuer Tadashi covers designs its token to track one share, and each card says so ("1 token = 1 share of NVDA"). Issuers that pay dividends to holders add them to the balance with a multiplier on the mint (Token-2022 `scaledUiAmountConfig`); Tadashi reads it and shows how much it has added so far ("Dividends are added to your balance: +0.28% so far"). A multiplier scheduled for later counts only once its time has come.
+
 The code is in `App/lib/check.ts` (the check), `App/lib/summary.ts` (the sentence and the three facts, in both languages) and `App/lib/guard.ts` (the data checks).
 
 ## How the "last close" is measured
@@ -239,6 +241,8 @@ CoinGecko is where Tadashi learns which tokens exist for each stock and what the
 
 All calls run on the server (`App/lib/adapters/coingecko.ts`, `App/lib/order-flow.ts`) with responses cached; the key never reaches the browser. The checks, the labels and the estimated close are Tadashi's own calculations, not CoinGecko ratings.
 
+**When CoinGecko can't answer** (an outage, or a key that ran out), the check keeps working from Tadashi's own sources: the token list from its registry, each token's price from Jupiter, and the estimated close from the samples Tadashi takes at the NYSE close (`ownSnapshot` in `App/lib/snapshot.ts`). The stock list shows each stock at the median of its tokens on Jupiter, and the chart says it isn't available instead of waiting. Only the price history and the 24-hour moves need CoinGecko.
+
 ## How Solana is used
 
 | What | How |
@@ -359,6 +363,8 @@ npm run smoke       # read-only smoke test of the live site
 | `rules.test.ts` | Countries where buying is blocked, the fee range, free-text requests, the registry of 36 tokens |
 | `receipt-summary.test.ts` | The one-line answer the X bot posts: the sentence of the check in both languages, within the length limit, never "lowest" or "best"; what it says when Jupiter doesn't answer |
 | `docs.test.ts` | How it works, Contact, Terms and the API page: the same sections in both languages, the buy fee shown is the one the server runs with, the plans' prices and limits are the ones the server enforces, every API route is documented, the examples are valid JSON, no advice wording, every link goes to a real page |
+| `shares.test.ts` | "1 token = 1 share" and the dividends added to balances, from the mint's multiplier, in both languages and in the API |
+| `without-coingecko.test.ts` | With CoinGecko down: the check is built from the registry, Jupiter's prices and Tadashi's own close; no close rather than a made-up one; the stock list priced from Jupiter; the chart gets no points instead of an error |
 | `api-billing.test.ts` | Paying for a plan in USDC: the payment reference of each key, the Solana Pay link, what the treasury received read from the balances before and after, whole payments only (a cent short is not a payment), 30 days per payment added to the time left, a payment is never counted twice, payments to another wallet, in another token, failed or with another key's reference are ignored, nothing changes when Solana doesn't answer, the Trial limits apply when the paid time is over |
 | `api.test.ts` | The paid API: a call without a key or with a switched-off key is refused; the limits per minute and per month; refused and failed calls are not counted; each customer is counted apart; the estimated close from Tadashi's own samples (and no close rather than a wrong one); the API's check agrees with the page's check; an unread mint is never "no powers"; recent checks are reused and new ones share a budget; the OpenAPI file matches the routes; no API route imports a market-data provider |
 
@@ -370,11 +376,10 @@ node scripts/smoke.mjs http://localhost:3000   # a local server
 node scripts/smoke.mjs --receipt               # also creates one real receipt and verifies it
 ```
 
-**On every push**, GitHub Actions runs lint, types and the unit tests (`.github/workflows/test.yml`). A second workflow reads `/api/health` on the live site every 15 minutes (`.github/workflows/health.yml`).
+**On every push**, GitHub Actions runs lint, types and the unit tests (`.github/workflows/test.yml`). A second workflow reads `/api/health` on the live site (`.github/workflows/health.yml`) and fails when anything is not ok, which notifies the account that last edited its schedule. It is set to run every 15 minutes, but GitHub runs scheduled workflows when it has room: in practice a few times a day. `/api/health` answers HTTP 503 when something is down, so any uptime monitor pointed at it gives faster alerts.
 
 ## What's next
 
-- "1 token = X shares" as a visible line, after dividends and splits.
 - Receipts and pay-per-call access for the API.
 - The X bot answering with the share card.
 

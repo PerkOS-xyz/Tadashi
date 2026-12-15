@@ -1,6 +1,7 @@
 import "server-only";
 // The market board: every tracked stock with its price, move, sparkline and the lowest total cost at $500.
 import { coingecko } from "@/lib/adapters/coingecko";
+import { jupiter } from "@/lib/adapters/jupiter";
 import { marketState, nextOpen } from "@/lib/market/nyse";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
@@ -9,6 +10,13 @@ function downsample(points: [number, number][], n: number): [number, number][] {
   if (points.length <= n) return points;
   const step = (points.length - 1) / (n - 1);
   return Array.from({ length: n }, (_, i) => points[Math.round(i * step)]);
+}
+
+function median(xs: number[]): number | null {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
 export interface BoardRow {
@@ -41,15 +49,27 @@ export async function getBoard(now: Date) {
       };
     }),
   );
+  // CoinGecko didn't answer for some stocks: their price is the median of their tokens on Jupiter. No move or sparkline then.
+  const missing = rows.filter((r) => r.price == null);
+  if (missing.length) {
+    const stocks = SOLANA_STOCKS.filter((s) => missing.some((r) => r.ticker === s.ticker));
+    const prices = await jupiter.prices(stocks.flatMap((s) => s.versions.map((v) => v.mint))).catch(() => null);
+    if (prices) {
+      for (const r of missing) {
+        const s = stocks.find((x) => x.ticker === r.ticker)!;
+        r.price = median(s.versions.map((v) => prices.get(v.mint)?.usdPrice).filter((p): p is number => p != null && p > 0));
+      }
+    }
+  }
   const { status, lastClose } = marketState(now);
   return { asOf: now.toISOString(), market: { status, lastClose: lastClose.toISOString(), nextOpen: nextOpen(now).toISOString() }, rows };
 }
 
 export type Board = Awaited<ReturnType<typeof getBoard>>;
 
-/** Full history for the featured chart. */
+/** Full history for the featured chart. Empty when CoinGecko can't answer: the chart then says so instead of waiting. */
 export async function getSeries(ticker: string, days: 1 | 7 | 30 | 90) {
   const s = SOLANA_STOCKS.find((x) => x.ticker === ticker);
   if (!s) return [];
-  return downsample(await coingecko.history(s.rwaId, days), 160);
+  return downsample(await coingecko.history(s.rwaId, days).catch(() => [] as [number, number][]), 160);
 }

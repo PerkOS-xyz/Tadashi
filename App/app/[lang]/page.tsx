@@ -165,7 +165,7 @@ async function Featured({ lang }: { lang: Lang }) {
       tickers={tickers}
       names={Object.fromEntries(SOLANA_STOCKS.map((s) => [s.ticker, s.name]))}
       nextOpen={nyTime(lang, nextOpen(now))}
-      copy={{ estClose: t.estCloseShort, check: t.checkTicker, ranges: t.ranges, loading: t.loading, kicker: t.featuredKicker, vsEstClose: t.vsEstClose, nextOpen: t.nextOpen }}
+      copy={{ estClose: t.estCloseShort, check: t.checkTicker, ranges: t.ranges, loading: t.loading, unavailable: t.chartUnavailable, kicker: t.featuredKicker, vsEstClose: t.vsEstClose, nextOpen: t.nextOpen }}
     />
   );
 }

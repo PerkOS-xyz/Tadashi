@@ -27,6 +27,8 @@ export interface ApiToken {
   /** What the mint lets the issuer do. Null when the mint could not be read: never taken for "nothing". */
   issuerCan: { freeze: boolean; pause: boolean; moveOutOfWallet: boolean } | null;
   rules: { newHoldersStartFrozen: boolean; transfersPaused: boolean; transferHook: boolean } | null;
+  /** How much of the real stock one token is: one share, by every covered issuer's design; and the dividend adjustment read on the mint. */
+  tracks: Tracks;
   quote: { shares: number; costPerShareUsd: number; priceImpactPct: number | null; route: string[]; feeBps: number | null } | null;
   gapVsEstimatedClosePct: number | null;
   flags: Flag[];
@@ -48,6 +50,13 @@ export interface ApiCheckData {
   summary: Summary;
 }
 
+export interface Tracks {
+  sharesPerToken: 1;
+  /** The issuer's balance multiplier in force (1.0028 = dividends have added 0.28% to balances). Null without one, or when the mint could not be read. */
+  balanceMultiplier: number | null;
+}
+export const tracksOf = (c: MintControls | null): Tracks => ({ sharesPerToken: 1, balanceMultiplier: c?.balanceMultiplier ?? null });
+
 export const issuerPowers = (c: MintControls | null) => (c ? { freeze: c.canFreeze, pause: c.canPause, moveOutOfWallet: c.canMoveAnyBalance } : null);
 export const mintRules = (c: MintControls | null) => (c ? { newHoldersStartFrozen: c.frozenByDefault, transfersPaused: c.paused, transferHook: c.transferHookActive } : null);
 
@@ -65,6 +74,7 @@ export function judgeToken(v: { mint: string; symbol: string; issuer: string }, 
     reason,
     issuerCan: issuerPowers(controls),
     rules: mintRules(controls),
+    tracks: tracksOf(controls),
     quote: canBuy ? { shares: quote.shares as number, costPerShareUsd: quote.costPerShareUsd as number, priceImpactPct: quote.priceImpactPct, route: quote.route, feeBps: quote.feeBps ?? null } : null,
     gapVsEstimatedClosePct: canBuy && closeUsd ? ((quote.costPerShareUsd as number) / closeUsd - 1) * 100 : null,
     flags: [],

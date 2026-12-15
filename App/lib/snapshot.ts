@@ -1,7 +1,10 @@
 import "server-only";
 // Builds a StockSnapshot from any TokenizedStockSource.
 import { cacheLife } from "next/cache";
+import { jupiter } from "@/lib/adapters/jupiter";
+import { ownClose } from "@/lib/api/check";
 import type { CloseReference, StockSnapshot, TokenizedStockSource } from "@/lib/core/types";
+import type { RegistryStock } from "@/lib/registry/solana-versions";
 import { marketState } from "@/lib/market/nyse";
 import { STOCK_SOURCES } from "@/lib/sources";
 
@@ -37,6 +40,36 @@ async function closeReference(sourceName: string, rwaId: string, closeUnix: numb
     method: "median-of-tokens-at-close",
     sampleSize: closes.length,
   };
+}
+
+/**
+ * The same snapshot without CoinGecko: Tadashi's registry, Jupiter's prices and Tadashi's own close sample.
+ * Used when CoinGecko can't answer (an outage, or a key that ran out), so a check never depends on one data provider.
+ * No 24-hour volume here: a token counts as tradable when Jupiter sees enough liquidity for it.
+ */
+export async function ownSnapshot(stock: RegistryStock, now: Date): Promise<StockSnapshot> {
+  const [prices, close] = await Promise.all([jupiter.prices(stock.versions.map((v) => v.mint)), ownClose(stock.ticker, now).catch(() => null)]);
+  const { status } = marketState(now);
+  const reference: CloseReference | null = close
+    ? { closeAt: close.closeAt, priceUsd: close.priceUsd, method: "median-of-tokens-at-close", sampleSize: close.sampleSize }
+    : null;
+  const solanaVersions = stock.versions
+    .map((v) => {
+      const p = prices.get(v.mint);
+      const priceUsd = p?.usdPrice ?? null;
+      return {
+        coinId: v.coingeckoId,
+        symbol: v.symbol,
+        issuer: v.issuer,
+        mint: v.mint,
+        priceUsd,
+        volume24hUsd: null,
+        tradable: (p?.liquidityUsd ?? 0) >= MIN_VOLUME_USD,
+        gapPct: reference && priceUsd ? (priceUsd / reference.priceUsd - 1) * 100 : null,
+      };
+    })
+    .sort((a, b) => Number(b.tradable) - Number(a.tradable));
+  return { rwaId: stock.rwaId, name: stock.name, symbol: stock.ticker, market: status, reference, solanaVersions, source: "Tadashi", asOf: now.toISOString() };
 }
 
 export async function getStockSnapshot(source: TokenizedStockSource, rwaId: string, now: Date): Promise<StockSnapshot> {

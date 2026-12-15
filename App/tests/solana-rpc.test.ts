@@ -50,8 +50,24 @@ describe("reading Solana (lib/adapters/solana-rpc.ts)", () => {
       ]))],
     };
     expect(await solanaRpc.controls("mint-approved")).toEqual({
-      mint: "mint-approved", frozenByDefault: true, paused: false, canFreeze: true, canMoveAnyBalance: true, canPause: true, transferHookActive: false,
+      mint: "mint-approved", frozenByDefault: true, paused: false, canFreeze: true, canMoveAnyBalance: true, canPause: true, transferHookActive: false, balanceMultiplier: null,
     });
+  });
+
+  it("reads the issuer's balance multiplier (dividends added to balances), and a scheduled new one once its time has come", async () => {
+    const scaled = (state: object) => json(mint([{ extension: "scaledUiAmountConfig", state }]));
+    const past = Math.floor(Date.now() / 1000) - 3600;
+    const future = Math.floor(Date.now() / 1000) + 3600;
+    answers = {
+      [MAIN]: [
+        scaled.bind(null, { multiplier: "1.0017", newMultiplier: "1.0028", newMultiplierEffectiveTimestamp: past }),
+        scaled.bind(null, { multiplier: "1.0017", newMultiplier: "1.0028", newMultiplierEffectiveTimestamp: future }),
+        scaled.bind(null, { multiplier: "1", newMultiplier: "1", newMultiplierEffectiveTimestamp: 0 }),
+      ],
+    };
+    expect((await solanaRpc.controls("mint-scaled-a"))?.balanceMultiplier).toBe(1.0028);
+    expect((await solanaRpc.controls("mint-scaled-b"))?.balanceMultiplier).toBe(1.0017);
+    expect((await solanaRpc.controls("mint-scaled-c"))?.balanceMultiplier).toBe(1);
   });
 
   it("a mint without those extensions has no such powers", async () => {

@@ -48,18 +48,24 @@ async function mintInfo(mint: string): Promise<MintInfo | null> {
   return result.value?.data?.parsed?.info ?? null;
 }
 
+/** The scaled-UI multiplier in force now (a scheduled new one counts once its time has come), or null without one. */
+function scaledMultiplier(info: MintInfo): number | null {
+  const cfg = info.extensions?.find((e) => e.extension === "scaledUiAmountConfig")?.state as
+    | { multiplier?: string; newMultiplier?: string; newMultiplierEffectiveTimestamp?: number }
+    | undefined;
+  if (!cfg) return null;
+  let multiplier = cfg.multiplier ? Number(cfg.multiplier) : 1;
+  if (cfg.newMultiplier && cfg.newMultiplierEffectiveTimestamp && Date.now() / 1000 >= cfg.newMultiplierEffectiveTimestamp) {
+    multiplier = Number(cfg.newMultiplier);
+  }
+  return Number.isFinite(multiplier) && multiplier > 0 ? multiplier : null;
+}
+
 /** Decimals and the scaled-UI multiplier in force now: what turns a raw amount into what a wallet shows. */
 export async function mintUnits(mint: string): Promise<{ decimals: number; multiplier: number } | null> {
   const info = await mintInfo(mint);
   if (!info) return null;
-  const cfg = info.extensions?.find((e) => e.extension === "scaledUiAmountConfig")?.state as
-    | { multiplier?: string; newMultiplier?: string; newMultiplierEffectiveTimestamp?: number }
-    | undefined;
-  let multiplier = cfg?.multiplier ? Number(cfg.multiplier) : 1;
-  if (cfg?.newMultiplier && cfg.newMultiplierEffectiveTimestamp && Date.now() / 1000 >= cfg.newMultiplierEffectiveTimestamp) {
-    multiplier = Number(cfg.newMultiplier);
-  }
-  return { decimals: info.decimals, multiplier };
+  return { decimals: info.decimals, multiplier: scaledMultiplier(info) ?? 1 };
 }
 
 async function controls(mint: string): Promise<MintControls | null> {
@@ -75,6 +81,7 @@ async function controls(mint: string): Promise<MintControls | null> {
     canMoveAnyBalance: Boolean(ext("permanentDelegate")?.delegate),
     canPause: Boolean(ext("pausableConfig")),
     transferHookActive: Boolean(hook?.programId),
+    balanceMultiplier: scaledMultiplier(info),
   };
 }
 

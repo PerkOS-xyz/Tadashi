@@ -13,7 +13,7 @@ export function FeaturedChart(props: {
   ticker: string;
   initial: [number, number][];
   estCloses: Record<string, number | null>;
-  copy: { estClose: string; check: string; ranges: Record<Range, string>; loading: string; kicker: string; vsEstClose: string; nextOpen: string };
+  copy: { estClose: string; check: string; ranges: Record<Range, string>; loading: string; unavailable: string; kicker: string; vsEstClose: string; nextOpen: string };
   tickers: string[];
   names: Record<string, string>;
   nextOpen: string;
@@ -90,7 +90,7 @@ export function FeaturedChart(props: {
             )}
           </p>
           <p className={`num text-sm ${change == null ? "text-mute" : change >= 0 ? "text-sol-green" : "text-down"}`}>
-            {change != null ? (change >= 0 ? "▲ +" : "▼ ") + change.toFixed(2) + "% · " + copy.ranges[range] : copy.loading}
+            {change != null ? (change >= 0 ? "▲ +" : "▼ ") + change.toFixed(2) + "% · " + copy.ranges[range] : points && points.length < 2 ? copy.unavailable : copy.loading}
           </p>
         </div>
         <div className="flex rounded-md border border-line p-0.5 text-xs">

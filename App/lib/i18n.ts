@@ -19,6 +19,7 @@ const en = {
   openNote: "While the market is open, tokens track the stock closely.",
   colVsClose: "vs. last close",
   loading: "Reading prices…",
+  chartUnavailable: "The chart isn't available right now. The check below still works.",
   errorPrices: "Prices didn't load right now. Try again in a minute.",
   compareTitle: (s: string) => `${s} on Solana: check it before you buy`,
   compareBody: "Several issuers sell a token of this stock on Solana. This is what we found right now.",
@@ -273,6 +274,8 @@ const en = {
   tagMove: "Issuer can move it out of your wallet",
   tagNoMove: "Issuer can't move it out of your wallet",
   cardLine: (n: string, cost: string) => `You get ${n} shares · ${cost} per share, all-in`,
+  oneShare: (ticker: string) => `1 token = 1 share of ${ticker}`,
+  dividendsAdded: (pct: string) => `Dividends are added to your balance: +${pct} so far`,
   noQuoteTitle: "We couldn't check these right now",
   detailTitle: "More detail",
   shareWa: "Copy for WhatsApp",
@@ -304,6 +307,7 @@ const es: Dict = {
   openNote: "Con la bolsa abierta, los tokens siguen de cerca a la acción.",
   colVsClose: "vs. último cierre",
   loading: "Leyendo precios…",
+  chartUnavailable: "El gráfico no está disponible ahora. La revisión de abajo funciona igual.",
   errorPrices: "Los precios no cargaron. Intenta de nuevo en un minuto.",
   compareTitle: (s: string) => `${s} en Solana: revísala antes de comprar`,
   compareBody: "Varios emisores venden un token de esta acción en Solana. Esto es lo que encontramos ahora.",
@@ -558,6 +562,8 @@ const es: Dict = {
   tagMove: "El emisor puede sacarlo de tu wallet",
   tagNoMove: "El emisor no puede sacarlo de tu wallet",
   cardLine: (n: string, cost: string) => `Recibes ${n} acciones · ${cost} por acción, todo incluido`,
+  oneShare: (ticker: string) => `1 token = 1 acción de ${ticker}`,
+  dividendsAdded: (pct: string) => `Los dividendos se suman a tu saldo: +${pct} hasta hoy`,
   noQuoteTitle: "No pudimos revisarlos ahora",
   detailTitle: "Más detalle",
   shareWa: "Copiar para WhatsApp",
@@ -585,6 +591,13 @@ export function compactUsd(lang: Lang, n: number) {
 
 /** 50 → "0.5%", 125 → "1.25%" */
 export const feePct = (bps: number) => `${(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
+
+/** "0.28%" (or "0,28%") from a balance multiplier of 1.0028; null when there is no adjustment, or none yet. */
+export function dividendsAddedPct(lang: Lang, multiplier: number | null | undefined): string | null {
+  if (!multiplier || multiplier <= 1.00005) return null;
+  const n = (multiplier - 1) * 100;
+  return `${n.toLocaleString(lang === "es" ? "es" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+}
 
 export function pct(n: number) {
   const s = Math.abs(n).toFixed(1);

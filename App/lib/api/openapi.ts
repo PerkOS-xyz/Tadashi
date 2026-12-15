@@ -189,6 +189,14 @@ export function openApiSpec() {
           ...nullable({ type: "object", properties: { freeze: bool, pause: bool, moveOutOfWallet: bool } }),
         },
         Rules: nullable({ type: "object", properties: { newHoldersStartFrozen: bool, transfersPaused: bool, transferHook: bool } }),
+        Tracks: {
+          type: "object",
+          description: "How much of the real stock one token is. Every covered issuer designs its token to track one share. Issuers that add dividends to holders' balances do it with a multiplier on the mint.",
+          properties: {
+            sharesPerToken: { type: "number", enum: [1] },
+            balanceMultiplier: nullable({ ...num, description: "The multiplier in force, read on the mint: 1.0028 means dividends have added 0.28% to balances. Null when the token has none, or when the mint could not be read." }),
+          },
+        },
         Token: {
           type: "object",
           properties: {
@@ -196,6 +204,7 @@ export function openApiSpec() {
             access: { type: "string", enum: ["open", "issuer-approval", "paused", "unknown"], description: "By the mint's rules alone: open (any wallet can hold it), issuer-approval (only wallets the issuer approved), paused, unknown (not read now)." },
             issuerCan: ref("IssuerCan"),
             rules: ref("Rules"),
+            tracks: ref("Tracks"),
           },
         },
         CheckToken: {
@@ -206,6 +215,7 @@ export function openApiSpec() {
             reason: nullable({ type: "string", enum: ["issuer-approval", "paused", "rules-unread", "quote-unavailable", "no-route"], description: "Why not. rules-unread and quote-unavailable mean Tadashi could not find out now; they say nothing about the token." }),
             issuerCan: ref("IssuerCan"),
             rules: ref("Rules"),
+            tracks: ref("Tracks"),
             quote: nullable({
               type: "object",
               description: "A Jupiter quote for this amount, without Tadashi's buy fee. Jupiter's own fees are inside the price.",

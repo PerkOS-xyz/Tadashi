@@ -18,7 +18,7 @@ import { overnightOpen } from "@/lib/market/nyse";
 import { buyFact, chatText, issuerFact, priceFact, shortIssuer, summaryState, verdictText } from "@/lib/summary";
 import { getSeries } from "@/lib/market-board";
 import { nextOpen } from "@/lib/market/nyse";
-import { compactUsd, dict, feePct, gapPhrase, isLang, nyTime, pct, shares, usd, type Lang } from "@/lib/i18n";
+import { compactUsd, dict, dividendsAddedPct, feePct, gapPhrase, isLang, nyTime, pct, shares, usd, type Lang } from "@/lib/i18n";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
 export function generateStaticParams() {
@@ -126,7 +126,7 @@ async function StockChart({ lang, ticker, name }: { lang: Lang; ticker: string; 
       tickers={[ticker]}
       names={{ [ticker]: name }}
       nextOpen={nyTime(lang, nextOpen(now))}
-      copy={{ estClose: t.estCloseShort, check: t.checkTicker, ranges: t.ranges, loading: t.loading, kicker: t.priceKicker, vsEstClose: t.vsEstClose, nextOpen: t.nextOpen }}
+      copy={{ estClose: t.estCloseShort, check: t.checkTicker, ranges: t.ranges, loading: t.loading, unavailable: t.chartUnavailable, kicker: t.priceKicker, vsEstClose: t.vsEstClose, nextOpen: t.nextOpen }}
     />
   );
 }
@@ -230,6 +230,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
                     {r.costGapPct != null && <><Gap value={r.costGapPct} /> <span>{t.colVsClose}</span></>}
                     {!isBest && extra != null && extra >= 0.01 && <span className="num">· {t.vsBestShort(usd(lang, extra))}</span>}
                   </p>
+                  <ShareLine lang={lang} ticker={ticker} r={r} />
                   {r.mint && guard.flags[r.mint] && <FlagLines lang={lang} flags={guard.flags[r.mint]} />}
                   {controlsLine(r) && <p className="mt-2 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
                   <Details lang={lang} r={r} />
@@ -254,6 +255,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
                   </p>
                   <p className="mt-2"><Tag tone="stop">{why.label}</Tag></p>
                   <p className="mt-2 text-sm text-paper">{why.hint}</p>
+                  <ShareLine lang={lang} ticker={ticker} r={r} />
                   {controlsLine(r) && <p className="mt-2 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
                   <Details lang={lang} r={r} />
                 </li>
@@ -275,6 +277,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
                   <span className="num text-xs text-mute">{r.symbol}</span>
                 </p>
                 <p className="mt-2"><Tag tone="plain">{r.unread ? t.rulesUnread : t.quoteError}</Tag></p>
+                <ShareLine lang={lang} ticker={ticker} r={r} />
                 {controlsLine(r) && <p className="mt-2 text-xs text-mute"><span className="text-sol-magenta">{t.ctrlLine}:</span> {controlsLine(r)}</p>}
                 <Details lang={lang} r={r} />
               </li>
@@ -451,6 +454,18 @@ function CurveLoading({ lang }: { lang: Lang }) {
   );
 }
 
+/** How much of the real stock one token is, and, when the issuer adds dividends to balances, how much so far (read on the mint). */
+function ShareLine({ lang, ticker, r }: { lang: Lang; ticker: string; r: CheckData["rows"][number] }) {
+  const t = dict(lang);
+  const added = dividendsAddedPct(lang, r.controls?.balanceMultiplier);
+  return (
+    <p className="mt-2 text-xs text-mute">
+      <span className="text-paper">{t.oneShare(ticker)}</span>
+      {added && <> · {t.dividendsAdded(added)}</>}
+    </p>
+  );
+}
+
 function Details({ lang, r }: { lang: Lang; r: CheckData["rows"][number] }) {
   const t = dict(lang);
   const q = r.quote;
@@ -459,7 +474,7 @@ function Details({ lang, r }: { lang: Lang; r: CheckData["rows"][number] }) {
       <summary className="cursor-pointer hover:text-paper">{t.details}</summary>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
         <dt>{t.listedPrice}</dt><dd className="num text-paper">{r.priceUsd ? usd(lang, r.priceUsd) : "—"}</dd>
-        <dt>{t.volume}</dt><dd className="num text-paper">{compactUsd(lang, r.volume24hUsd ?? 0)}</dd>
+        <dt>{t.volume}</dt><dd className="num text-paper">{r.volume24hUsd != null ? compactUsd(lang, r.volume24hUsd) : "—"}</dd>
         {q.available && <><dt>{t.impact}</dt><dd className="num text-paper">{q.priceImpactPct != null ? `${q.priceImpactPct.toFixed(2)}%` : "—"}</dd></>}
         {q.route.length > 0 && <><dt>{t.routeVia}</dt><dd className="text-paper">{q.route.join(" → ")}</dd></>}
         <dt>{t.mint}</dt>

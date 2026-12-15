@@ -3,14 +3,15 @@ import "server-only";
 import { coingecko } from "@/lib/adapters/coingecko";
 import { marketState, nextOpen } from "@/lib/market/nyse";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
-import { getStockSnapshot } from "@/lib/snapshot";
+import { getStockSnapshot, ownSnapshot } from "@/lib/snapshot";
 
 export const stockByTicker = (ticker: string) => SOLANA_STOCKS.find((s) => s.ticker === ticker.toUpperCase());
 
 export async function getCompare(ticker: string, now: Date) {
   const stock = stockByTicker(ticker);
   if (!stock) return null;
-  const snap = await getStockSnapshot(coingecko, stock.rwaId, now);
+  // CoinGecko first; when it can't answer, Tadashi's own prices and close, so the check still works.
+  const snap = await getStockSnapshot(coingecko, stock.rwaId, now).catch(() => ownSnapshot(stock, now));
   const { lastClose } = marketState(now);
   // Prefer our registry's labels; the provider's symbols vary ("NVDA" vs "NVDAX").
   const labelled = snap.solanaVersions.map((v) => {
@@ -22,6 +23,7 @@ export async function getCompare(ticker: string, now: Date) {
   return {
     stock,
     market: snap.market,
+    source: snap.source,
     reference: snap.reference,
     lastClose,
     nextOpen: nextOpen(now),

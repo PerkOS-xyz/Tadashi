@@ -694,6 +694,7 @@ const CODE_CHECK = `{
       "reason": null,
       "issuerCan": { "freeze": true, "pause": true, "moveOutOfWallet": false },
       "rules": { "newHoldersStartFrozen": false, "transfersPaused": false, "transferHook": false },
+      "tracks": { "sharesPerToken": 1, "balanceMultiplier": 1.0028 },
       "quote": { "shares": 3.9823, "costPerShareUsd": 125.56, "priceImpactPct": 0.03, "route": ["RFQ (jupiterz)"], "feeBps": 10 },
       "gapVsEstimatedClosePct": -1.6,
       "flags": []
@@ -706,6 +707,7 @@ const CODE_CHECK = `{
       "reason": "issuer-approval",
       "issuerCan": { "freeze": true, "pause": true, "moveOutOfWallet": true },
       "rules": { "newHoldersStartFrozen": true, "transfersPaused": false, "transferHook": false },
+      "tracks": { "sharesPerToken": 1, "balanceMultiplier": null },
       "quote": null,
       "gapVsEstimatedClosePct": null,
       "flags": []
@@ -738,7 +740,8 @@ const CODE_TOKENS = `curl -H "Authorization: Bearer tds_your_key" "${API_ORIGIN}
       "stock": "Tesla",
       "access": "open",
       "issuerCan": { "freeze": true, "pause": true, "moveOutOfWallet": true },
-      "rules": { "newHoldersStartFrozen": false, "transfersPaused": false, "transferHook": false }
+      "rules": { "newHoldersStartFrozen": false, "transfersPaused": false, "transferHook": false },
+      "tracks": { "sharesPerToken": 1, "balanceMultiplier": null }
     }
   ]
 }`;
@@ -813,6 +816,7 @@ const developers: Record<Lang, Doc> = {
         items: [
           { term: "canBuy and reason", body: "canBuy is true when a normal wallet can buy the token right now, for that amount. When it is false, reason says why: issuer-approval (only wallets the issuer approved), paused, or no-route (Jupiter finds no way to buy it). Two reasons mean Tadashi could not find out, and say nothing about the token: rules-unread and quote-unavailable. Show those as \"try again\", never as a no." },
           { term: "issuerCan", body: "freeze, pause and moveOutOfWallet, each true or false. It is null when the token's rules could not be read. Null never means the issuer can do nothing." },
+          { term: "tracks", body: "How much of the real stock one token is. sharesPerToken is 1: every issuer Tadashi covers designs its token to track one share. balanceMultiplier is read on the mint: issuers that add dividends to holders' balances raise it over time, so 1.0028 means balances have grown 0.28% since the token came out. It is null when the token has no such multiplier." },
           { term: "quote", body: "What Jupiter quotes for that amount: the shares you would get, the cost per share, how much the buy moves the price, and the route. Jupiter's own fee is inside the price. Tadashi's buy fee is not: tadashi.app adds {fee} when someone buys there, so the page shows a slightly higher price than the API." },
           { term: "estimatedClose and gapVsEstimatedClosePct", body: "The estimated close is Tadashi's own number: the median price of the stock's tokens in the sample Tadashi takes when the US market closes. The gap is the quoted cost per share against it, in percent. While the US market is closed, the gap is what you pay over or under the last close. While it is open, most of the gap is the stock moving during the day. market says which one applies." },
           { term: "flags", body: "Tadashi's own data checks on a token. peers: 5% or more away from the stock's other tokens. thin: the buy moves the price 1% or more. far: 5% or more from the estimated close while the US market is open. An empty list means none applied." },
@@ -958,6 +962,7 @@ const developers: Record<Lang, Doc> = {
         items: [
           { term: "canBuy y reason", body: "canBuy es true cuando una wallet normal puede comprar el token ahora, con ese monto. Cuando es false, reason dice por qué: issuer-approval (solo wallets que el emisor aprobó), paused (en pausa) o no-route (Jupiter no encuentra cómo comprarlo). Dos razones significan que Tadashi no pudo averiguarlo, y no dicen nada del token: rules-unread y quote-unavailable. Muéstralas como \"intenta de nuevo\", nunca como un no." },
           { term: "issuerCan", body: "freeze (congelar), pause (pausar) y moveOutOfWallet (sacar de la wallet), cada uno true o false. Es null cuando no se pudieron leer las reglas del token. Null nunca significa que el emisor no puede hacer nada." },
+          { term: "tracks", body: "Cuánto de la acción real es un token. sharesPerToken es 1: cada emisor que Tadashi cubre diseña su token para seguir a una acción. balanceMultiplier se lee del mint: los emisores que suman los dividendos al saldo de quien tiene el token lo suben con el tiempo, así que 1.0028 significa que los saldos crecieron 0,28% desde que salió el token. Es null cuando el token no tiene ese multiplicador." },
           { term: "quote", body: "Lo que Jupiter cotiza para ese monto: las acciones que recibirías, el costo por acción, cuánto mueve el precio la compra y la ruta. La comisión de Jupiter ya está dentro del precio. La comisión de compra de Tadashi no: tadashi.app suma {fee} cuando alguien compra ahí, así que la página muestra un precio un poco más alto que la API." },
           { term: "estimatedClose y gapVsEstimatedClosePct", body: "El cierre estimado es un número propio de Tadashi: la mediana del precio de los tokens de la acción en la muestra que Tadashi toma cuando cierra el mercado de EE. UU. La diferencia (gap) es el costo por acción cotizado frente a ese cierre, en porcentaje. Con el mercado de EE. UU. cerrado, la diferencia es lo que pagas por encima o por debajo del último cierre. Con el mercado abierto, casi toda la diferencia es la acción moviéndose durante el día. market dice cuál de los dos casos aplica." },
           { term: "flags", body: "Las revisiones de datos propias de Tadashi sobre un token. peers: 5% o más lejos de los otros tokens de la acción. thin: la compra mueve el precio 1% o más. far: 5% o más lejos del cierre estimado con el mercado de EE. UU. abierto. Una lista vacía significa que ninguna aplicó." },
