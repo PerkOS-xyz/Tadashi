@@ -131,6 +131,14 @@ flowchart LR
 - The NYSE calendar (daylight saving time, holidays, early closes) and the start of overnight trading are in `App/lib/market/nyse.ts`.
 - Tadashi also keeps its **own history**: every 5 minutes, from 30 minutes before to 15 minutes after each close, a cron job saves the Jupiter price of all 36 tracked tokens.
 
+## Sharing
+
+Every share image is drawn with HTML on the server when it is requested (`next/og`), so it carries the current answer, over a background made with OpenAI's image model for Tadashi (`App/assets/og`). The fonts are Shippori Mincho and Geist (SIL OFL 1.1, `App/assets/fonts`).
+
+- **X:** the post names @PerkOS_Tadashi and @PerkOS_Solana and always fits X's 280 characters with the link (`xText` in `App/lib/summary.ts`); the link opens a card with the stock's facts.
+- **Instagram:** there is no web link to post on Instagram, so the Instagram button hands a 1080×1920 story image (`/api/story/{lang}/{ticker}`) to the phone's share sheet, where Instagram appears. On a computer it saves the image. The image is fetched when the share block comes into view, because Safari only lets a page share right after a tap.
+- **WhatsApp:** a ready-to-paste text with the link.
+
 ## Receipts
 
 A receipt keeps exactly what Tadashi showed, and when. It records the result; it doesn't guarantee the sources were right.

@@ -15,7 +15,7 @@ import { getCompare, stockByTicker } from "@/lib/compare";
 import { getCurve } from "@/lib/curve";
 import { isSuspect, type Flag } from "@/lib/guard";
 import { overnightOpen } from "@/lib/market/nyse";
-import { buyFact, chatText, issuerFact, priceFact, shortIssuer, summaryState, verdictText } from "@/lib/summary";
+import { buyFact, chatText, issuerFact, priceFact, shortIssuer, summaryState, verdictText, xText } from "@/lib/summary";
 import { getSeries } from "@/lib/market-board";
 import { nextOpen } from "@/lib/market/nyse";
 import { compactUsd, dict, dividendsAddedPct, feePct, gapPhrase, isLang, nyTime, pct, shares, usd, type Lang } from "@/lib/i18n";
@@ -304,9 +304,11 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
         <ShareButton
           className="mt-2"
           path={path}
-          text={chatText(lang, summary)}
+          text={xText(lang, summary)}
           waText={chatText(lang, summary)}
-          copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied, wa: t.shareWa, waCopied: t.shareWaCopied }}
+          storyUrl={`/api/story/${lang}/${ticker}`}
+          storyName={`tadashi-${ticker.toLowerCase()}.png`}
+          copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied, wa: t.shareWa, waCopied: t.shareWaCopied, ig: t.shareIg, igSaved: t.shareIgSaved }}
         />
       </section>
 

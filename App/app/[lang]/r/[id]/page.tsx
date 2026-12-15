@@ -10,7 +10,7 @@ import { dict, feePct, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n
 import { countStat } from "@/lib/partner";
 import { canonical } from "@/lib/receipt";
 import { redisReceipts } from "@/lib/stores/redis";
-import { buyFact, chatText, issuerFact, priceFact, summaryFromReceipt, verdictText, type TokenPowers } from "@/lib/summary";
+import { buyFact, chatText, issuerFact, priceFact, summaryFromReceipt, type TokenPowers, verdictText, xText } from "@/lib/summary";
 
 type Props = PageProps<"/[lang]/r/[id]">;
 
@@ -107,7 +107,7 @@ async function Receipt({ params, searchParams }: Pick<Props, "params" | "searchP
         <ShareButton
           className="mt-2"
           path={`/${lang}/r/${r.id}`}
-          text={share}
+          text={xText(lang, sum)}
           waText={share}
           copy={{ x: t.shareX, native: t.shareNative, copy: t.shareCopy, copied: t.shareCopied, wa: t.shareWa, waCopied: t.shareWaCopied }}
         />

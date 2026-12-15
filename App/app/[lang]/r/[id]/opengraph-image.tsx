@@ -1,6 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import { ogFonts } from "@/lib/og";
 import { redisReceipts } from "@/lib/stores/redis";
 import { summaryFromReceipt, verdictText } from "@/lib/summary";
 
@@ -14,7 +13,7 @@ type Body = Parameters<typeof summaryFromReceipt>[0] & { createdAt: string };
 export default async function Image({ params }: { params: Promise<{ lang: string; id: string }> }) {
   const { lang, id } = await params;
   const es = lang === "es";
-  const font = await readFile(join(process.cwd(), "assets/fonts/ShipporiMincho-Bold-subset.ttf"));
+  const fonts = await ogFonts();
   const r = /^[0-9a-f]{12}$/.test(id) ? await redisReceipts.load(id).catch(() => null) : null;
   const b = r?.body as unknown as Body | undefined;
   const title = b ? (es ? `${b.ticker} con $${b.amountUsd.toLocaleString("en-US")}` : `${b.ticker} for $${b.amountUsd.toLocaleString("en-US")}`) : "Tadashi";
@@ -40,7 +39,7 @@ export default async function Image({ params }: { params: Promise<{ lang: string
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ fontSize: 18, color: "#A19CB8" }}>SHA-256</div>
             <div style={{ fontSize: 22, color: "#DC1FFF" }}>{r ? r.root.slice(0, 16) : ""}</div>
-            <div style={{ fontSize: 18, color: "#A19CB8" }}>{r?.meta?.requestedBy ? `tadashi.app · ${es ? "pedido por" : "requested by"} @${r.meta.requestedBy.handle}` : "tadashi.app"}</div>
+            <div style={{ fontSize: 18, color: "#A19CB8" }}>{r?.meta?.requestedBy ? `tadashi.app · ${es ? "pedido por" : "requested by"} @${r.meta.requestedBy.handle}` : "tadashi.app · @PerkOS_Tadashi"}</div>
           </div>
           <div style={{ width: 150, height: 150, border: "5px solid #DC1FFF", borderRadius: 18, transform: "rotate(-8deg)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "#DC1FFF" }}>
             <div style={{ fontSize: 76, lineHeight: 1 }}>正</div>
@@ -49,6 +48,6 @@ export default async function Image({ params }: { params: Promise<{ lang: string
         </div>
       </div>
     ),
-    { ...size, fonts: [{ name: "Shippori", data: font, weight: 700, style: "normal" }] },
+    { ...size, fonts },
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buyFact, chatText, issuerFact, priceFact, shortIssuer, summaryFromReceipt, summaryState, verdictText, walletVerdict, type Summary, type SummaryToken } from "@/lib/summary";
+import { buyFact, chatText, issuerFact, priceFact, shortIssuer, summaryFromReceipt, summaryState, verdictText, walletVerdict, X_HANDLES, X_LIMIT, xText, type Summary, type SummaryToken } from "@/lib/summary";
 
 const tok = (issuer: string, symbol: string, o: Partial<SummaryToken> = {}): SummaryToken => ({
   issuer, symbol, buyable: true, why: null, powers: { freeze: true, move: true, pause: true }, ...o,
@@ -92,9 +92,29 @@ describe("the sentence and the three facts (lib/summary.ts)", () => {
     expect(text).not.toMatch(/\$\d/);
   });
 
+  it("the post for X names Tadashi and PerkOS on Solana, and always fits X's limit with the link", () => {
+    const longName: Summary = { ...nvda, name: "SPDR S&P 500 ETF Trust" };
+    const alphabet: Summary = { ...nvda, name: "Alphabet Class A" };
+    for (const lang of ["en", "es"] as const) {
+      for (const s of [nvda, longName, alphabet]) {
+        const post = xText(lang, s);
+        expect(post).toContain(X_HANDLES.product);
+        expect(post).toContain(X_HANDLES.hub);
+        expect(post).toContain(lang === "es" ? "No es consejo de inversión." : "Not investment advice.");
+        expect(post.length + 1 + 23).toBeLessThanOrEqual(X_LIMIT);
+        expect(post).toContain(verdictText(lang, s));
+        expect(post).not.toMatch(/\$PERKOS|\bbet\b|apuesta/i);
+      }
+    }
+    // What matters stays: the result, the token that can't be bought, and who checked it. The opening line goes first.
+    expect(xText("en", nvda)).toBe("You can buy 3 of the 4 Nvidia tokens with a normal wallet. On 2 of them, the issuer can move the tokens out of your wallet. The one from Securitize can't be bought with a normal wallet. Checked with @PerkOS_Tadashi by @PerkOS_Solana. Not investment advice.");
+    // A longer name in Spanish keeps the result and the accounts, and lets the blocked-token line go.
+    expect(xText("es", alphabet)).toBe("Puedes comprar 3 de los 4 tokens de Alphabet Class A con una wallet normal. En 2 de ellos, el emisor puede sacarlos de tu wallet. Revisado con @PerkOS_Tadashi de @PerkOS_Solana. No es consejo de inversión.");
+  });
+
   it("never recommends: no 'best', 'recommended' or 'safe' in any text", () => {
     for (const lang of ["en", "es"] as const) {
-      const all = [verdictText(lang, nvda), buyFact(lang, nvda), issuerFact(lang, nvda), priceFact(lang, nvda), chatText(lang, nvda)].join(" ");
+      const all = [verdictText(lang, nvda), buyFact(lang, nvda), issuerFact(lang, nvda), priceFact(lang, nvda), chatText(lang, nvda), xText(lang, nvda)].join(" ");
       expect(all).not.toMatch(/\b(best|recommend|safe|mejor|recomend|segur[oa])\b/i);
     }
   });

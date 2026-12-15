@@ -197,6 +197,32 @@ export function chatText(lang: Lang, s: Summary): string {
     : `I checked ${s.name} on Solana before buying. ${verdictText(lang, s)}${extra} Checked on Tadashi; not investment advice.`;
 }
 
+/** Tadashi's and PerkOS on Solana's accounts on X, named in every post made from the app. */
+export const X_HANDLES = { product: "@PerkOS_Tadashi", hub: "@PerkOS_Solana" } as const;
+/** X counts any link as 23 characters; the post is the text, a space and the link. */
+export const X_LIMIT = 280;
+const X_LINK = 23;
+
+/**
+ * The post for X: what the check found, who checked it, and the disclaimer, always inside X's limit with the link.
+ * When the full text is too long it drops, in order, the opening line, then the blocked-token line.
+ */
+export function xText(lang: Lang, s: Summary): string {
+  const es = lang === "es";
+  const blocked = s.tokens.find((t) => t.why === "approval");
+  const extra = blocked && summaryState(s) === "ok"
+    ? (es ? ` El de ${shortIssuer(blocked.issuer)} no se puede comprar con una wallet normal.` : ` The one from ${shortIssuer(blocked.issuer)} can't be bought with a normal wallet.`)
+    : "";
+  const open = es ? `Revisé ${s.name} en Solana antes de comprar. ` : `I checked ${s.name} on Solana before buying. `;
+  const tail = es
+    ? ` Revisado con ${X_HANDLES.product} de ${X_HANDLES.hub}. No es consejo de inversión.`
+    : ` Checked with ${X_HANDLES.product} by ${X_HANDLES.hub}. Not investment advice.`;
+  const verdict = verdictText(lang, s);
+  const fits = (t: string) => t.length + 1 + X_LINK <= X_LIMIT;
+  const options = [`${open}${verdict}${extra}${tail}`, `${verdict}${extra}${tail}`, `${verdict}${tail}`];
+  return options.find(fits) ?? options[options.length - 1];
+}
+
 /** A receipt body (lib/receipt.ts) back into a summary. Receipts made before 14 Dec 2026 carry no issuer powers. */
 export function summaryFromReceipt(b: {
   ticker: string; name?: string; amountUsd: number; market?: string;
