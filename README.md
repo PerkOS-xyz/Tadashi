@@ -204,18 +204,23 @@ curl -H "Authorization: Bearer tds_your_key" "https://www.tadashi.app/api/v1/che
 | `GET /api/v1/tokens` · `?ticker=` · `/{mint}` | The covered tokens with their rules read from the mint: who can hold them and what the issuer can do. No prices |
 | `GET /api/v1/wallet/{address}` | The stock tokens an address holds, valued, with what the issuer can do to each |
 | `GET /api/v1/usage` | The key's plan and the calls used this month and per day. Not counted |
+| `GET /api/v1/billing` | How to pay for a plan: the treasury address, the price in USDC, the key's payment reference and a Solana Pay link per plan. Not counted |
+| `POST /api/v1/billing/confirm` | `{ plan }` → reads the key's payments on Solana and switches the plan on. Not counted |
 
 - **Built only from what Tadashi reads itself.** The token list is Tadashi's registry, the rules come from each mint on Solana, the price from a Jupiter quote, and the estimated close from the samples Tadashi takes at the NYSE close (`App/lib/api/close.ts`). No CoinGecko data is passed on; a unit test follows the imports of every API route to keep it that way.
 - **Same rules as the page.** A test runs the page's check and the API's check on the same quotes and rules and compares the answers. One difference, on purpose: the API's quote leaves out Tadashi's buy fee, because the caller's users don't buy on tadashi.app.
 - **Keys.** One per customer, `tds_` plus 40 hex characters. Only the SHA-256 of a key is stored. Keys are created, listed and switched off with `npm run api-keys` (`App/scripts/api-keys.mjs`); nothing in the web app can mint one.
 - **Plans and limits** live in one table (`App/lib/api/plans.ts`) that the server, the docs page and the OpenAPI file all read: Trial (free, 500 calls a month, 10 a minute), Starter ($49 a month, 10,000 and 30), Pro ($149 a month, 100,000 and 120). Every answer carries the limits in its headers (`x-ratelimit-*`, `x-quota-*`).
 - **What is counted.** One request is one call. A call refused by a limit, or one Tadashi could not answer (502, 503), is not counted against the month.
+- **Paid in USDC on Solana, to Tadashi's treasury wallet.** One payment of the plan's price is 30 days; nothing renews by itself, and there is no card. Each key has its own payment reference (the Solana Pay way: one extra read-only account on the transfer), so the server can find the key's payments on chain without anyone claiming a transaction. On confirm, the server reads the finalized transaction, measures what the treasury received from its USDC balance before and after, and counts each transaction signature once. When the paid time ends, the key works with the Trial limits until the next payment. The treasury's address is public (`TADASHI_TREASURY_WALLET`); its key is never on the server, and Tadashi never holds a customer's funds (`App/lib/api/pay.ts`, `App/lib/api/billing.ts`).
 - **It can't starve the page.** A check for the same stock and amount is reused for 30 seconds, and new checks share a per-minute budget (`API_FRESH_PER_MINUTE`, default 20). Over it, the API answers `503 busy` with `retry-after` instead of using up the Jupiter capacity the web page needs.
 
 ```bash
 npm run api-keys -- create --name "Acme Wallet" --plan starter   # prints the key once
 npm run api-keys -- list
 npm run api-keys -- disable k_1a2b3c4d
+npm run api-keys -- payments                                     # every payment counted
+npm run api-keys -- paid k_1a2b3c4d --plan starter --months 1 --signature <tx>   # a payment checked by hand
 ```
 
 ## How CoinGecko API is used
@@ -307,6 +312,7 @@ Open http://localhost:3000.
   - `NEXT_PUBLIC_DYNAMIC_ENV_ID` for wallet connect;
   - `ANCHOR_SECRET_KEY` and `ANCHOR_NETWORK` (`devnet` or `mainnet`) for anchoring receipts;
   - `JUPITER_API_KEY` for higher Jupiter rate limits;
+  - `TADASHI_TREASURY_WALLET` for the public address that receives the API plans' payments in USDC (without it, paying from the API is off);
   - `API_FRESH_PER_MINUTE` for how many new checks a minute the paid API may compute (default 20; raise it with a bigger Jupiter plan);
   - `TADASHI_REFERRAL_ACCOUNT` and `TADASHI_FEE_BPS` for the buy fee (no fee if unset);
   - `SOLANA_RPC_URL` for your own Solana RPC. Recommended for anything public: without it the app uses public nodes, which rate-limit.
@@ -353,6 +359,7 @@ npm run smoke       # read-only smoke test of the live site
 | `rules.test.ts` | Countries where buying is blocked, the fee range, free-text requests, the registry of 36 tokens |
 | `receipt-summary.test.ts` | The one-line answer the X bot posts: the sentence of the check in both languages, within the length limit, never "lowest" or "best"; what it says when Jupiter doesn't answer |
 | `docs.test.ts` | How it works, Contact, Terms and the API page: the same sections in both languages, the buy fee shown is the one the server runs with, the plans' prices and limits are the ones the server enforces, every API route is documented, the examples are valid JSON, no advice wording, every link goes to a real page |
+| `api-billing.test.ts` | Paying for a plan in USDC: the payment reference of each key, the Solana Pay link, what the treasury received read from the balances before and after, whole payments only (a cent short is not a payment), 30 days per payment added to the time left, a payment is never counted twice, payments to another wallet, in another token, failed or with another key's reference are ignored, nothing changes when Solana doesn't answer, the Trial limits apply when the paid time is over |
 | `api.test.ts` | The paid API: a call without a key or with a switched-off key is refused; the limits per minute and per month; refused and failed calls are not counted; each customer is counted apart; the estimated close from Tadashi's own samples (and no close rather than a wrong one); the API's check agrees with the page's check; an unread mint is never "no powers"; recent checks are reused and new ones share a budget; the OpenAPI file matches the routes; no API route imports a market-data provider |
 
 **Smoke test** (`App/scripts/smoke.mjs`): against a running site, it checks the pages in both languages (the landing, How it works, Contact, Terms and the API page), three live checks, the share cards, every API, that the paid API is closed without a key (and, with `TADASHI_API_KEY` set, its real answers), and a real receipt end to end: the text shown hashes to the fingerprint, and the same fingerprint is in a Memo transaction read from a public Solana node.

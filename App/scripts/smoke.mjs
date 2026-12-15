@@ -183,11 +183,13 @@ async function verifyReceipt(id, label) {
 await section("The paid API (/api/v1)", async () => {
   const spec = await json("/api/v1/openapi.json");
   const paths = Object.keys(spec.data?.paths ?? {});
-  check(spec.status === 200 && paths.length === 5 && paths.includes("/api/v1/check"), "openapi.json", `${paths.length} routes`);
-  for (const path of ["/api/v1/check?ticker=NVDA&amount=500", "/api/v1/tokens", "/api/v1/tokens/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", "/api/v1/wallet/CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED", "/api/v1/usage"]) {
+  check(spec.status === 200 && paths.length === 7 && paths.includes("/api/v1/check"), "openapi.json", `${paths.length} routes`);
+  for (const path of ["/api/v1/check?ticker=NVDA&amount=500", "/api/v1/tokens", "/api/v1/tokens/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", "/api/v1/wallet/CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED", "/api/v1/usage", "/api/v1/billing"]) {
     const r = await json(path);
     check(r.status === 401 && r.data?.error?.code === "unauthorized", `closed without a key: ${path.split("?")[0]}`, `HTTP ${r.status}`);
   }
+  const pay = await json("/api/v1/billing/confirm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: "pro" }) });
+  check(pay.status === 401, "nobody can confirm a payment without a key", `HTTP ${pay.status}`);
   const bad = await json("/api/v1/check?ticker=NVDA", { headers: { authorization: `Bearer tds_${"0".repeat(40)}` } });
   check(bad.status === 401, "a key nobody was given is refused", `HTTP ${bad.status}`);
   // With a key (TADASHI_API_KEY in the environment) the real answers are checked too. Each call counts against that key.
@@ -208,6 +210,14 @@ await section("The paid API (/api/v1)", async () => {
   }
   const list = await json("/api/v1/tokens", auth);
   check(list.status === 200 && list.data?.count >= 30 && list.data.tokens.some((t) => t.access === "issuer-approval"), "the token list with its rules", `${list.data?.count} tokens, ${list.data?.unread} unread`);
+  const bill = await json("/api/v1/billing", auth);
+  if (bill.status !== 200) fail("how to pay", `HTTP ${bill.status}`);
+  else if (!bill.data.pay?.on) warn("how to pay", "paying from the API is off: TADASHI_TREASURY_WALLET is not set");
+  else {
+    const p = bill.data.pay;
+    const links = (p.plans ?? []).every((x) => x.solanaPay.startsWith(`solana:${p.recipient}?amount=${x.priceUsd}&spl-token=${p.mint}&reference=${p.reference}`));
+    check(p.mint === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" && p.plans?.length === 2 && links, "how to pay: USDC to the treasury, with this key's reference", `${p.recipient.slice(0, 4)}…${p.recipient.slice(-4)}`);
+  }
   const usage = await json("/api/v1/usage", auth);
   check(usage.status === 200 && usage.data?.month?.used >= 2 && usage.data.plan?.callsPerMonth > 0, "usage counts the calls just made", `${usage.data?.month?.used} this month`);
 });

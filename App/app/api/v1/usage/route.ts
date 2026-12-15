@@ -1,5 +1,5 @@
 import { errorResponse, identify, limitHeaders } from "@/lib/api/gate";
-import { readUsage } from "@/lib/api/keys";
+import { paidTimeOver, readUsage } from "@/lib/api/keys";
 import { nextMonthStart } from "@/lib/api/plans";
 import { allow } from "@/lib/rate";
 
@@ -13,7 +13,9 @@ export async function GET(req: Request) {
   return Response.json(
     {
       key: { id: key.id, name: key.name, createdAt: key.createdAt },
+      // The plan whose limits apply now. When a paid plan's time runs out, that is Trial until the next payment.
       plan: { id: plan.id, name: plan.name, priceUsd: plan.priceUsd, callsPerMonth: plan.perMonth, callsPerMinute: plan.perMinute },
+      paid: { plan: key.plan, until: key.paidUntil ?? null, timeOver: paidTimeOver(key, now) },
       month: { used: used.month, remaining: Math.max(0, plan.perMonth - used.month), resetsAt: nextMonthStart(now).toISOString() },
       days: used.byDay,
     },

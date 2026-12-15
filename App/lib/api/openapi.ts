@@ -3,7 +3,7 @@
 import { PLAN_IDS, PLANS } from "@/lib/api/plans";
 
 export const API_BASE = "https://www.tadashi.app";
-export const API_PATHS = ["/api/v1/check", "/api/v1/tokens", "/api/v1/tokens/{mint}", "/api/v1/wallet/{address}", "/api/v1/usage"] as const;
+export const API_PATHS = ["/api/v1/check", "/api/v1/tokens", "/api/v1/tokens/{mint}", "/api/v1/wallet/{address}", "/api/v1/usage", "/api/v1/billing", "/api/v1/billing/confirm"] as const;
 
 const str = { type: "string" } as const;
 const num = { type: "number" } as const;
@@ -115,11 +115,75 @@ export function openApiSpec() {
           },
         },
       },
+      "/api/v1/billing": {
+        get: {
+          summary: "How to pay for a plan",
+          description:
+            "Plans are paid in USDC on Solana, 30 days per payment, and nothing renews by itself. This returns the address to pay, this key's payment reference and a Solana Pay link per plan. " +
+            "The reference goes on the transfer as a read-only account: it is what ties the payment to the key. Not counted as a call.",
+          security: [{ bearer: [] }],
+          responses: { "200": { description: "OK", ...json(ref("Billing")) }, "401": errors["401"], "403": errors["403"] },
+        },
+      },
+      "/api/v1/billing/confirm": {
+        post: {
+          summary: "Confirm a payment",
+          description:
+            "After paying: Tadashi reads this key's payments on Solana and switches the plan on. A payment is counted once. Paying a multiple of the price pays for that many periods. " +
+            "Time left on the same plan is kept; a payment for a different plan starts that plan now. When the paid time ends, the key works with the Trial limits until the next payment. Not counted as a call.",
+          security: [{ bearer: [] }],
+          requestBody: { required: true, ...json({ type: "object", required: ["plan"], properties: { plan: { type: "string", enum: PLAN_IDS.filter((id) => PLANS[id].priceUsd > 0) } } }) },
+          responses: {
+            "200": {
+              description: "What was counted. `credited` is empty when no new payment was found.",
+              ...json({
+                type: "object",
+                properties: {
+                  credited: { type: "array", items: { type: "object", properties: { signature: str, amountUsd: num, months: num } } },
+                  unmatched: { type: "array", description: "Payments found that don't cover the plan asked for. They are not counted and can still be confirmed for another plan.", items: { type: "object", properties: { signature: str, amountUsd: num, why: str } } },
+                  plan: { type: "string", enum: PLAN_IDS },
+                  paidUntil: nullable(str),
+                  paidTimeOver: bool,
+                  message: str,
+                },
+              }),
+            },
+            "400": errors["400"],
+            "401": errors["401"],
+            "403": errors["403"],
+            "429": errors["429"],
+            "502": errors["502"],
+            "503": { description: "Paying from the API is not switched on (payments-off), or a confirmation is already running (busy).", ...json(ref("Error")) },
+          },
+        },
+      },
     },
     components: {
       securitySchemes: { bearer: { type: "http", scheme: "bearer", description: "Your key: Authorization: Bearer tds_…  Call from your server, never from a browser." } },
       schemas: {
         Error: { type: "object", properties: { error: { type: "object", properties: { code: str, message: str } } } },
+        Billing: {
+          type: "object",
+          properties: {
+            key: { type: "object", properties: { id: str, name: str } },
+            plan: { type: "string", enum: PLAN_IDS, description: "The plan of the key." },
+            paidUntil: nullable(str),
+            paidTimeOver: { ...bool, description: "The paid time ran out: the Trial limits apply until the next payment." },
+            limitsInForce: { type: "string", enum: PLAN_IDS },
+            pay: {
+              type: "object",
+              properties: {
+                on: { ...bool, description: "False when paying from the API is not switched on; then write to contact@perkos.xyz." },
+                network: str, token: str, mint: str,
+                recipient: { ...str, description: "Tadashi's treasury wallet." },
+                reference: { ...str, description: "This key's payment reference. Add it to the transfer as a read-only, non-signer account." },
+                daysPerPayment: num,
+                plans: { type: "array", items: { type: "object", properties: { id: str, name: str, priceUsd: num, solanaPay: { ...str, description: "A Solana Pay transfer request: open it in a wallet or show it as a QR code." } } } },
+                steps: { type: "array", items: str },
+              },
+            },
+          },
+        },
         IssuerCan: {
           description: "What the mint lets the issuer do. Null when the mint could not be read: that never means 'nothing'.",
           ...nullable({ type: "object", properties: { freeze: bool, pause: bool, moveOutOfWallet: bool } }),

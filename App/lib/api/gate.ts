@@ -2,13 +2,13 @@ import "server-only";
 // The door of every paid endpoint: finds the key, applies the plan's limits, counts the call, and writes the same
 // headers and error shape everywhere. A call Tadashi could not answer (5xx) is not counted against the month.
 import { connection } from "next/server";
-import { countCall, countDay, findKey, keyFromRequest, refundCall, type KeyRecord } from "@/lib/api/keys";
+import { countCall, countDay, findKey, keyFromRequest, keyRedisKey, planInForce, refundCall, type KeyRecord } from "@/lib/api/keys";
 import { judgeUsage, nextMonthStart, PLANS, type Plan } from "@/lib/api/plans";
 import { clientKey } from "@/lib/rate";
 import { redisConfigured } from "@/lib/stores/redis";
 
 export type ApiErrorCode =
-  | "unauthorized" | "key-disabled" | "rate-limited" | "quota-exceeded" | "invalid-request" | "not-covered" | "not-found" | "busy" | "upstream-unavailable" | "not-configured";
+  | "unauthorized" | "key-disabled" | "rate-limited" | "quota-exceeded" | "invalid-request" | "not-covered" | "not-found" | "busy" | "upstream-unavailable" | "not-configured" | "payments-off";
 
 const MESSAGES: Record<ApiErrorCode, string> = {
   "unauthorized": "Send your key as 'Authorization: Bearer tds_…'. Keys are given at https://www.tadashi.app/en/developers",
@@ -21,9 +21,10 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   "busy": "Tadashi is answering too many new checks right now. Try again in a few seconds. This call was not counted.",
   "upstream-unavailable": "Solana or Jupiter didn't answer. Try again in a moment. This call was not counted.",
   "not-configured": "The API is not available on this server.",
+  "payments-off": "Paying from the API is not switched on yet. Write to contact@perkos.xyz to pay for a plan.",
 };
 const STATUS: Record<ApiErrorCode, number> = {
-  "unauthorized": 401, "key-disabled": 403, "rate-limited": 429, "quota-exceeded": 429, "invalid-request": 400, "not-covered": 404, "not-found": 404, "busy": 503, "upstream-unavailable": 502, "not-configured": 503,
+  "unauthorized": 401, "key-disabled": 403, "rate-limited": 429, "quota-exceeded": 429, "invalid-request": 400, "not-covered": 404, "not-found": 404, "busy": 503, "upstream-unavailable": 502, "not-configured": 503, "payments-off": 503,
 };
 
 /** An error a handler throws to answer with one of the codes above. */
@@ -50,7 +51,8 @@ export function limitHeaders(plan: Plan, remainingMinute: number, remainingMonth
   };
 }
 
-export interface ApiContext { key: KeyRecord; plan: Plan; now: Date }
+/** `plan` is the one whose limits apply now: Trial when a paid plan's time has run out. `redisKey` is where the key's record lives. */
+export interface ApiContext { key: KeyRecord; plan: Plan; now: Date; redisKey: string }
 
 // A brake on guessing keys: after 30 refused attempts in a minute from one address, that address waits out the minute
 // (no lookup is made for it). Per server instance; real customers never get near it.
@@ -78,7 +80,8 @@ export async function identify(req: Request): Promise<ApiContext | Response> {
     return errorResponse("unauthorized", { headers: { "www-authenticate": 'Bearer realm="tadashi"' } });
   }
   if (key.disabled) return errorResponse("key-disabled");
-  return { key, plan: PLANS[key.plan], now: new Date() };
+  const now = new Date();
+  return { key, plan: PLANS[planInForce(key, now)], now, redisKey: keyRedisKey(raw as string) };
 }
 
 /** Runs a paid endpoint: key, limits, count, then the handler. The handler returns the JSON body or throws ApiError. */
@@ -108,5 +111,17 @@ export async function withApiKey(req: Request, handler: (ctx: ApiContext) => Pro
       retryAfterSeconds: e.retryAfterSeconds,
       headers: limitHeaders(plan, verdict.remainingMinute, verdict.remainingMonth + (ours ? 1 : 0), now),
     });
+  }
+}
+
+/** Runs an endpoint that needs a key but is not counted as a call (usage, billing). */
+export async function withKeyFree(req: Request, handler: (ctx: ApiContext) => Promise<unknown>): Promise<Response> {
+  const ctx = await identify(req);
+  if (ctx instanceof Response) return ctx;
+  try {
+    return Response.json(await handler(ctx), { headers: { "cache-control": "no-store", "x-tadashi-plan": ctx.plan.id } });
+  } catch (err) {
+    const e = err instanceof ApiError ? err : new ApiError("upstream-unavailable");
+    return errorResponse(e.code, { message: e.message, retryAfterSeconds: e.retryAfterSeconds });
   }
 }

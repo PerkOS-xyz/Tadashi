@@ -13,6 +13,8 @@ export interface KeyRecord {
   plan: PlanId;
   createdAt: string;
   disabled?: boolean;
+  /** Until when the paid plan is on (ISO). Absent on a key given by hand without an end. */
+  paidUntil?: string;
 }
 
 export const hashKey = (raw: string) => createHash("sha256").update(raw).digest("hex");
@@ -30,11 +32,18 @@ export function parseRecord(raw: string | null): KeyRecord | null {
   try {
     const r = JSON.parse(raw) as Partial<KeyRecord>;
     if (typeof r.id !== "string" || typeof r.name !== "string" || !isPlanId(r.plan) || typeof r.createdAt !== "string") return null;
-    return { id: r.id, name: r.name, plan: r.plan, createdAt: r.createdAt, disabled: r.disabled === true };
+    const paidUntil = typeof r.paidUntil === "string" && Number.isFinite(Date.parse(r.paidUntil)) ? r.paidUntil : undefined;
+    return { id: r.id, name: r.name, plan: r.plan, createdAt: r.createdAt, disabled: r.disabled === true, ...(paidUntil ? { paidUntil } : {}) };
   } catch {
     return null;
   }
 }
+
+/** The paid time of a key ran out: it works with the Trial limits until the next payment. */
+export const paidTimeOver = (r: Pick<KeyRecord, "plan" | "paidUntil">, now: Date) => r.plan !== "trial" && Boolean(r.paidUntil) && Date.parse(r.paidUntil as string) <= now.getTime();
+
+/** The plan whose limits apply right now. */
+export const planInForce = (r: Pick<KeyRecord, "plan" | "paidUntil">, now: Date): PlanId => (paidTimeOver(r, now) ? "trial" : r.plan);
 
 // A key is looked up once and remembered for 30 seconds on this server instance. Switching a key off takes that long at most.
 const REMEMBER_MS = 30_000;
@@ -50,6 +59,16 @@ export async function findKey(raw: string, now = Date.now()): Promise<KeyRecord 
   seen.set(k, { at: now, record });
   return record;
 }
+
+/** Writes a key's record back (a plan paid for) and makes this instance forget the old one. */
+export async function saveKey(redisKey: string, record: KeyRecord) {
+  const { disabled, ...rest } = record;
+  await kv.setForever(redisKey, JSON.stringify(disabled ? { ...rest, disabled: true } : rest));
+  g.__apiKeys?.delete(redisKey);
+}
+
+/** The record as stored now, skipping this instance's memory. */
+export const freshKey = async (redisKey: string) => parseRecord(await kv.get(redisKey));
 
 const DAY_TTL = 100 * 86_400;
 const MONTH_TTL = 400 * 86_400;

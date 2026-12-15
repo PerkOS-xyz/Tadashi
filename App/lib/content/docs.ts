@@ -503,6 +503,7 @@ const terms: Record<Lang, Doc> = {
         title: "The API",
         body: [
           "The API needs a key. A key is for one customer: don't share it, publish it or resell it. Each plan has a limit of calls, and we may switch off a key that is used to get around the limits or to harm the service.",
+          "Paid plans are paid in USDC on Solana, for 30 days at a time, and don't renew by themselves. A payment on Solana can't be reversed.",
           "Everything these terms say about the data, about advice and about liability applies to the API too.",
         ],
         link: { href: "/developers", label: "The API and its plans" },
@@ -640,6 +641,7 @@ const terms: Record<Lang, Doc> = {
         title: "La API",
         body: [
           "La API necesita una clave. Una clave es para un solo cliente: no la compartas, no la publiques ni la revendas. Cada plan tiene un límite de llamadas, y podemos apagar una clave que se use para saltarse los límites o para dañar el servicio.",
+          "Los planes de pago se pagan en USDC en Solana, por 30 días cada vez, y no se renuevan solos. Un pago en Solana no se puede revertir.",
           "Todo lo que estos términos dicen sobre los datos, la asesoría y la responsabilidad vale también para la API.",
         ],
         link: { href: "/developers", label: "La API y sus planes" },
@@ -748,6 +750,19 @@ const CODE_USAGE = `curl -H "Authorization: Bearer tds_your_key" "${API_ORIGIN}/
   "plan": { "id": "starter", "name": "Starter", "callsPerMonth": {starter.monthRaw}, "callsPerMinute": {starter.minute} },
   "month": { "used": 1250, "remaining": {starter.left}, "resetsAt": "2027-01-01T00:00:00.000Z" },
   "days": [{ "day": "2026-12-14", "calls": 310 }]
+}`;
+const CODE_PAY = `curl -H "Authorization: Bearer tds_your_key" "${API_ORIGIN}/api/v1/billing"
+
+curl -X POST -H "Authorization: Bearer tds_your_key" -H "Content-Type: application/json" \\
+  -d '{"plan": "starter"}' "${API_ORIGIN}/api/v1/billing/confirm"
+
+{
+  "credited": [{ "signature": "5h3K…", "amountUsd": {starter.priceRaw}, "months": 1 }],
+  "unmatched": [],
+  "plan": "starter",
+  "paidUntil": "2027-01-13T20:30:00.000Z",
+  "paidTimeOver": false,
+  "message": "Starter is on until 2027-01-13T20:30:00.000Z."
 }`;
 const CODE_ERROR = `{ "error": { "code": "rate-limited", "message": "Too many calls this minute for your plan. Wait and try again." } }`;
 const ASK_KEY = `mailto:${CONTACT_EMAIL}`;
@@ -862,10 +877,22 @@ const developers: Record<Lang, Doc> = {
         title: "How to get a key",
         body: [
           "Write to us and say what you are building and which plan you want. We answer with a trial key, so you can test first. Keys are given by hand for now.",
-          "When you move to a paid plan, we send the payment details by email.",
+          "A paid plan starts when you pay for it. The next section says how.",
           "A key is yours alone. Keep it private, and tell us if it leaks: we switch it off and give you a new one.",
         ],
         link: { href: ASK_KEY, label: CONTACT_EMAIL },
+      },
+      {
+        id: "pay",
+        title: "Paying for a plan",
+        body: ["Plans are paid in USDC on Solana, straight to Tadashi's treasury wallet. One payment of the plan's price turns the plan on for 30 days. There is no card and no subscription: nothing renews by itself."],
+        list: [
+          "Ask how to pay: GET /api/v1/billing returns the address, your payment reference and a Solana Pay link for each plan.",
+          "Pay. A wallet that reads Solana Pay links (Phantom or Solflare, for example) opens the link or scans it as a QR code. From code, send the USDC with the reference added to the transfer as a read-only account. The reference is what ties the payment to your key.",
+          "Confirm: POST /api/v1/billing/confirm with the plan you paid for. Tadashi reads the payment on Solana and turns the plan on. Paying twice the price pays for 60 days.",
+        ],
+        code: CODE_PAY,
+        note: "When the paid time ends, the key goes back to the Trial limits until the next payment. A payment on Solana can't be reversed: if something went wrong with yours, or you paid without the reference, write to us with the transaction signature.",
       },
       {
         id: "not",
@@ -995,10 +1022,22 @@ const developers: Record<Lang, Doc> = {
         title: "Cómo pedir una clave",
         body: [
           "Escríbenos y cuéntanos qué estás construyendo y qué plan quieres. Te respondemos con una clave de prueba, para que pruebes primero. Por ahora las claves se entregan a mano.",
-          "Cuando pases a un plan de pago, te mandamos los datos de pago por correo.",
+          "Un plan de pago empieza cuando lo pagas. La siguiente sección dice cómo.",
           "Una clave es solo tuya. Mantenla privada y avísanos si se filtra: la apagamos y te damos una nueva.",
         ],
         link: { href: ASK_KEY, label: CONTACT_EMAIL },
+      },
+      {
+        id: "pay",
+        title: "Cómo se paga un plan",
+        body: ["Los planes se pagan en USDC en Solana, directo a la wallet de tesorería de Tadashi. Un pago por el precio del plan lo activa por 30 días. No hay tarjeta ni suscripción: nada se renueva solo."],
+        list: [
+          "Pregunta cómo pagar: GET /api/v1/billing devuelve la dirección, tu referencia de pago y un enlace de Solana Pay para cada plan.",
+          "Paga. Una wallet que lee enlaces de Solana Pay (Phantom o Solflare, por ejemplo) abre el enlace o lo escanea como código QR. Desde código, envía el USDC con la referencia agregada a la transferencia como cuenta de solo lectura. La referencia es lo que une el pago con tu clave.",
+          "Confirma: POST /api/v1/billing/confirm con el plan que pagaste. Tadashi lee el pago en Solana y activa el plan. Pagar el doble del precio paga 60 días.",
+        ],
+        code: CODE_PAY,
+        note: "Cuando se acaba el tiempo pagado, la clave vuelve a los límites de Trial hasta el siguiente pago. Un pago en Solana no se puede revertir: si algo salió mal con el tuyo, o pagaste sin la referencia, escríbenos con la firma de la transacción.",
       },
       {
         id: "not",
@@ -1030,6 +1069,7 @@ export const isDocSlug = (s: string): s is DocSlug => (DOC_SLUGS as readonly str
 const FACTS: [string, string][] = [
   ...PLAN_IDS.flatMap((id): [string, string][] => [
     [`{${id}.price}`, `$${PLANS[id].priceUsd}`],
+    [`{${id}.priceRaw}`, String(PLANS[id].priceUsd)],
     [`{${id}.month}`, formatCount(PLANS[id].perMonth)],
     [`{${id}.monthRaw}`, String(PLANS[id].perMonth)],
     [`{${id}.left}`, String(PLANS[id].perMonth - 1250)],

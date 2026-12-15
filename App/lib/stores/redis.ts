@@ -67,6 +67,17 @@ export const kv = {
   async del(key: string): Promise<void> {
     await cmd(["DEL", key]);
   },
+  /** Adds to the end of a list that is kept (no expiry): the record of payments. */
+  async push(key: string, value: string): Promise<void> {
+    await cmd(["RPUSH", key, value]);
+  },
+  /** Sets a value that is kept (no expiry), only if the key is new. */
+  async setNxForever(key: string, value: string): Promise<boolean> {
+    return (await cmd(["SET", key, value, "NX"])) === "OK";
+  },
+  async setForever(key: string, value: string): Promise<void> {
+    await cmd(["SET", key, value]);
+  },
   async keys(pattern: string): Promise<string[]> {
     return ((await cmd(["KEYS", pattern])) as string[]) ?? [];
   },

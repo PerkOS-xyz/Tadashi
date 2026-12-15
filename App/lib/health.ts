@@ -3,6 +3,9 @@ import "server-only";
 // anything not "ok" fails that run and GitHub notifies the repo owner. Only status codes go out, never messages or secrets.
 import { anchorBalance, anchorEnabled } from "@/lib/adapters/solana-memo";
 import { feeProbe, jupiterPing } from "@/lib/adapters/jupiter";
+import { rpcRead } from "@/lib/adapters/solana-rpc";
+import { treasuryWallet } from "@/lib/api/billing";
+import { USDC_MAINNET } from "@/lib/api/pay";
 import { feeFallbacksThisHour, tadashiFee } from "@/lib/fees";
 import { kv } from "@/lib/stores/redis";
 
@@ -36,7 +39,7 @@ export async function recordServerError(routePath: string, routeType: string) {
 
 export async function runHealth() {
   const rpc = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
-  const [redis, coingecko, jupiter, solana, anchor, errors, fees] = await Promise.all([
+  const [redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments] = await Promise.all([
     timed(async () => {
       await kv.set("tadashi:health:ping", String(Date.now()), 120);
       return (await kv.get("tadashi:health:ping")) ? { level: "ok", code: "ok" } : { level: "down", code: "no-read" };
@@ -88,8 +91,16 @@ export async function runHealth() {
       const refused = await feeFallbacksThisHour();
       return refused > 0 ? { level: "warn", code: "refused", bps: fee.bps, refused } : { level: "ok", code: "ok", bps: fee.bps };
     }),
+    // Paying for an API plan in USDC. "off" is not a fault (plans are then switched on by hand); a treasury wallet
+    // without a USDC account is one, because a wallet can't send it USDC from a Solana Pay link.
+    timed(async () => {
+      const treasury = treasuryWallet();
+      if (!treasury) return { level: "ok", code: "off" };
+      const accounts = await rpcRead<{ value?: unknown[] }>("getTokenAccountsByOwner", [treasury, { mint: USDC_MAINNET }, { encoding: "jsonParsed" }]);
+      return accounts?.value?.length ? { level: "ok", code: "ok" } : { level: "warn", code: "no-usdc-account" };
+    }),
   ]);
-  const checks = { redis, coingecko, jupiter, solana, anchor, errors, fees };
+  const checks = { redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments };
   const levels = Object.values(checks).map((c) => c.level);
   const status: Level = levels.includes("down") ? "down" : levels.includes("warn") ? "warn" : "ok";
   return { status, at: new Date().toISOString(), checks };
