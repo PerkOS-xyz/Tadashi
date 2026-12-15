@@ -4,7 +4,7 @@ import { PLAN_IDS, PLANS } from "@/lib/api/plans";
 import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
 
 export const API_BASE = "https://www.tadashi.app";
-export const API_PATHS = ["/api/v1/check", "/api/v1/tokens", "/api/v1/tokens/{mint}", "/api/v1/wallet/{address}", "/api/v1/changes", "/api/v1/usage", "/api/v1/billing", "/api/v1/billing/confirm"] as const;
+export const API_PATHS = ["/api/v1/check", "/api/v1/tokens", "/api/v1/tokens/{mint}", "/api/v1/wallet/{address}", "/api/v1/changes", "/api/v1/webhook", "/api/v1/usage", "/api/v1/billing", "/api/v1/billing/confirm"] as const;
 
 const str = { type: "string" } as const;
 const num = { type: "number" } as const;
@@ -132,6 +132,33 @@ export function openApiSpec() {
             "404": errors["404"],
             "429": errors["429"],
           },
+        },
+      },
+      "/api/v1/webhook": {
+        get: {
+          summary: "This key's webhook",
+          description: "The address that gets rule changes, and the last delivery. Not counted as a call.",
+          security: [{ bearer: [] }],
+          responses: { "200": { description: "OK", ...json({ type: "object", properties: { webhook: nullable({ type: "object", properties: { url: str, createdAt: str, lastDelivery: nullable({ type: "object", properties: { at: str, status: nullable(num), event: str } }) } }) } }) }, "401": errors["401"], "429": errors["429"] },
+        },
+        put: {
+          summary: "Set the webhook (Starter and Pro)",
+          description: "One https address on a public host name. When the hourly watch sees a rule change, it gets one POST: {event: \"rules.changed\", at, count, changes} with the same items as /api/v1/changes, signed in x-tadashi-signature as sha256=HMAC-SHA256(secret, raw body). The secret is returned only here; setting the webhook again makes a new one. One try per change, no retries. Not counted as a call.",
+          security: [{ bearer: [] }],
+          requestBody: { required: true, ...json({ type: "object", required: ["url"], properties: { url: str } }) },
+          responses: { "200": { description: "OK", ...json({ type: "object", properties: { webhook: { type: "object" }, secret: str } }) }, "400": errors["400"], "401": errors["401"], "429": errors["429"] },
+        },
+        post: {
+          summary: "Send a test event",
+          description: "Sends {event: \"test\", count: 0, changes: []} to the webhook, signed, and says what the address answered. Not counted as a call.",
+          security: [{ bearer: [] }],
+          responses: { "200": { description: "OK", ...json({ type: "object", properties: { delivered: { type: "boolean" }, status: nullable(num) } }) }, "400": errors["400"], "401": errors["401"], "404": errors["404"], "429": errors["429"] },
+        },
+        delete: {
+          summary: "Remove the webhook",
+          description: "Not counted as a call.",
+          security: [{ bearer: [] }],
+          responses: { "200": { description: "OK", ...json({ type: "object", properties: { webhook: { type: "null" } } }) }, "401": errors["401"], "429": errors["429"] },
         },
       },
       "/api/v1/usage": {

@@ -402,6 +402,13 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
           </div>
         </div>
 
+        {/* Movements for an accountant: read from Solana when asked, nothing kept. */}
+        <div className="mt-5 border-t border-line pt-4">
+          <p className="text-xs uppercase tracking-wider text-mute">{t.historyTitle}</p>
+          <p className="mt-1 max-w-2xl text-xs text-mute">{t.historyBody}</p>
+          <HistoryDownload href={`/api/history?owner=${address}`} label={t.historyDownload} wait={t.historyWait} failed={t.verifyUnread} />
+        </div>
+
         {/* The state of the wallet, to share: no amounts, no address. */}
         <div className="mt-5 border-t border-line pt-4">
           <p className="text-xs text-mute">{t.walletShareTitle}</p>
@@ -457,7 +464,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
                       <Sparkline points={sparkOf(h.ticker)} width={130} height={36} />
                     </div>
                   </Link>
-                  {h.amount != null && h.amount > 0 && <div className="px-1"><SellCheck lang={lang} mint={h.mint} amount={h.amount} /></div>}
+                  {h.amount != null && h.amount > 0 && <div className="px-1"><SellCheck lang={lang} mint={h.mint} amount={h.amount} symbol={h.symbol} owner={address ?? null} /></div>}
                 </motion.li>
               );
             })}
@@ -535,4 +542,29 @@ function readRemembered(): string | null {
 function writeRemembered(v: { address: string; last: Snapshot } | null) {
   try { if (v) localStorage.setItem(WALLET_KEY, JSON.stringify(v)); else localStorage.removeItem(WALLET_KEY); } catch { /* private mode */ }
   rememberedListeners.forEach((l) => l());
+}
+
+/** Downloads the CSV through fetch, so the page can say it is working while Solana is read. */
+function HistoryDownload({ href, label, wait, failed: failedText }: { href: string; label: string; wait: string; failed: string }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const go = async () => {
+    setBusy(true); setFailed(false);
+    const res = await fetch(href).catch(() => null);
+    if (!res?.ok) { setBusy(false); setFailed(true); return; }
+    const blob = await res.blob();
+    const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "tadashi.csv";
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement("a"), { href: url, download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setBusy(false);
+  };
+  return (
+    <p className="mt-2 flex items-center gap-3 text-sm">
+      <button type="button" onClick={go} disabled={busy} className="rounded-md border border-line px-3 py-1.5 text-paper hover:border-mute disabled:opacity-60">↓ {label}</button>
+      {busy && <span className="text-xs text-mute">{wait}</span>}
+      {failed && <span className="text-xs text-amber-300" role="alert">{failedText}</span>}
+    </p>
+  );
 }

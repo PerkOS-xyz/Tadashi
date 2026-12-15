@@ -177,3 +177,6 @@ body {
 
 /* Japanese has no italics: a slanted kana is a fake one. */
 html:lang(ja) .italic, html:lang(ja) em { font-style: normal; }
+
+/* Decorations (the hero's waves) may reach past the edge; the page never scrolls sideways. clip keeps sticky headers working. */
+html, body { overflow-x: clip; }

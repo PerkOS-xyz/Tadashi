@@ -149,7 +149,8 @@ The dashboard reviews any wallet by its public address, without connecting it: t
 
 Two more questions the dashboard answers, with nothing to connect or sign:
 
-- **"Can I still sell?"** A button on each holding asks Jupiter what selling all of it for USDC would give right now, with the price impact. A quote only: nothing is sent. Paused tokens say so.
+- **"Can I still sell?"** A button on each holding asks Jupiter what selling all of it for USDC would give right now, with the price impact. Paused tokens say so. When the wallet shown is the one connected, the person can then **sell all of it or half** from there: a fresh price, the "not a US resident" declaration, their own signature, the result with its transaction. Same countries blocked and same fee as buying (`POST /api/sell`).
+- **Movements, for an accountant:** a CSV of the wallet's buys, sells and transfers of the covered tokens, read from Solana (the latest 150 transactions): date, token, amount, the USD paid or received when the other side was USDC alone, and the network fee. No taxes are calculated (`App/lib/history.ts`).
 - **"Is this the token I think it is?"** Paste a token's contract address. Tadashi says whether it is one of the 36 tokens it reads; if its name or symbol borrows one of those stocks, it shows the real ones with their addresses. A token not on the list is never called fake: Tadashi only says it can't tell anything about it (`App/lib/token-check.ts`).
 
 ## Receipts
@@ -230,6 +231,7 @@ curl -H "Authorization: Bearer tds_your_key" "https://www.tadashi.app/api/v1/che
 | `GET /api/v1/tokens` · `?ticker=` · `/{mint}` | The covered tokens with their rules read from the mint: who can hold them and what the issuer can do. No prices |
 | `GET /api/v1/wallet/{address}` | The stock tokens an address holds, valued, with what the issuer can do to each |
 | `GET /api/v1/changes?since=&ticker=&mint=` | Changes in the rules of the covered mints (pauses, issuer powers, transfer hooks, balance adjustments), from Tadashi's hourly reading, with when it started watching |
+| `GET/PUT/POST/DELETE /api/v1/webhook` | Starter and Pro: one https address that gets a POST, signed with HMAC-SHA256, when the hourly watch sees a rule change. PUT sets it and returns its secret once, POST sends a test. Not counted |
 | `GET /api/v1/usage` | The key's plan and the calls used this month and per day. Not counted |
 | `GET /api/v1/billing` | How to pay for a plan: the treasury address, the price in USDC, the key's payment reference and a Solana Pay link per plan. Not counted |
 | `POST /api/v1/billing/confirm` | `{ plan }` → reads the key's payments on Solana and switches the plan on. Not counted |
@@ -361,6 +363,8 @@ Without the optional ones, the check still works; saving receipts and connecting
 | `GET /api/anchor?sig=<signature>` | A receipt's anchor transaction read from Solana by the server (the Verify button's fallback) |
 | `POST /api/buy` | An unsigned Jupiter swap for your wallet (blocked for US visitors) |
 | `GET /api/token-check?mint=` | Is this contract one of the covered stock tokens, a token borrowing one's name, or not on the list |
+| `POST /api/sell` | An unsigned Jupiter swap (stock token → USDC) for the holder's wallet (blocked for US visitors, with Tadashi's fee) |
+| `GET /api/history?owner=&format=csv` | A wallet's movements in the covered tokens, as a CSV for an accountant |
 | `GET /api/sell-quote?mint=&amount=` | What Jupiter would give in USDC for that amount right now (a quote; nothing is sent) |
 | `GET /api/cron/close-snapshot` | The close-history job (needs `CRON_SECRET`) |
 | `GET /api/cron/mint-watch` | The hourly reading of every mint's rules (needs `CRON_SECRET`) |
@@ -394,6 +398,8 @@ npm run smoke       # read-only smoke test of the live site
 | `wallet-diff.test.ts` | What changed in a wallet since the last visit: pauses, issuer powers, transfer hooks, balance adjustments, tokens that arrived or left, balances; never a change from an unread mint or from the price; what the browser keeps |
 | `mint-watch.test.ts` | The hourly reading of the rules: the first reading is a baseline, an unread mint is skipped (never a change), each field change in plain words, filters by date and token |
 | `token-check.test.ts` | A covered token is recognised; a token borrowing a stock's name (even with invisible characters) gets the real ones; a token not on the list is never called fake; a wallet is not a token |
+| `history.test.ts` | A wallet's movements: a USD price only when the other side was USDC alone, buys and sells against other tokens without a made-up price, transfers, failed and unrelated transactions skipped, a CSV a spreadsheet opens |
+| `webhooks.test.ts` | Webhooks call only https addresses on public host names (no IPs, local names, private addresses or odd ports) and sign the raw body with HMAC-SHA256 |
 | `issuers.test.ts` | Every issuer has the same five answers in every language, with https sources, and no advice or ranking words |
 | `shares.test.ts` | "1 token tracks 1 share" and the dividends added to balances, from the mint's multiplier, in both languages and in the API |
 | `without-coingecko.test.ts` | With CoinGecko down: the check is built from the registry, Jupiter's prices and Tadashi's own close; no close rather than a made-up one; the stock list priced from Jupiter; the chart gets no points instead of an error |

@@ -11,6 +11,8 @@ export const FUNNEL_EVENTS = [
   "wallet_connected",
   "buy_started",
   "buy_done",
+  "sell_started",
+  "sell_done",
   "share_x",
   "share_link",
   "share_native",

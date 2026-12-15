@@ -88,8 +88,16 @@ interface SwapOrder {
  * `withFee: false` asks for the order as Jupiter gives it to anyone, without Tadashi's fee (what the paid API reports).
  */
 export async function swapOrder(mint: string, amountUsd: number, taker?: string, withFee = true): Promise<SwapOrder & { tadashiFeeBps: number }> {
-  const raw = Math.round(amountUsd * 1e6);
-  const base = `${SWAP}/order?inputMint=${USDC_MINT}&outputMint=${mint}&amount=${raw}${taker ? `&taker=${taker}` : ""}`;
+  return order(USDC_MINT, mint, String(Math.round(amountUsd * 1e6)), taker, withFee);
+}
+
+/** Selling: `raw` base units of a stock token for USDC, for the holder's wallet to sign. Same fee and rules as buying. */
+export async function sellOrder(mint: string, raw: bigint, taker: string): Promise<SwapOrder & { tadashiFeeBps: number }> {
+  return order(mint, USDC_MINT, raw.toString(), taker, true);
+}
+
+async function order(inputMint: string, outputMint: string, raw: string, taker: string | undefined, withFee: boolean): Promise<SwapOrder & { tadashiFeeBps: number }> {
+  const base = `${SWAP}/order?inputMint=${inputMint}&outputMint=${outputMint}&amount=${raw}${taker ? `&taker=${taker}` : ""}`;
   const fee = withFee ? tadashiFee() : null;
   const get = async (url: string) => {
     const res = await jupFetch(url);

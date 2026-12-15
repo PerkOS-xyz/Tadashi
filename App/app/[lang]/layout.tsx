@@ -49,7 +49,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
               </span>
             </Link>
             <Suspense fallback={null}>
-              <NavTabs lang={lang} labels={{ market: t.navMarket, dashboard: t.navDashboard, how: t.navHow }} />
+              <NavTabs lang={lang} labels={{ market: t.navMarket, dashboard: t.navDashboard, how: t.navHow, api: t.navApi }} />
             </Suspense>
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
               <Suspense fallback={null}>
@@ -106,7 +106,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
           </div>
         </footer>
         <Suspense fallback={null}>
-          <MobileNav lang={lang} labels={{ market: t.navMarket, dashboard: t.navDashboard, how: t.navHow }} />
+          <MobileNav lang={lang} labels={{ market: t.navMarket, dashboard: t.navDashboard, how: t.navHow, api: t.navApi }} />
         </Suspense>
         <WalletIsland />
       </body>

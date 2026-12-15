@@ -1,7 +1,7 @@
 // The long-form pages in Brazilian Portuguese: How it works, Contact, Terms and the API page. Same sections, ids,
 // links and code as the English version in docs.ts. Placeholders such as `{fee}` are filled in by getDoc.
 import type { Doc, DocSlug } from "@/lib/content/docs";
-import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_USAGE, CODE_PAY, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
+import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_WEBHOOK, CODE_USAGE, CODE_PAY, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
 
 // Kept here, not imported from docs.ts, so docs.ts can import this file without a circular import.
 const X_HANDLE = "PerkOS_Tadashi";
@@ -396,6 +396,17 @@ const developers: Doc = {
       ],
       code: CODE_CHANGES,
       note: "Use para avisar os seus usuários quando algo mudou num token que eles têm.",
+    },
+    {
+      id: "webhook",
+      title: "Webhook: saiba das mudanças na hora",
+      body: [
+        "Com Starter ou Pro, faça PUT /api/v1/webhook com um endereço https. Quando a leitura de cada hora vê uma mudança nas regras de um token coberto, o Tadashi manda um POST para esse endereço com as mudanças, no mesmo formato de /api/v1/changes: {\"event\": \"rules.changed\", \"at\", \"count\", \"changes\"}.",
+        "Cada POST traz x-tadashi-signature: sha256= e o HMAC-SHA256 do corpo bruto feito com o seu segredo. Confira antes de confiar no corpo. O segredo aparece uma vez, quando você define o endereço; definir de novo cria um novo.",
+        "POST /api/v1/webhook manda um evento de teste, GET mostra o endereço e a última entrega, DELETE remove. Há uma tentativa por mudança, sem novas tentativas: se o seu servidor estava fora do ar, GET /api/v1/changes?since= coloca você em dia. Nada disso conta como chamada.",
+      ],
+      code: CODE_WEBHOOK,
+      note: "Só chamamos endereços https em nomes de domínio públicos.",
     },
     {
       id: "usage",

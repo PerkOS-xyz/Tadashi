@@ -1,7 +1,7 @@
 // The long-form pages in Japanese: How it works, Contact, Terms and the API page. Same sections, ids, links and
 // code as the English version in docs.ts. Placeholders such as `{fee}` are filled in by getDoc.
 import type { Doc, DocSlug } from "@/lib/content/docs";
-import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_USAGE, CODE_PAY, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
+import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_WEBHOOK, CODE_USAGE, CODE_PAY, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
 
 // Kept here, not imported from docs.ts, so docs.ts can import this file without a circular import.
 const X_HANDLE = "PerkOS_Tadashi";
@@ -396,6 +396,17 @@ const developers: Doc = {
       ],
       code: CODE_CHANGES,
       note: "あなたのユーザーが保有するトークンで何かが変わったときに、知らせるのに使ってください。",
+    },
+    {
+      id: "webhook",
+      title: "Webhook：変更をすぐに受け取る",
+      body: [
+        "StarterまたはProでは、PUT /api/v1/webhook にhttpsのアドレスを登録できます。1時間ごとの読み取りで対象トークンのルール変更が見つかると、Tadashiはそのアドレスに変更内容を1回POSTします。形式は /api/v1/changes と同じです：{\"event\": \"rules.changed\", \"at\", \"count\", \"changes\"}。",
+        "各POSTには x-tadashi-signature: sha256= と、あなたのシークレットで作った本文そのもののHMAC-SHA256が付きます。本文を信頼する前に確認してください。シークレットはアドレスを登録したときに一度だけ表示されます。登録し直すと新しいシークレットになります。",
+        "POST /api/v1/webhook でテストイベントを送り、GET でアドレスと最後の配信を確認し、DELETE で削除します。変更ごとに送信は1回で、再送はありません。サーバーが止まっていた場合は GET /api/v1/changes?since= で追いつけます。これらは呼び出し回数に数えません。",
+      ],
+      code: CODE_WEBHOOK,
+      note: "呼び出すのは、公開ドメイン名のhttpsアドレスだけです。",
     },
     {
       id: "usage",

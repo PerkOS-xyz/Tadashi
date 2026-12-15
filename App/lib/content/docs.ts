@@ -6,7 +6,7 @@ import type { Lang } from "@/lib/i18n";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 import { JA_DOCS } from "@/lib/content/docs-ja";
 import { PT_DOCS } from "@/lib/content/docs-pt";
-import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_USAGE, CODE_PAY, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
+import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_WEBHOOK, CODE_USAGE, CODE_PAY, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
 
 export interface DocLink { href: string; label: string }
 export interface DocItem { term: string; body: string; link?: DocLink }
@@ -754,6 +754,17 @@ const developers: Record<"en" | "es", Doc> = {
         note: "Use it to tell your users when something changed in a token they hold.",
       },
       {
+        id: "webhook",
+        title: "Webhook: hear about changes right away",
+        body: [
+          "With Starter or Pro, PUT /api/v1/webhook with an https address. When the hourly watch sees a rule change in a covered token, Tadashi sends that address one POST with the changes, in the same shape as /api/v1/changes: {\"event\": \"rules.changed\", \"at\", \"count\", \"changes\"}.",
+          "Each POST carries x-tadashi-signature: sha256= and the HMAC-SHA256 of the raw body made with your secret. Check it before you trust the body. The secret is shown once, when you set the address; setting it again makes a new one.",
+          "POST /api/v1/webhook sends a test event, GET shows the address and the last delivery, DELETE removes it. There is one try per change and no retries: if your server was down, GET /api/v1/changes?since= catches you up. None of this counts as a call.",
+        ],
+        code: CODE_WEBHOOK,
+        note: "Only https addresses on public host names are called.",
+      },
+      {
         id: "usage",
         title: "Limits and usage",
         body: ["Every answer carries your limits in its headers. GET /api/v1/usage shows the calls you made this month and each day, and asking for it is not counted as a call."],
@@ -908,6 +919,17 @@ const developers: Record<"en" | "es", Doc> = {
         ],
         code: CODE_CHANGES,
         note: "Úsalo para avisar a tus usuarios cuando algo cambió en un token que tienen.",
+      },
+      {
+        id: "webhook",
+        title: "Webhook: entérate de los cambios al momento",
+        body: [
+          "Con Starter o Pro, haz PUT /api/v1/webhook con una dirección https. Cuando la revisión de cada hora ve un cambio en las reglas de un token cubierto, Tadashi manda un POST a esa dirección con los cambios, con la misma forma que /api/v1/changes: {\"event\": \"rules.changed\", \"at\", \"count\", \"changes\"}.",
+          "Cada POST lleva x-tadashi-signature: sha256= y el HMAC-SHA256 del cuerpo tal cual, hecho con tu secreto. Revísalo antes de confiar en el cuerpo. El secreto se muestra una vez, al poner la dirección; ponerla de nuevo crea uno nuevo.",
+          "POST /api/v1/webhook manda un evento de prueba, GET muestra la dirección y la última entrega, DELETE la quita. Hay un intento por cambio y no se reintenta: si tu servidor estaba caído, GET /api/v1/changes?since= te pone al día. Nada de esto cuenta como llamada.",
+        ],
+        code: CODE_WEBHOOK,
+        note: "Solo se llama a direcciones https en nombres de dominio públicos.",
       },
       {
         id: "usage",

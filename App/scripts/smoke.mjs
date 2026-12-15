@@ -122,6 +122,8 @@ await section("APIs", async () => {
   check(usdc.status === 200 && usdc.data?.state === "not-listed", "token check: USDC is not on the list", usdc.data?.state);
   const sell = await json("/api/sell-quote?mint=Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh&amount=0.1");
   check(sell.status === 200 && ["ok", "no-route", "paused"].includes(sell.data?.state), "sell quote for 0.1 NVDAx", sell.data?.state === "ok" ? `$${sell.data.usdc.toFixed(2)}` : sell.data?.state);
+  const sellNoCountry = await json("/api/sell", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mint: "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", amount: 0.1, wallet: "CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED" }) });
+  check(sellNoCountry.status === 403 || sellNoCountry.status === 400, "sell refuses a request without a country or a declaration", `HTTP ${sellNoCountry.status} ${sellNoCountry.data?.error ?? ""}`);
   const tokens = await json("/api/tokens");
   const rows = tokens.data?.rows ?? [];
   check(rows.length === 36, "all 36 tokens are listed", `${rows.length}`);
@@ -199,8 +201,8 @@ async function verifyReceipt(id, label) {
 await section("The paid API (/api/v1)", async () => {
   const spec = await json("/api/v1/openapi.json");
   const paths = Object.keys(spec.data?.paths ?? {});
-  check(spec.status === 200 && paths.length === 8 && paths.includes("/api/v1/check"), "openapi.json", `${paths.length} routes`);
-  for (const path of ["/api/v1/check?ticker=NVDA&amount=500", "/api/v1/tokens", "/api/v1/tokens/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", "/api/v1/wallet/CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED", "/api/v1/usage", "/api/v1/changes", "/api/v1/billing"]) {
+  check(spec.status === 200 && paths.length === 9 && paths.includes("/api/v1/check"), "openapi.json", `${paths.length} routes`);
+  for (const path of ["/api/v1/check?ticker=NVDA&amount=500", "/api/v1/tokens", "/api/v1/tokens/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", "/api/v1/wallet/CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED", "/api/v1/usage", "/api/v1/changes", "/api/v1/webhook", "/api/v1/billing"]) {
     const r = await json(path);
     check(r.status === 401 && r.data?.error?.code === "unauthorized", `closed without a key: ${path.split("?")[0]}`, `HTTP ${r.status}`);
   }

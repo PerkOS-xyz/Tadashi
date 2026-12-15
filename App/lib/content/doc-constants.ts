@@ -111,3 +111,10 @@ curl -X POST -H "Authorization: Bearer tds_your_key" -H "Content-Type: applicati
 export const CODE_ERROR = `{ "error": { "code": "rate-limited", "message": "Too many calls this minute for your plan. Wait and try again." } }`;
 export const ASK_KEY = `mailto:${CONTACT_EMAIL}`;
 export const OPENAPI_URL = `${API_ORIGIN}/api/v1/openapi.json`;
+export const CODE_WEBHOOK = `curl -X PUT -H "Authorization: Bearer tds_your_key" -H "content-type: application/json" \\
+  -d '{"url":"https://your-app.example.io/hooks/tadashi"}' "${API_ORIGIN}/api/v1/webhook"
+
+{
+  "webhook": { "url": "https://your-app.example.io/hooks/tadashi", "createdAt": "2026-12-16T14:00:00.000Z", "lastDelivery": null },
+  "secret": "whsec_shown_only_this_once"
+}`;

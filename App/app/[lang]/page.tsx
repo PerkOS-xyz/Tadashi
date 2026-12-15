@@ -15,6 +15,7 @@ import { solanaRpc } from "@/lib/adapters/solana-rpc";
 import { shortIssuer } from "@/lib/summary";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 import { TrackView } from "@/components/track";
+import { PLANS } from "@/lib/api/plans";
 
 const FEATURED = "NVDA";
 /** A real receipt anchored on Solana mainnet (NVDA, $500, 14 Dec 2026): shows the end of the flow without a wallet. */
@@ -133,6 +134,14 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         <p className="mt-3 text-xs text-mute">{t.dataBy}</p>
       </section>
 
+      {/* The paid part of Tadashi, in plain sight: the web stays free, the API is what pays for it. */}
+      <section className="mt-14 rounded-2xl border border-sol-purple/30 bg-gradient-to-br from-sol-purple/10 to-transparent p-6 sm:p-8">
+        <p className="text-xs uppercase tracking-wider text-purple-light">{t.apiStripKicker}</p>
+        <h2 className="mt-1 font-display text-2xl font-bold">{t.apiStripTitle}</h2>
+        <p className="mt-2 max-w-2xl text-sm text-mute">{t.apiStripBody(price(PLANS.starter.priceUsd), price(PLANS.pro.priceUsd))}</p>
+        <Link href={`/${lang}/developers`} className="mt-4 inline-block rounded-md bg-paper px-4 py-2 text-sm font-medium text-ink hover:opacity-90">{t.apiStripCta} →</Link>
+      </section>
+
     </main>
   );
 }
@@ -214,3 +223,5 @@ async function Proof({ lang }: { lang: Lang }) {
     </div>
   );
 }
+
+const price = (n: number) => "$" + n;
