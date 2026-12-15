@@ -56,7 +56,7 @@ export function openApiSpec() {
           [
             { name: "ticker", in: "query", required: true, schema: str, example: "NVDA", description: "The stock's ticker. GET /api/v1/tokens lists the ones covered." },
             { name: "amount", in: "query", schema: { type: "integer", minimum: MIN_AMOUNT, maximum: MAX_AMOUNT, default: 500 }, description: "US dollars to buy with. The price depends on it." },
-            { name: "lang", in: "query", schema: { type: "string", enum: ["en", "es", "pt"], default: "en" }, description: "Language of the sentences in `answer`: English, Spanish or Brazilian Portuguese." },
+            { name: "lang", in: "query", schema: { type: "string", enum: ["en", "es", "pt", "ja"], default: "en" }, description: "Language of the sentences in `answer`: English, Spanish, Brazilian Portuguese or Japanese." },
           ],
           ref("Check"),
         ),

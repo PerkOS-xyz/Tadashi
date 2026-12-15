@@ -1,10 +1,10 @@
-// A change in a token's rules, said in one plain sentence (EN, ES, PT). Pure.
+// A change in a token's rules, said in one plain sentence (EN, ES, PT, JA). Pure.
 import type { MintChange } from "@/lib/mint-watch";
 
 import type { Lang } from "@/lib/i18n";
 const pct = (lang: Lang, m: number | null) => {
   const v = ((m ?? 1) - 1) * 100;
-  return `${v > 0.005 ? "+" : ""}${v.toLocaleString(lang === "es" ? "es" : lang === "pt" ? "pt-BR" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+  return `${v > 0.005 ? "+" : ""}${v.toLocaleString(lang === "es" ? "es" : lang === "pt" ? "pt-BR" : lang === "ja" ? "ja-JP" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 };
 
 const PT: Record<Exclude<MintChange["field"], "multiplier">, [string, string]> = {
@@ -16,7 +16,20 @@ const PT: Record<Exclude<MintChange["field"], "multiplier">, [string, string]> =
   hook: ["agora roda uma regra em cada transferência (transfer hook)", "a regra nas transferências (transfer hook) foi desligada"],
 };
 
+const JA: Record<Exclude<MintChange["field"], "multiplier">, [string, string]> = {
+  paused: ["送金が一時停止されました", "送金の一時停止が解除されました"],
+  frozenByDefault: ["新しいウォレットは凍結された状態から始まるようになりました：承認済みウォレットのみ", "新しいウォレットは凍結された状態から始まらなくなりました"],
+  move: ["発行体がどのウォレットからもトークンを移動できるようになりました", "発行体はウォレットからトークンを移動できなくなりました"],
+  freeze: ["発行体がトークンを凍結できるようになりました", "発行体はトークンを凍結できなくなりました"],
+  pause: ["発行体が送金を一時停止できるようになりました", "発行体は送金を一時停止できなくなりました"],
+  hook: ["送金のたびにルールが実行されるようになりました（transfer hook）", "送金時のルール（transfer hook）が無効になりました"],
+};
+
 export function mintChangeText(lang: Lang, c: MintChange): string {
+  if (lang === "ja") {
+    if (c.field === "multiplier") return `発行体が残高を調整しました：トークンの発行以来の調整が${pct(lang, c.from as number | null)}から${pct(lang, c.to as number | null)}になりました`;
+    return JA[c.field][c.to === true ? 0 : 1];
+  }
   if (lang === "pt") {
     if (c.field === "multiplier") return `o emissor ajustou os saldos: de ${pct(lang, c.from as number | null)} para ${pct(lang, c.to as number | null)} desde o lançamento do token`;
     return PT[c.field][c.to === true ? 0 : 1];

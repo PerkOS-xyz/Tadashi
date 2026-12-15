@@ -1,4 +1,4 @@
-import { ImageResponse } from "next/og";
+import { ogResponse } from "@/lib/og-font-ja";
 import { dict, isLang } from "@/lib/i18n";
 import { HANDLES, OG, ogArt, ogFonts } from "@/lib/og";
 
@@ -11,7 +11,7 @@ export default async function Image({ params }: { params: Promise<{ lang: string
   const { lang: raw } = await params;
   const t = dict(isLang(raw) ? raw : "en");
   const [fonts, art] = await Promise.all([ogFonts(), ogArt("card-bg")]);
-  return new ImageResponse(
+  return ogResponse(raw,
     (
       <div style={{ width: "100%", height: "100%", display: "flex", position: "relative", background: OG.ink, color: OG.paper, fontFamily: "Shippori" }}>
         { }
@@ -34,6 +34,6 @@ export default async function Image({ params }: { params: Promise<{ lang: string
         </div>
       </div>
     ),
-    { ...size, fonts: await fonts },
+    { ...size, fonts },
   );
 }

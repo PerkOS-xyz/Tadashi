@@ -4,6 +4,7 @@
 import { formatCount, PLAN_IDS, PLANS } from "@/lib/api/plans";
 import type { Lang } from "@/lib/i18n";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
+import { JA_DOCS } from "@/lib/content/docs-ja";
 import { PT_DOCS } from "@/lib/content/docs-pt";
 import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_USAGE, CODE_PAY, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
 
@@ -708,7 +709,7 @@ const developers: Record<"en" | "es", Doc> = {
         list: [
           "ticker (required): the stock, for example NVDA or TSLA.",
           "amount: US dollars to buy with, from 2 to 100,000. Default 500. The price depends on it, because a bigger buy moves the price more.",
-          "lang: en or es, the language of the sentences in answer. Default en.",
+          "lang: en, es, pt or ja, the language of the sentences in answer. Default en.",
         ],
         code: CODE_CHECK,
         note: "A check for the same stock and amount is reused for up to 30 seconds. cached says when that happened, and asOf says when the check was computed.",
@@ -864,7 +865,7 @@ const developers: Record<"en" | "es", Doc> = {
         list: [
           "ticker (obligatorio): la acción, por ejemplo NVDA o TSLA.",
           "amount: dólares con los que se compra, de 2 a 100,000. Por defecto 500. El precio depende del monto, porque una compra más grande mueve más el precio.",
-          "lang: en o es, el idioma de las frases de answer. Por defecto en.",
+          "lang: en, es, pt o ja, el idioma de las frases de answer. Por defecto en.",
         ],
         code: CODE_CHECK,
         note: "Una revisión de la misma acción y el mismo monto se reutiliza hasta 30 segundos. cached dice cuándo pasó eso, y asOf dice cuándo se calculó la revisión.",
@@ -990,10 +991,10 @@ const developers: Record<"en" | "es", Doc> = {
 };
 
 const DOCS: Record<DocSlug, Record<Lang, Doc>> = {
-  how: { ...how, pt: PT_DOCS.how },
-  contact: { ...contact, pt: PT_DOCS.contact },
-  terms: { ...terms, pt: PT_DOCS.terms },
-  developers: { ...developers, pt: PT_DOCS.developers },
+  how: { ...how, pt: PT_DOCS.how, ja: JA_DOCS.how },
+  contact: { ...contact, pt: PT_DOCS.contact, ja: JA_DOCS.contact },
+  terms: { ...terms, pt: PT_DOCS.terms, ja: JA_DOCS.terms },
+  developers: { ...developers, pt: PT_DOCS.developers, ja: JA_DOCS.developers },
 };
 
 export const isDocSlug = (s: string): s is DocSlug => (DOC_SLUGS as readonly string[]).includes(s);

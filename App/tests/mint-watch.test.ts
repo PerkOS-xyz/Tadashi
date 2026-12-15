@@ -73,6 +73,13 @@ describe("a change in a token's rules, in plain words (lib/mint-watch-text.ts)",
     expect(mintChangeText("es", ch("multiplier", 1.0028, 1.0035))).toBe("el emisor ajustó los saldos: de +0,28% a +0,35% desde que salió el token");
     expect(mintChangeText("en", ch("hook", true, false))).toContain("turned off");
   });
+  it("says each change in Japanese, with the point as decimal mark", () => {
+    expect(mintChangeText("ja", ch("paused", false, true))).toBe("送金が一時停止されました");
+    expect(mintChangeText("ja", ch("move", true, false))).toBe("発行体はウォレットからトークンを移動できなくなりました");
+    expect(mintChangeText("ja", ch("frozenByDefault", false, true))).toContain("承認済みウォレットのみ");
+    expect(mintChangeText("ja", ch("multiplier", 1.0028, 1.0035))).toBe("発行体が残高を調整しました：トークンの発行以来の調整が+0.28%から+0.35%になりました");
+    expect(mintChangeText("ja", ch("hook", true, false))).toBe("送金時のルール（transfer hook）が無効になりました");
+  });
   it("marks as a restriction only what adds a power or a block", () => {
     expect(isRestriction(ch("paused", false, true))).toBe(true);
     expect(isRestriction(ch("paused", true, false))).toBe(false);

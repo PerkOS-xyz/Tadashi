@@ -14,7 +14,7 @@ export function docMetadata(slug: DocSlug, lang: Lang): Metadata {
   return {
     title: d.metaTitle,
     description: d.metaDesc,
-    alternates: { canonical: `/${lang}/${slug}`, languages: { en: `/en/${slug}`, es: `/es/${slug}`, pt: `/pt/${slug}` } },
+    alternates: { canonical: `/${lang}/${slug}`, languages: { en: `/en/${slug}`, es: `/es/${slug}`, pt: `/pt/${slug}`, ja: `/ja/${slug}` } },
     openGraph: { title: d.metaTitle, description: d.metaDesc, url: `/${lang}/${slug}`, siteName: "Tadashi", type: "article" },
   };
 }

@@ -1,6 +1,7 @@
-// Copy in English and Spanish. Plain language first; numbers in dollars.
+// Copy in English and Spanish (Portuguese in i18n-pt.ts, Japanese in i18n-ja.ts). Plain language first; numbers in dollars.
+import { ja } from "@/lib/i18n-ja";
 import { pt } from "@/lib/i18n-pt";
-export const LANGS = ["en", "es", "pt"] as const;
+export const LANGS = ["en", "es", "pt", "ja"] as const;
 export type Lang = (typeof LANGS)[number];
 export const isLang = (x: string): x is Lang => (LANGS as readonly string[]).includes(x);
 
@@ -794,9 +795,9 @@ const es: Dict = {
   estCloseNote: "El cierre es una estimación hecha con los propios tokens, no una cotización oficial de la acción.",
 };
 
-export const dict = (lang: Lang): Dict => (lang === "es" ? es : lang === "pt" ? pt : en);
+export const dict = (lang: Lang): Dict => (lang === "es" ? es : lang === "pt" ? pt : lang === "ja" ? ja : en);
 
-export const LOCALE: Record<Lang, string> = { en: "en-US", es: "es-MX", pt: "pt-BR" };
+export const LOCALE: Record<Lang, string> = { en: "en-US", es: "es-MX", pt: "pt-BR", ja: "ja-JP" };
 
 export function usd(lang: Lang, n: number, digits = 2) {
   return new Intl.NumberFormat(LOCALE[lang], { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buyFact, chatText, issuerFact, priceFact, shortIssuer, summaryFromReceipt, summaryState, verdictText, walletVerdict, X_HANDLES, X_LIMIT, xText, type Summary, type SummaryToken } from "@/lib/summary";
+import { buyFact, chatText, issuerFact, priceFact, shortIssuer, summaryFromReceipt, summaryState, verdictText, walletVerdict, X_HANDLES, X_LIMIT, xLength, xText, type Summary, type SummaryToken } from "@/lib/summary";
+
+/** X's count, done by hand: each CJK character (kana, kanji, full-width punctuation) weighs 2, the rest 1. */
+const cjkWeighted = (t: string) => [...t].reduce((n, ch) => n + (/[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/.test(ch) ? 2 : 1), 0);
 
 const tok = (issuer: string, symbol: string, o: Partial<SummaryToken> = {}): SummaryToken => ({
   issuer, symbol, buyable: true, why: null, powers: { freeze: true, move: true, pause: true }, ...o,
@@ -45,6 +48,29 @@ describe("the sentence and the three facts (lib/summary.ts)", () => {
     expect(text).toContain("Verifiquei Nvidia na Solana antes de comprar.");
     expect(text).toContain("O da Securitize não pode ser comprado com uma carteira comum.");
     expect(text).toContain("não é recomendação de investimento");
+  });
+
+  it("says the sentence and the three facts in Japanese, politely and in short sentences", () => {
+    expect(verdictText("ja", nvda)).toBe("Nvidiaのトークン4種類のうち3種類は、通常のウォレットで購入できます。そのうち2種類は、発行体がトークンをウォレットから移動できます。");
+    expect(buyFact("ja", nvda)).toBe("購入できるのは、xStocks、Ondo、Backpackのトークンです。Securitizeのトークンは購入できません。発行体の承認済みウォレットのみが対象で、通常の購入は失敗します。");
+    expect(issuerFact("ja", nvda)).toBe("どの発行体もトークンの凍結と送金の一時停止ができます。xStocks、Backpack、Securitizeはウォレットからのトークンの移動もできますが、Ondoはできません。");
+    expect(priceFact("ja", nvda)).toBe("推定終値より0.5%高い価格です。$500のうち約$2.50にあたります（手数料込み）。購入できる3種類の間の差は、数セント程度です。");
+    expect(priceFact("ja", { ...nvda, best: { ...nvda.best!, gapPct: -1.2 }, spreadUsd: 9.99 })).toBe(
+      "推定終値より1.2%低い価格です。$500のうち約$6.00にあたります（手数料込み）。購入できる3種類の間の差は、最大$9.99です。",
+    );
+    const one: Summary = { ...nvda, tokens: [tok("Ondo Finance", "XYZon", { powers: { freeze: true, move: false, pause: false } })], spreadUsd: null };
+    expect(verdictText("ja", one)).toBe("Nvidiaのトークンは通常のウォレットで購入できます。発行体は、このトークンをウォレットから移動できません。");
+    expect(issuerFact("ja", one)).toBe("発行体はトークンの凍結ができます。ウォレットからのトークンの移動はできません。");
+    const timeout: Summary = { ...nvda, best: null, spreadUsd: null, tokens: nvda.tokens.map((t) => (t.why ? t : { ...t, buyable: false, why: "error" as const })) };
+    expect(verdictText("ja", timeout)).toBe("NVDAの見積もりを今は取得できませんでした。Jupiterが時間内に応答しませんでした。トークン自体に問題があるという意味ではありません。");
+    const none: Summary = { ...nvda, best: null, spreadUsd: null, tokens: [tok("Securitize", "NVDA", { buyable: false, why: "approval" })] };
+    expect(verdictText("ja", none)).toBe("今は、Solana上のNvidiaのトークンはどれも通常のウォレットでは購入できません。");
+    const text = chatText("ja", nvda);
+    expect(text).toContain("購入前にSolana上のNvidiaを確認しました。");
+    expect(text).toContain("Securitizeのトークンは通常のウォレットでは購入できません。");
+    expect(text).toContain("投資助言ではありません。");
+    // Japanese joins sentences with "。", never with a space.
+    expect(text).not.toMatch(/。 /);
   });
 
   it("fact 1 lists what can be bought and why not the rest", () => {
@@ -113,14 +139,17 @@ describe("the sentence and the three facts (lib/summary.ts)", () => {
   it("the post for X names Tadashi and PerkOS on Solana, and always fits X's limit with the link", () => {
     const longName: Summary = { ...nvda, name: "SPDR S&P 500 ETF Trust" };
     const alphabet: Summary = { ...nvda, name: "Alphabet Class A" };
-    const nfa = { en: "Not investment advice.", es: "No es consejo de inversión.", pt: "Não é recomendação de investimento." };
-    for (const lang of ["en", "es", "pt"] as const) {
+    const nfa = { en: "Not investment advice.", es: "No es consejo de inversión.", pt: "Não é recomendação de investimento.", ja: "投資助言ではありません。" };
+    for (const lang of ["en", "es", "pt", "ja"] as const) {
       for (const s of [nvda, longName, alphabet]) {
         const post = xText(lang, s);
         expect(post).toContain(X_HANDLES.product);
         expect(post).toContain(X_HANDLES.hub);
         expect(post).toContain(nfa[lang]);
         expect(post.length + 1 + 23).toBeLessThanOrEqual(X_LIMIT);
+        // X weighs each Japanese character as 2.
+        expect(cjkWeighted(post) + 1 + 23).toBeLessThanOrEqual(X_LIMIT);
+        expect(xLength(post)).toBe(cjkWeighted(post));
         expect(post).toContain(verdictText(lang, s));
         expect(post).not.toMatch(/\$PERKOS|\bbet\b|apuesta|apost/i);
       }
@@ -133,6 +162,11 @@ describe("the sentence and the three facts (lib/summary.ts)", () => {
     const pt = xText("pt", nvda);
     expect(pt).toBe("Você pode comprar 3 dos 4 tokens de Nvidia com uma carteira comum. Em 2 deles, o emissor pode tirá-los da sua carteira. Verificado com @PerkOS_Tadashi da @PerkOS_Solana. Não é recomendação de investimento.");
     expect(pt.length + 1 + 23).toBeLessThanOrEqual(X_LIMIT);
+    // Japanese counts double on X: it keeps the result, the accounts (spaced so X links them) and the disclaimer.
+    const ja = xText("ja", nvda);
+    expect(ja).toBe("Nvidiaのトークン4種類のうち3種類は、通常のウォレットで購入できます。そのうち2種類は、発行体がトークンをウォレットから移動できます。 @PerkOS_Solana の @PerkOS_Tadashi で確認しました。投資助言ではありません。");
+    expect(cjkWeighted(ja) + 1 + 23).toBe(230);
+    for (const lang of ["en", "es", "pt"] as const) expect(xLength(xText(lang, nvda))).toBe(xText(lang, nvda).length);
   });
 
   it("never recommends: no 'best', 'recommended' or 'safe' in any text", () => {
@@ -141,6 +175,8 @@ describe("the sentence and the three facts (lib/summary.ts)", () => {
       expect(all).not.toMatch(/\b(best|recommend|safe|mejor|recomend|segur[oa])\b/i);
       expect(all).not.toMatch(/melhor|recomendad|segur[oa]|garantid|apost/i);
     }
+    const ja = [verdictText("ja", nvda), buyFact("ja", nvda), issuerFact("ja", nvda), priceFact("ja", nvda), chatText("ja", nvda), xText("ja", nvda)].join("");
+    expect(ja).not.toMatch(/おすすめ|推奨|最良|ベスト|安全|保証|確実|賭け|ベット|\$PERKOS/);
   });
 
   it("rebuilds the summary from a receipt, with and without issuer powers", () => {
@@ -178,6 +214,11 @@ describe("the sentence for a wallet (lib/summary.ts)", () => {
     expect(walletVerdict("pt", [can, cant, can])).toBe("Você tem 3 tokens de ações. Em 2 deles, o emissor pode tirá-los da sua carteira.");
     expect(walletVerdict("pt", [can], false)).toBe("Esta carteira tem 1 token de ação. O emissor pode tirá-lo desta carteira.");
     expect(walletVerdict("pt", [cant, unread])).toBe("Você tem 2 tokens de ações. Lemos as regras de 1 dos 2. Nesse, o emissor não pode tirá-lo da sua carteira.");
+    expect(walletVerdict("ja", [can, cant, can])).toBe("トークン化株式を3種類保有しています。そのうち2種類は、発行体がトークンをウォレットから移動できます。");
+    expect(walletVerdict("ja", [can], false)).toBe("このウォレットはトークン化株式を1種類保有しています。発行体は、このトークンをこのウォレットから移動できます。");
+    expect(walletVerdict("ja", [cant, cant])).toBe("トークン化株式を2種類保有しています。どれも、発行体がトークンをウォレットから移動することはできません。");
+    expect(walletVerdict("ja", [can, cant, unread])).toBe("トークン化株式を3種類保有しています。3種類のうち2種類のルールを読み取れました。読み取れた2種類のうち1種類は、発行体がトークンをウォレットから移動できます。");
+    expect(walletVerdict("ja", [unread])).toBe("トークン化株式を1種類保有しています。今はSolana上のルールを読み取れませんでした。");
   });
 
   it("talks about \"this wallet\" when the address was pasted, not connected", () => {

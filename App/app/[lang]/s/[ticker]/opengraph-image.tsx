@@ -1,4 +1,4 @@
-import { ImageResponse } from "next/og";
+import { ogResponse } from "@/lib/og-font-ja";
 import { connection } from "next/server";
 import { isLang, type Lang } from "@/lib/i18n";
 import { OG, ogArt, ogFonts, stockFacts } from "@/lib/og";
@@ -20,7 +20,7 @@ export default async function Image({ params }: { params: Promise<{ lang: string
   const lang: Lang = isLang(raw) ? raw : "en";
   const [fonts, art, f] = await Promise.all([ogFonts(), ogArt("card-bg"), stockFacts(ticker, lang)]);
 
-  return new ImageResponse(
+  return ogResponse(lang,
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: OG.ink, color: OG.paper, padding: "44px 64px 0", fontFamily: "Shippori", position: "relative" }}>
         {/* The art, quieted behind the facts: they have to read first. */}
@@ -33,13 +33,13 @@ export default async function Image({ params }: { params: Promise<{ lang: string
             <div style={{ width: 60, height: 60, borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg, #9945FF, #5FA4D6, #14F195)", color: OG.ink, fontSize: 40 }}>正</div>
             <div style={{ display: "flex", flexDirection: "column" }}>
               <div style={{ fontSize: 30 }}>Tadashi</div>
-              <div style={{ fontSize: 18, color: OG.mute }}>{pick(lang, "Stock tokens on Solana", "Acciones tokenizadas en Solana", "Ações tokenizadas na Solana")}</div>
+              <div style={{ fontSize: 18, color: OG.mute }}>{pick(lang, "Stock tokens on Solana", "Acciones tokenizadas en Solana", "Ações tokenizadas na Solana", "Solana上のトークン化株式")}</div>
             </div>
           </div>
           {/* Link and account up here: X lays the page title over the bottom of the card. */}
           <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
             <div style={{ display: "flex", fontSize: 21, color: OG.green, fontFamily: "Geist" }}>{`tadashi.app/${lang}/s/${f.sym} · @PerkOS_Tadashi`}</div>
-            <div style={{ display: "flex", fontSize: 18, color: OG.mute }}>{`${pick(lang, "Checked", "Revisado", "Verificado em")} ${f.when} ET`}</div>
+            <div style={{ display: "flex", fontSize: 18, color: OG.mute }}>{pick(lang, `Checked ${f.when} ET`, `Revisado ${f.when} ET`, `Verificado em ${f.when} ET`, `米国東部時間 ${f.when} に確認`)}</div>
           </div>
         </div>
 

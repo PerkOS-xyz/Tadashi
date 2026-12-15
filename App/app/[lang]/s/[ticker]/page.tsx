@@ -49,7 +49,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
-    alternates: { canonical: path, languages: { en: `/en/s/${stock.ticker}`, es: `/es/s/${stock.ticker}`, pt: `/pt/s/${stock.ticker}` } },
+    alternates: { canonical: path, languages: { en: `/en/s/${stock.ticker}`, es: `/es/s/${stock.ticker}`, pt: `/pt/s/${stock.ticker}`, ja: `/ja/s/${stock.ticker}` } },
     openGraph: { title, description, url: path, siteName: "Tadashi", type: "website" },
     twitter: { card: "summary_large_image", title, description },
   };

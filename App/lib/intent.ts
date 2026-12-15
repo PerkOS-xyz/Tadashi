@@ -64,7 +64,7 @@ function parseAmount(text: string): number | null {
 
 /**
  * Parses a free-text check request. Returns the intent, or why it could not.
- * The guess from the text is English or Spanish; Portuguese comes only as a hint from the caller.
+ * The guess from the text is English or Spanish; Portuguese and Japanese come only as a hint from the caller.
  */
 export function parseIntent<L extends Lang = "en" | "es">(
   input: string,
@@ -115,12 +115,14 @@ export function parseIntent<L extends Lang = "en" | "es">(
           error: "unknown-stock",
           hint: lang === "es" ? `No conozco ${unknown}. Prueba NVDA, TSLA o AAPL.`
             : lang === "pt" ? `Não conheço ${unknown}. Tente NVDA, TSLA ou AAPL.`
+            : lang === "ja" ? `${unknown}にはまだ対応していません。NVDA、TSLA、AAPLなどをお試しください。`
             : `I don't know ${unknown}. Try NVDA, TSLA or AAPL.`,
           covered,
         };
       }
       const hint = lang === "es" ? 'Nombra una acción, por ejemplo "check NVDA $500".'
         : lang === "pt" ? 'Diga o nome de uma ação, por exemplo "check NVDA $500".'
+        : lang === "ja" ? '銘柄名を入れてください。例：「check NVDA $500」'
         : 'Name a stock, e.g. "check NVDA $500".';
       return { ok: false, error: "no-stock", hint };
     }

@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/app">): Pr
   return {
     title: t.dashMetaTitle,
     description: t.dashMetaDesc,
-    alternates: { canonical: `/${lang}/app`, languages: { en: "/en/app", es: "/es/app", pt: "/pt/app" } },
+    alternates: { canonical: `/${lang}/app`, languages: { en: "/en/app", es: "/es/app", pt: "/pt/app", ja: "/ja/app" } },
     openGraph: { title: t.dashMetaTitle, description: t.dashMetaDesc, url: `/${lang}/app`, siteName: "Tadashi", type: "website" },
     twitter: { card: "summary_large_image", title: t.dashMetaTitle, description: t.dashMetaDesc },
   };

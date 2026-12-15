@@ -48,6 +48,12 @@ await section("Pages", async () => {
   check(pt.status === 200 && pt.body.includes('lang="pt"'), "landing in Portuguese", `HTTP ${pt.status}`);
   const rootPt = await get("/", { headers: { "accept-language": "pt-BR,pt;q=0.9,en;q=0.8" } });
   check((rootPt.headers.get("location") ?? "").endsWith("/pt"), "/ sends a Portuguese browser to /pt", `HTTP ${rootPt.status}`);
+  const ja = await get("/ja");
+  check(ja.status === 200 && ja.body.includes('lang="ja"'), "landing in Japanese", `HTTP ${ja.status}`);
+  const rootJa = await get("/", { headers: { "accept-language": "ja-JP,ja;q=0.9,en;q=0.8" } });
+  check((rootJa.headers.get("location") ?? "").endsWith("/ja"), "/ sends a Japanese browser to /ja", `HTTP ${rootJa.status}`);
+  const ogJa = await get("/ja/s/NVDA/opengraph-image");
+  check(ogJa.status === 200 && (ogJa.headers.get("content-type") ?? "").includes("image/png"), "share card in Japanese", `HTTP ${ogJa.status}`);
   const root = await get("/", { headers: { "accept-language": "es-MX,es;q=0.9" } });
   check(root.status >= 300 && root.status < 400 && (root.headers.get("location") ?? "").endsWith("/es"), "/ sends a Spanish browser to /es", `HTTP ${root.status}`);
   const dash = await get("/en/app");

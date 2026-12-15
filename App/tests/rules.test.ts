@@ -72,6 +72,12 @@ describe("inputs", () => {
     expect(parseIntent("check FOO", "pt")).toMatchObject({ ok: false, error: "unknown-stock", hint: "Não conheço FOO. Tente NVDA, TSLA ou AAPL." });
     expect(parseIntent("hello there", "pt")).toMatchObject({ ok: false, error: "no-stock", hint: 'Diga o nome de uma ação, por exemplo "check NVDA $500".' });
   });
+
+  it("answers in Japanese when the caller asks for it", () => {
+    expect(parseIntent("check NVDA $500", "ja")).toMatchObject({ ok: true, intent: { ticker: "NVDA", amount: 500, lang: "ja" } });
+    expect(parseIntent("check FOO", "ja")).toMatchObject({ ok: false, error: "unknown-stock", hint: "FOOにはまだ対応していません。NVDA、TSLA、AAPLなどをお試しください。" });
+    expect(parseIntent("hello there", "ja")).toMatchObject({ ok: false, error: "no-stock", hint: "銘柄名を入れてください。例：「check NVDA $500」" });
+  });
 });
 
 describe("the registry of tracked tokens", () => {

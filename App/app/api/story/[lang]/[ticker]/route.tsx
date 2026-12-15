@@ -1,4 +1,4 @@
-import { ImageResponse } from "next/og";
+import { ogResponse } from "@/lib/og-font-ja";
 import { connection } from "next/server";
 import { stockByTicker } from "@/lib/compare";
 import { isLang, type Lang } from "@/lib/i18n";
@@ -18,7 +18,7 @@ export async function GET(_req: Request, { params }: RouteContext<"/api/story/[l
   const [fonts, art, f] = await Promise.all([ogFonts(), ogArt("story-bg"), stockFacts(ticker, lang)]);
   const link = `tadashi.app/${lang}/s/${f.sym}`;
 
-  return new ImageResponse(
+  return ogResponse(lang,
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", position: "relative", background: OG.ink, color: OG.paper, fontFamily: "Shippori", padding: "0 84px 200px" }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- next/og draws plain img tags */}
@@ -29,11 +29,11 @@ export async function GET(_req: Request, { params }: RouteContext<"/api/story/[l
           <div style={{ width: 76, height: 76, borderRadius: 18, display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg, #9945FF, #5FA4D6, #14F195)", color: OG.ink, fontSize: 52 }}>正</div>
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ fontSize: 40 }}>Tadashi</div>
-            <div style={{ fontSize: 26, color: OG.mute }}>{pick(lang, "Stock tokens on Solana", "Acciones tokenizadas en Solana", "Ações tokenizadas na Solana")}</div>
+            <div style={{ fontSize: 26, color: OG.mute }}>{pick(lang, "Stock tokens on Solana", "Acciones tokenizadas en Solana", "Ações tokenizadas na Solana", "Solana上のトークン化株式")}</div>
           </div>
         </div>
 
-        <div style={{ display: "flex", fontSize: 30, color: OG.mute, marginTop: 40, flexShrink: 0 }}>{pick(lang, "I checked it before buying", "Lo revisé antes de comprar", "Verifiquei antes de comprar")}</div>
+        <div style={{ display: "flex", fontSize: 30, color: OG.mute, marginTop: 40, flexShrink: 0 }}>{pick(lang, "I checked it before buying", "Lo revisé antes de comprar", "Verifiquei antes de comprar", "購入前に確認しました")}</div>
         <div style={{ display: "flex", flexDirection: "column", marginTop: 12, flexShrink: 0 }}>
           <div style={{ display: "flex", fontSize: 62, lineHeight: 1.12 }}>{f.title}</div>
           <div style={{ display: "flex", fontSize: 62, lineHeight: 1.12, color: f.blocked ? OG.stop : OG.paper }}>{f.second}</div>
@@ -52,10 +52,10 @@ export async function GET(_req: Request, { params }: RouteContext<"/api/story/[l
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", marginTop: "auto", gap: 8, paddingTop: 28, flexShrink: 0 }}>
-          <div style={{ display: "flex", fontSize: 32, color: OG.mute }}>{pick(lang, "Check yours before you buy:", "Revisa la tuya antes de comprar:", "Verifique a sua antes de comprar:")}</div>
+          <div style={{ display: "flex", fontSize: 32, color: OG.mute }}>{pick(lang, "Check yours before you buy:", "Revisa la tuya antes de comprar:", "Verifique a sua antes de comprar:", "購入前に、あなたも確認できます：")}</div>
           <div style={{ display: "flex", fontSize: 46, color: OG.green, fontFamily: "Geist" }}>{link}</div>
           <div style={{ display: "flex", fontSize: 30, color: OG.paper, fontFamily: "Geist", marginTop: 14 }}>{HANDLES}</div>
-          <div style={{ display: "flex", fontSize: 24, color: OG.mute, marginTop: 6 }}>{pick(lang, `Checked ${f.when} ET. Not investment advice.`, `Revisado ${f.when} ET. No es consejo de inversión.`, `Verificado em ${f.when} ET. Não é recomendação de investimento.`)}</div>
+          <div style={{ display: "flex", fontSize: 24, color: OG.mute, marginTop: 6 }}>{pick(lang, `Checked ${f.when} ET. Not investment advice.`, `Revisado ${f.when} ET. No es consejo de inversión.`, `Verificado em ${f.when} ET. Não é recomendação de investimento.`, `米国東部時間 ${f.when} に確認しました。投資助言ではありません。`)}</div>
         </div>
       </div>
     ),

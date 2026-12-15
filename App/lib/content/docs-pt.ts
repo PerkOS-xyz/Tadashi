@@ -353,7 +353,7 @@ const developers: Doc = {
       list: [
         "ticker (obrigatório): a ação, por exemplo NVDA ou TSLA.",
         "amount: dólares usados na compra, de 2 a 100,000. Padrão 500. O preço depende dele, porque uma compra maior move mais o preço.",
-        "lang: en ou es, o idioma das frases em answer. Padrão en.",
+        "lang: en, es, pt ou ja, o idioma das frases em answer. Padrão en.",
       ],
       code: CODE_CHECK,
       note: "Uma verificação da mesma ação com o mesmo valor é reaproveitada por até 30 segundos. cached diz quando isso aconteceu, e asOf diz quando a verificação foi calculada.",

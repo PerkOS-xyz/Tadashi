@@ -2,7 +2,7 @@
 
 **Built by PerkOS** · Check a tokenized stock on Solana before you buy it: can a normal wallet buy it, what can the issuer do to it, and how much more are you paying than the estimated close. Each check can be sealed in a receipt anyone can verify.
 
-**Live:** https://www.tadashi.app (English, Spanish and Brazilian Portuguese)
+**Live:** https://www.tadashi.app (English, Spanish, Brazilian Portuguese and Japanese)
 
 > Tadashi reports facts and measures costs. It does not give financial advice or say which token to buy. Buying through the app is not available to US persons, or in the UK, Canada or Australia.
 
@@ -62,7 +62,7 @@ Around that answer:
 - **An API** for wallets, bots and apps that want to run the check inside their own product: see [The API](#the-api).
 - **Three plain pages:** [How it works](https://www.tadashi.app/en/how) (the check explained without jargon: what a tokenized stock is, what each fact means, what the issuer's powers are, what "estimated close" means), [Contact](https://www.tadashi.app/en/contact) and [Terms of use](https://www.tadashi.app/en/terms).
 
-The check, the receipt and the dashboard are free. The app is in English, Spanish and Brazilian Portuguese, and works on a phone.
+The check, the receipt and the dashboard are free. The app is in English, Spanish, Brazilian Portuguese and Japanese, and works on a phone.
 
 ![The share card of a stock: one fact, no prices](Docs/screens/2026-12-14-share-card-nvda-en.png)
 
@@ -136,7 +136,7 @@ flowchart LR
 
 ## Sharing
 
-Every share image is drawn with HTML on the server when it is requested (`next/og`), so it carries the current answer, over a background made with OpenAI's image model for Tadashi (`App/assets/og`). The fonts are Shippori Mincho and Geist (SIL OFL 1.1, `App/assets/fonts`).
+Every share image is drawn with HTML on the server when it is requested (`next/og`), so it carries the current answer, over a background made with OpenAI's image model for Tadashi (`App/assets/og`). The fonts are Shippori Mincho and Geist (SIL OFL 1.1, `App/assets/fonts`). Japanese images ask Google Fonts for Shippori Mincho cut to the characters they draw (`App/lib/og-font-ja.ts`).
 
 - **X:** the post names @PerkOS_Tadashi and @PerkOS_Solana and always fits X's 280 characters with the link (`xText` in `App/lib/summary.ts`); the link opens a card with the stock's facts.
 - **Instagram:** there is no web link to post on Instagram, so the Instagram button hands a 1080×1920 story image (`/api/story/{lang}/{ticker}`) to the phone's share sheet, where Instagram appears. On a computer it saves the image. The image is fetched when the share block comes into view, because Safari only lets a page share right after a tap.
@@ -226,7 +226,7 @@ curl -H "Authorization: Bearer tds_your_key" "https://www.tadashi.app/api/v1/che
 
 | Route | What it returns |
 |---|---|
-| `GET /api/v1/check?ticker=&amount=&lang=` | Every token of a stock: can a normal wallet buy it (and why not), what its issuer can do, a quote for that amount, the gap to the estimated close, Tadashi's data flags, and the answer in words (English, Spanish or Portuguese) |
+| `GET /api/v1/check?ticker=&amount=&lang=` | Every token of a stock: can a normal wallet buy it (and why not), what its issuer can do, a quote for that amount, the gap to the estimated close, Tadashi's data flags, and the answer in words (English, Spanish, Portuguese or Japanese) |
 | `GET /api/v1/tokens` · `?ticker=` · `/{mint}` | The covered tokens with their rules read from the mint: who can hold them and what the issuer can do. No prices |
 | `GET /api/v1/wallet/{address}` | The stock tokens an address holds, valued, with what the issuer can do to each |
 | `GET /api/v1/changes?since=&ticker=&mint=` | Changes in the rules of the covered mints (pauses, issuer powers, transfer hooks, balance adjustments), from Tadashi's hourly reading, with when it started watching |
@@ -400,7 +400,7 @@ npm run smoke       # read-only smoke test of the live site
 | `api-billing.test.ts` | Paying for a plan in USDC: the payment reference of each key, the Solana Pay link, what the treasury received read from the balances before and after, whole payments only (a cent short is not a payment), 30 days per payment added to the time left, a payment is never counted twice, payments to another wallet, in another token, failed or with another key's reference are ignored, nothing changes when Solana doesn't answer, the Trial limits apply when the paid time is over |
 | `api.test.ts` | The paid API: a call without a key or with a switched-off key is refused; the limits per minute and per month; refused and failed calls are not counted; each customer is counted apart; the estimated close from Tadashi's own samples (and no close rather than a wrong one); the API's check agrees with the page's check; an unread mint is never "no powers"; recent checks are reused and new ones share a budget; the OpenAPI file matches the routes; no API route imports a market-data provider |
 
-**Smoke test** (`App/scripts/smoke.mjs`): against a running site, it checks the pages in each language (the landing in three, and that a Portuguese browser lands on /pt; How it works, Contact, Terms and the API page), three live checks, the share cards, every API (including the token check and a sell quote), that the paid API is closed without a key (and, with `TADASHI_API_KEY` set, its real answers), and a real receipt end to end: the text shown hashes to the fingerprint, and the same fingerprint is in a Memo transaction read from a public Solana node.
+**Smoke test** (`App/scripts/smoke.mjs`): against a running site, it checks the pages in each language (the landing in four, that a Portuguese or Japanese browser lands on /pt or /ja, a share card in Japanese; How it works, Contact, Terms and the API page), three live checks, the share cards, every API (including the token check and a sell quote), that the paid API is closed without a key (and, with `TADASHI_API_KEY` set, its real answers), and a real receipt end to end: the text shown hashes to the fingerprint, and the same fingerprint is in a Memo transaction read from a public Solana node.
 
 ```bash
 node scripts/smoke.mjs                         # https://www.tadashi.app

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CheckData } from "@/lib/check";
 import { buildSummary } from "@/lib/receipt-summary";
-import type { Summary, SummaryToken } from "@/lib/summary";
+import { xLength, type Summary, type SummaryToken } from "@/lib/summary";
 
 // The line a partner (the bot on X) posts: the check's answer, never a token to buy.
 const tok = (issuer: string, symbol: string, o: Partial<SummaryToken> = {}): SummaryToken => ({
@@ -35,6 +35,14 @@ describe("the line a partner posts (lib/receipt-summary.ts)", () => {
     expect(pt.shortLine).toBe("Você pode comprar 3 dos 4 tokens de Nvidia com uma carteira comum. Em 2 deles, o emissor pode tirá-los da sua carteira.");
     expect(pt.shortLine.length).toBeLessThanOrEqual(180);
     expect(pt.url).toBe("https://www.tadashi.app/pt/r/a25a4a83ec70?s=x");
+    // Japanese is measured the way X counts it (each Japanese character weighs 2), so it keeps fewer parts.
+    const ja = buildSummary(check(nvda), seal, "ja", "x");
+    expect(ja.shortLine).toBe("Nvidiaのトークン4種類のうち3種類は、通常のウォレットで購入できます。そのうち2種類は、発行体がトークンをウォレットから移動できます。");
+    expect(xLength(ja.shortLine)).toBeLessThanOrEqual(180);
+    expect(ja.shortLineAlt).toBe("Nvidiaのトークン4種類のうち3種類は、通常のウォレットで購入できます。");
+    expect(ja.url).toBe("https://www.tadashi.app/ja/r/a25a4a83ec70?s=x");
+    expect(ja.answer.price).toContain("推定終値");
+    expect(ja.answer.price).toContain("手数料込み");
   });
 
   it("adds the price fact when there is room", () => {
@@ -44,10 +52,10 @@ describe("the line a partner posts (lib/receipt-summary.ts)", () => {
   });
 
   it("never says which token to buy or which is cheapest", () => {
-    for (const lang of ["en", "es", "pt"] as const) {
+    for (const lang of ["en", "es", "pt", "ja"] as const) {
       const s = buildSummary(check(nvda), seal, lang);
       const text = [s.shortLine, s.shortLineAlt, s.answer.verdict].join(" ");
-      expect(text).not.toMatch(/lowest total|cheapest|menor costo|más barat|best|mejor|recommend|recomend/i);
+      expect(text).not.toMatch(/lowest total|cheapest|menor costo|más barat|best|mejor|recommend|recomend|おすすめ|推奨|最良|ベスト|最安/i);
     }
   });
 

@@ -16,7 +16,7 @@ export async function GET(req: Request) {
     const amount = rawAmount == null || rawAmount === "" ? 500 : Number(rawAmount);
     if (!Number.isFinite(amount) || amount < MIN_AMOUNT || amount > MAX_AMOUNT) throw new ApiError("invalid-request", `amount is in US dollars, from ${MIN_AMOUNT} to ${MAX_AMOUNT}.`);
     const rawLang = q.get("lang") ?? "en";
-    if (!isLang(rawLang)) throw new ApiError("invalid-request", "lang is en, es or pt.");
+    if (!isLang(rawLang)) throw new ApiError("invalid-request", "lang is en, es, pt or ja.");
     const found = await cachedApiCheck(ticker, Math.round(amount), now);
     if (!found) throw new ApiError("not-covered");
     return renderCheck(found.data, rawLang, found.cached);

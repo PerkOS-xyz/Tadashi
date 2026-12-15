@@ -3,10 +3,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LANGS } from "@/lib/i18n";
 
-/** EN | ES | PT that keeps you on the same page, and remembers the choice. */
+/** EN | ES | PT | JA that keeps you on the same page, and remembers the choice. */
 export function LangSwitch({ lang }: { lang: string }) {
   const path = usePathname() ?? `/${lang}`;
-  const rest = path.replace(/^\/(en|es|pt)(?=\/|$)/, "");
+  const rest = path.replace(/^\/(en|es|pt|ja)(?=\/|$)/, "");
   return (
     <nav className="flex rounded-md border border-line p-0.5 text-xs" aria-label="Language">
       {LANGS.map((l) => (

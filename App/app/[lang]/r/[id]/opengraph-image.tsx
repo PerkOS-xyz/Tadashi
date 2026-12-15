@@ -1,4 +1,4 @@
-import { ImageResponse } from "next/og";
+import { ogResponse } from "@/lib/og-font-ja";
 import { isLang, type Lang, usd } from "@/lib/i18n";
 import { ogFonts } from "@/lib/og";
 import { redisReceipts } from "@/lib/stores/redis";
@@ -18,11 +18,11 @@ export default async function Image({ params }: { params: Promise<{ lang: string
   const r = /^[0-9a-f]{12}$/.test(id) ? await redisReceipts.load(id).catch(() => null) : null;
   const b = r?.body as unknown as Body | undefined;
   const amount = b ? `$${b.amountUsd.toLocaleString("en-US")}` : "";
-  const title = b ? pick(lang, `${b.ticker} for ${amount}`, `${b.ticker} con ${amount}`, `${b.ticker} com ${usd(lang, b.amountUsd, 0)}`) : "Tadashi";
+  const title = b ? pick(lang, `${b.ticker} for ${amount}`, `${b.ticker} con ${amount}`, `${b.ticker} com ${usd(lang, b.amountUsd, 0)}`, `${amount}分の${b.ticker}`) : "Tadashi";
   const line = b ? verdictText(lang, summaryFromReceipt(b)) : "";
-  const kind = pick(lang, "Sealed check", "Revisión sellada", "Verificação selada");
+  const kind = pick(lang, "Sealed check", "Revisión sellada", "Verificação selada", "封印済みの確認結果");
 
-  return new ImageResponse(
+  return ogResponse(lang,
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#08070D", color: "#F2EFFB", padding: "56px 64px 100px", fontFamily: "Shippori", position: "relative" }}>
         <div style={{ position: "absolute", top: -120, right: -80, width: 520, height: 520, borderRadius: 9999, background: "rgba(220,31,255,0.18)", filter: "blur(80px)", display: "flex" }} />
@@ -41,7 +41,7 @@ export default async function Image({ params }: { params: Promise<{ lang: string
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ fontSize: 18, color: "#A19CB8" }}>SHA-256</div>
             <div style={{ fontSize: 22, color: "#DC1FFF" }}>{r ? r.root.slice(0, 16) : ""}</div>
-            <div style={{ fontSize: 18, color: "#A19CB8" }}>{r?.meta?.requestedBy ? `tadashi.app · ${pick(lang, "requested by", "pedido por", "pedido por")} @${r.meta.requestedBy.handle}` : "tadashi.app · @PerkOS_Tadashi"}</div>
+            <div style={{ fontSize: 18, color: "#A19CB8" }}>{r?.meta?.requestedBy ? `tadashi.app · ${pick(lang, "requested by", "pedido por", "pedido por", "依頼者")} @${r.meta.requestedBy.handle}` : "tadashi.app · @PerkOS_Tadashi"}</div>
           </div>
           <div style={{ width: 150, height: 150, border: "5px solid #DC1FFF", borderRadius: 18, transform: "rotate(-8deg)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "#DC1FFF" }}>
             <div style={{ fontSize: 76, lineHeight: 1 }}>正</div>
