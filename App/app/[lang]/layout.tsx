@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import "../globals.css";
 import { CommandPalette } from "@/components/command-palette";
+import { Aun } from "@/components/aun";
 import { ConnectButton } from "@/components/connect-button";
 import { LangSwitch } from "@/components/lang-switch";
 import { MobileNav, NavTabs } from "@/components/nav-tabs";
@@ -107,6 +108,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
         </footer>
         <Suspense fallback={null}>
           <MobileNav lang={lang} labels={{ market: t.navMarket, dashboard: t.navDashboard, how: t.navHow, api: t.navApi }} />
+          <Suspense fallback={null}><Aun lang={lang} /></Suspense>
         </Suspense>
         <WalletIsland />
       </body>

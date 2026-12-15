@@ -18,6 +18,10 @@ const ALIASES: [string, string][] = [
   ["amazon", "AMZN"], ["amazón", "AMZN"],
   ["tesla", "TSLA"],
   ["apple", "AAPL"],
+  // Japanese names, as speech-to-text writes them.
+  ["マイクロストラテジー", "MSTR"], ["ストラテジー", "MSTR"], ["ロビンフッド", "HOOD"], ["コインベース", "COIN"],
+  ["アルファベット", "GOOGL"], ["グーグル", "GOOGL"], ["フェイスブック", "META"], ["メタ", "META"],
+  ["エヌビディア", "NVDA"], ["アマゾン", "AMZN"], ["テスラ", "TSLA"], ["アップル", "AAPL"],
 ];
 const TICKERS = ["NVDA", "TSLA", "AAPL", "SPY", "COIN", "MSTR", "GOOGL", "GOOG", "AMZN", "META", "HOOD"];
 const CANON: Record<string, string> = { GOOG: "GOOGL" };

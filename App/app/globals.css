@@ -180,3 +180,8 @@ html:lang(ja) .italic, html:lang(ja) em { font-style: normal; }
 
 /* Decorations (the hero's waves) may reach past the edge; the page never scrolls sideways. clip keeps sticky headers working. */
 html, body { overflow-x: clip; }
+
+/* Aun's voice wave: bars that rise and fall while it listens or speaks. */
+.aun-wave { animation: aun-wave 0.9s ease-in-out infinite; height: 4px; }
+@keyframes aun-wave { 0%, 100% { height: 3px; } 50% { height: 15px; } }
+@media (prefers-reduced-motion: reduce) { .aun-wave { animation: none; height: 8px; } }

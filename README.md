@@ -55,6 +55,7 @@ Around that answer:
 - **A receipt** you can seal and share: see [Receipts](#receipts).
 - **Sharing:** a card with one fact and no prices, and a ready-to-paste text for chat groups.
 - **What you actually own with each token:** one closed card per issuer on the stock page (what the token legally is, vote, dividends, how to get out, who can't hold it), written from each issuer's own documents with the sources linked and the date they were read (`App/lib/issuers.ts`).
+- **Aun, the voice guardian:** an "Ask Aun" button on every page. Tap the mic and ask out loud, in English, Spanish, Portuguese or Japanese: "check Nvidia at fifty dollars", "which one can't I buy?", "what can the issuer do?", "what am I paying?", "who holds the keys?", "did any rule change?", "what do I hold?". Aun knows the page you're on and your wallet, answers out loud and in text from the same reads the pages show (`App/lib/aun/`), and takes you to the right page. It never buys, sells or signs. This first version uses the browser's own speech recognition and voice (free, nothing stored), behind an interface a realtime voice service can replace.
 - **Who holds the issuer's keys:** for each token, who can create new tokens, freeze, move tokens out of any wallet, pause and adjust balances: one single key, a Squads multisig (read from its account: how many must approve, of how many, and the waiting time), the issuer's program, or nobody. Read on Solana and kept for hours (`App/lib/key-holders.ts`); also in `GET /api/v1/tokens/{mint}` as `keyHolders`.
 - **What changed in the rules:** Tadashi reads the rules of all 36 mints every hour and keeps a history (`App/lib/mint-watch.ts`). The stock page says whether any rule changed and since when Tadashi has been watching; the dashboard lists changes in the last 30 days for the tokens a wallet holds.
 - **Simple by default:** the stock page shows the answer, the cards and the buy panel; "More data" adds the chart, Tadashi's data checks and the three-amount table. The choice is remembered.
@@ -370,6 +371,7 @@ Without the optional ones, the check still works; saving receipts and connecting
 | `GET /api/history?owner=&format=csv` | A wallet's movements in the covered tokens, as a CSV for an accountant |
 | `GET /api/sell-quote?mint=&amount=` | What Jupiter would give in USDC for that amount right now (a quote; nothing is sent) |
 | `GET /api/cron/close-snapshot` | The close-history job (needs `CRON_SECRET`) |
+| `POST /api/aun` | Ask Aun: `{ text, lang, ticker?, amount?, owner? }` → the answer and the page to go to |
 | `GET /api/weekly?lang=&owner=&tickers=` | The weekly summary of a wallet and up to three followed stocks |
 | `GET/POST /api/alerts` | Whether Telegram alerts are on; a one-day link that opens the bot and links the chat |
 | `POST /api/telegram/webhook` | Messages to the bot (only with Telegram's secret header): `/start <id>`, `/stop` |
@@ -403,6 +405,7 @@ npm run smoke       # read-only smoke test of the live site
 | `receipt-summary.test.ts` | The one-line answer the X bot posts: the sentence of the check in both languages, within the length limit, never "lowest" or "best"; what it says when Jupiter doesn't answer |
 | `docs.test.ts` | How it works, Contact, Terms and the API page: the same sections in both languages, the buy fee shown is the one the server runs with, the plans' prices and limits are the ones the server enforces, every API route is documented, the examples are valid JSON, no advice wording, every link goes to a real page |
 | `wallet-diff.test.ts` | What changed in a wallet since the last visit: pauses, issuer powers, transfer hooks, balance adjustments, tokens that arrived or left, balances; never a change from an unread mint or from the price; what the browser keeps |
+| `aun.test.ts` | What Aun understands out loud in four languages, amounts said in words ("fifty dollars", "quinientos", "50ドル"), the follow-up questions, never a buy order, help instead of a guess |
 | `key-holders.test.ts` | A Squads multisig read from its bytes (approvals, members, waiting time), never another account read as one; each kind of holder said plainly in every language; powers grouped by holder, two single keys never merged |
 | `mint-watch.test.ts` | The hourly reading of the rules: the first reading is a baseline, an unread mint is skipped (never a change), each field change in plain words, filters by date and token |
 | `token-check.test.ts` | A covered token is recognised; a token borrowing a stock's name (even with invisible characters) gets the real ones; a token not on the list is never called fake; a wallet is not a token |
