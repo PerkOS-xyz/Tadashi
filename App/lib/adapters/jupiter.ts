@@ -7,6 +7,7 @@ import { cacheLife } from "next/cache";
 import type { SolanaPriceSource, SwapQuote, SwapQuoteSource } from "@/lib/core/types";
 import { mintUnits } from "@/lib/adapters/solana-rpc";
 import { recordFeeFallback, tadashiFee } from "@/lib/fees";
+import { tally } from "@/lib/meter";
 
 const BASE = "https://api.jup.ag";
 const PRICE = `${BASE}/price/v3`;
@@ -21,6 +22,7 @@ async function jupFetch(url: string, init: RequestInit = {}): Promise<Response> 
   let res: Response | null = null;
   for (let attempt = 0; attempt < 4; attempt++) {
     res = await fetch(url, { ...init, cache: "no-store", headers: headers((init.headers as Record<string, string>) ?? {}) });
+    await tally("jupiter", url.slice(BASE.length).split("?")[0], res.status);
     if (res.status !== 429 && res.status < 500) return res;
     if (attempt < 3) await new Promise((ok) => setTimeout(ok, 700 * (attempt + 1) + Math.random() * 500));
   }
@@ -153,6 +155,7 @@ export async function swapExecute(signedTransaction: string, requestId: string):
     cache: "no-store",
     body: JSON.stringify({ signedTransaction, requestId }),
   });
+  await tally("jupiter", "/swap/v2/execute", res.status);
   return res.json();
 }
 

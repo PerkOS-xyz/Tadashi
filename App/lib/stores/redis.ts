@@ -86,3 +86,44 @@ export const kv = {
     return ((await cmd(["KEYS", pattern])) as string[]) ?? [];
   },
 };
+
+async function pipeline(cmds: (string | number)[][]) {
+  const res = await fetch(`${URL_.replace(/\/$/, "")}/pipeline`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify(cmds),
+    cache: "no-store",
+    signal: AbortSignal.timeout(4000),
+  });
+  if (!res.ok) throw new Error(`Redis ${res.status}`);
+  const out = (await res.json()) as { result?: unknown; error?: string }[];
+  const bad = out.find((r) => r.error);
+  if (bad) throw new Error(`Redis: ${bad.error}`);
+  return out.map((r) => r.result);
+}
+
+/** Counters of lib/meter.ts: one hash per service and day or month. */
+export const usageStore = {
+  /** Adds to each hash's fields in one trip; returns, for each hash, the new value of its first field. */
+  async add(rows: { key: string; fields: Record<string, number>; ttl: number }[]): Promise<number[]> {
+    if (!rows.length) return [];
+    const firsts: number[] = [];
+    const cmds: (string | number)[][] = [];
+    for (const r of rows) {
+      firsts.push(cmds.length);
+      for (const [f, n] of Object.entries(r.fields)) cmds.push(["HINCRBY", r.key, f, Math.round(n)]);
+      cmds.push(["EXPIRE", r.key, r.ttl]);
+    }
+    const out = await pipeline(cmds);
+    return firsts.map((i) => Number(out[i]));
+  },
+  async read(key: string): Promise<Record<string, number>> {
+    const flat = ((await cmd(["HGETALL", key])) ?? []) as string[] | Record<string, string>;
+    const pairs = Array.isArray(flat) ? flat.flatMap((v, i) => (i % 2 ? [] : [[v, flat[i + 1]] as const])) : Object.entries(flat);
+    return Object.fromEntries(pairs.map(([k, v]) => [k, Number(v)]));
+  },
+  /** Keeps the last `keep` reports of a list. */
+  async keepReport(key: string, value: string, keep: number): Promise<void> {
+    await pipeline([["RPUSH", key, value], ["LTRIM", key, -keep, -1]]);
+  },
+};

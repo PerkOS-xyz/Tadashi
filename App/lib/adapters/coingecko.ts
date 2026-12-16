@@ -3,6 +3,7 @@ import "server-only";
 // Replaceable: nothing outside lib/adapters imports this file's response shapes.
 import { cacheLife } from "next/cache";
 import type { StockVersion, TokenizedStockSource } from "@/lib/core/types";
+import { spend } from "@/lib/meter";
 import { shared, type Policy } from "@/lib/shared-cache";
 import { kv } from "@/lib/stores/redis";
 
@@ -17,7 +18,9 @@ async function cg<T>(path: string): Promise<T> {
   const key = process.env.COINGECKO_API_KEY;
   if (!key) throw new Error("COINGECKO_API_KEY is not set");
   if (Date.now() < pausedUntil) throw new Error(`CoinGecko paused after a 429 (${path.split("?")[0]})`);
-  const res = await fetch(`${BASE}/${path}`, { headers: { "x-cg-pro-api-key": key, accept: "application/json" } });
+  // Counted, and stopped at the budget (lib/meter.ts): every caller already has a fallback for when this throws.
+  const res = await spend("coingecko", path.split("?")[0].replace(/^(rwas|coins)\/(?!markets)[^/]+/, "$1/{id}"), 1, () =>
+    fetch(`${BASE}/${path}`, { headers: { "x-cg-pro-api-key": key, accept: "application/json" } }));
   if (res.status === 429) pausedUntil = Date.now() + PAUSE_MS;
   if (!res.ok) throw new Error(`CoinGecko ${res.status} on ${path.split("?")[0]}`);
   return res.json() as Promise<T>;

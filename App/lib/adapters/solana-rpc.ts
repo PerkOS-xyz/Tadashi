@@ -2,6 +2,7 @@ import "server-only";
 // Reads Token-2022 mint extensions over JSON-RPC. SOLANA_RPC_URL picks the node; public nodes are the fallback.
 import { cacheLife } from "next/cache";
 import type { MintControls, MintInspector } from "@/lib/core/types";
+import { tally } from "@/lib/meter";
 
 /** Nodes to ask, in order. Public nodes rate-limit, so a call moves on to the next one instead of giving up. */
 const RPCS = [...new Set([process.env.SOLANA_RPC_URL, "https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"].filter((u): u is string => Boolean(u)))];
@@ -23,6 +24,8 @@ export async function rpcRead<T>(method: string, params: unknown[], rounds = 2):
           body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
           signal: AbortSignal.timeout(8000),
         });
+        // Own node (billed by its provider) and public ones apart.
+        await tally("solana", `${url === process.env.SOLANA_RPC_URL ? "own" : "public"} ${method}`, res.status);
         if (!res.ok) { last = `HTTP ${res.status}`; continue; }
         const body = (await res.json()) as { result?: T; error?: { code?: number; message?: string } };
         if (body.error || body.result === undefined) { last = `RPC error ${body.error?.code ?? "no result"}`; continue; }

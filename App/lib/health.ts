@@ -8,6 +8,7 @@ import { rpcRead } from "@/lib/adapters/solana-rpc";
 import { treasuryWallet } from "@/lib/api/billing";
 import { USDC_MAINNET } from "@/lib/api/pay";
 import { feeFallbacksThisHour, tadashiFee } from "@/lib/fees";
+import { budgetStates, OverBudget, spend } from "@/lib/meter";
 import { kv } from "@/lib/stores/redis";
 import { marketState } from "@/lib/market/nyse";
 import { lastStockPriceRun, stockPriceConfigured } from "@/lib/stock-price/store";
@@ -42,7 +43,7 @@ export async function recordServerError(routePath: string, routeType: string) {
 
 export async function runHealth() {
   const rpc = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
-  const [redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments, stockPrice] = await Promise.all([
+  const [redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments, stockPrice, budgets] = await Promise.all([
     timed(async () => {
       await kv.set("tadashi:health:ping", String(Date.now()), 120);
       return (await kv.get("tadashi:health:ping")) ? { level: "ok", code: "ok" } : { level: "down", code: "no-read" };
@@ -52,9 +53,10 @@ export async function runHealth() {
       if (!key) return { level: "down", code: "no-key" };
       // One ping every 5 minutes for the whole app: health is read by monitors and the smoke test often.
       const status = await shared(kv, "tadashi:cg:ping", { fresh: 300, keep: 600 }, async () =>
-        (await fetch("https://pro-api.coingecko.com/api/v3/ping", { headers: { "x-cg-pro-api-key": key }, cache: "no-store" })).status,
-      );
+        (await spend("coingecko", "ping", 1, () => fetch("https://pro-api.coingecko.com/api/v3/ping", { headers: { "x-cg-pro-api-key": key }, cache: "no-store" }))).status,
+      ).catch((e) => { if (e instanceof OverBudget) return -1; throw e; });
       const daysLeft = Math.ceil((Date.parse(`${COINGECKO_KEY_ENDS}T23:59:59Z`) - Date.now()) / 86_400_000);
+      if (status === -1) return { level: "warn", code: "our-budget", daysLeft }; // stopped by Tadashi itself, see budgets
       if (status !== 200) return { level: "down", code: `http-${status}`, daysLeft };
       return { level: daysLeft <= 7 ? "warn" : "ok", code: daysLeft <= 7 ? "key-ending" : "ok", daysLeft };
     }),
@@ -116,8 +118,15 @@ export async function runHealth() {
       if (!run.priced) return { level: "down", code: "no-price", paused: run.paused };
       return { level: run.paused.length ? "warn" : "ok", code: run.paused.length ? "failover" : "ok", sources, paused: run.paused };
     }),
+    // What the billed services used of their budget (lib/meter.ts): a warning at 80%, before anything is cut.
+    timed(async () => {
+      const used = Object.fromEntries((await budgetStates()).map((b) => [b.service, { percent: b.percent, blocked: b.blocked }]));
+      const worst = Math.max(...Object.values(used).map((u) => u.percent));
+      const cut = Object.values(used).some((u) => u.blocked > 0);
+      return { level: cut || worst >= 80 ? "warn" : "ok", code: cut ? "cut" : worst >= 80 ? "near-limit" : "ok", used };
+    }),
   ]);
-  const checks = { redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments, stockPrice };
+  const checks = { redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments, stockPrice, budgets };
   const levels = Object.values(checks).map((c) => c.level);
   const status: Level = levels.includes("down") ? "down" : levels.includes("warn") ? "warn" : "ok";
   return { status, at: new Date().toISOString(), checks };

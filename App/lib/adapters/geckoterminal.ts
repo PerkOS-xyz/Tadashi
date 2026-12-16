@@ -3,12 +3,15 @@ import "server-only";
 // The free tier allows only a few calls a minute, so pages never call it: the charts cron (lib/chart-store.ts) does,
 // one call at a time, and keeps the result in Redis for every visitor.
 
+import { tally } from "@/lib/meter";
+
 const BASE = "https://api.geckoterminal.com/api/v2/networks/solana";
 
 export class RateLimited extends Error {}
 
 async function gt<T>(path: string): Promise<T> {
   const res = await fetch(`${BASE}/${path}`, { headers: { accept: "application/json" }, cache: "no-store" });
+  await tally("geckoterminal", path.startsWith("pools/") ? "ohlcv" : "pools", res.status);
   if (res.status === 429) throw new RateLimited("GeckoTerminal 429");
   if (!res.ok) throw new Error(`GeckoTerminal ${res.status} on ${path.split("?")[0]}`);
   return res.json() as Promise<T>;

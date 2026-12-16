@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { cronAuthorized } from "@/lib/cron-auth";
 import { notifyChanges } from "@/lib/api/webhooks";
 import { activeSubs, alertText, sendMessage, telegramConfigured } from "@/lib/telegram";
+import { recordCoingeckoReport } from "@/lib/meter";
 import { runMintWatch } from "@/lib/mint-watch-store";
 import { redisConfigured } from "@/lib/stores/redis";
 
@@ -23,6 +24,8 @@ export async function GET(req: Request) {
         if (text && sub.chatId && (await sendMessage(sub.chatId, text))) alerts++;
       }
     }
+    // Once an hour: what CoinGecko says was used, next to our own count.
+    await recordCoingeckoReport(now).catch(() => null);
     return Response.json({ at: r.at, read: r.read, unread: r.unread, baseline: r.baseline, changes: r.changes.length, webhooks: hooks, alerts });
   } catch (err) {
     return Response.json({ error: (err as Error).message }, { status: 502 });

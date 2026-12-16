@@ -2,6 +2,7 @@ import "server-only";
 // Aun's brain when Claude is on: Claude Haiku 5.5 understands free questions in any of the four languages and calls
 // Tadashi's own reads as tools. Every fact in an answer comes from a tool result; Claude only chooses what to read and
 // says it in one or two spoken sentences. Without ANTHROPIC_API_KEY, or if Claude fails, lib/aun/answer.ts (rules) answers.
+import { reserve } from "@/lib/meter";
 import Anthropic from "@anthropic-ai/sdk";
 import { getCheck } from "@/lib/check";
 import { getHoldings } from "@/lib/holdings";
@@ -101,6 +102,12 @@ async function runTool(name: string, input: Record<string, unknown>, c: Ctx): Pr
   return JSON.stringify({ error: "unknown tool" });
 }
 
+// claude-haiku-5-5, in millionths of a dollar per token: input 0.10, cache write 0.125, cache read 0.01, output 0.50.
+// Cache reads are counted at a tenth of input, the usual ratio.
+const GUESS = 1_500;
+export const costOf = (u: Pick<Anthropic.Usage, "input_tokens" | "output_tokens" | "cache_creation_input_tokens" | "cache_read_input_tokens">) =>
+  Math.ceil(u.input_tokens * 0.1 + (u.cache_creation_input_tokens ?? 0) * 0.125 + (u.cache_read_input_tokens ?? 0) * 0.01 + u.output_tokens * 0.5);
+
 export type Turn = { who: "you" | "aun"; text: string };
 
 export async function claudeAnswer(o: { text: string; lang: Lang; ticker: string | null; amount: number | null; owner: string | null; history: Turn[]; now: Date }): Promise<AunReply> {
@@ -119,6 +126,8 @@ export async function claudeAnswer(o: { text: string; lang: Lang; ticker: string
   messages.push({ role: "user", content: `${page} Answer in ${LANG_NAME[o.lang]}.\n\n${o.text}` });
 
   for (let i = 0; i < 4; i++) {
+    // Reserved at a generous guess and settled at what the answer says it cost. Over budget it throws: the rules answer.
+    const receipt = await reserve("claude", "aun", GUESS);
     const r = await client.messages.create({
       model: MODEL,
       max_tokens: 1024,
@@ -126,7 +135,8 @@ export async function claudeAnswer(o: { text: string; lang: Lang; ticker: string
       tools,
       output_config: { effort: "low" },
       messages,
-    });
+    }).catch(async (e) => { await receipt.settle({ ok: false, status: e instanceof Anthropic.APIError ? e.status : undefined }); throw e; });
+    await receipt.settle({ ok: true, units: costOf(r.usage) });
     if (r.stop_reason === "refusal") break;
     const uses = r.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
     if (r.stop_reason !== "tool_use" || !uses.length) {

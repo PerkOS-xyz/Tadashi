@@ -2,6 +2,7 @@ import "server-only";
 // Real recent trades of the tracked Solana stock tokens (CoinGecko onchain DEX trades), newest first.
 import { cacheLife } from "next/cache";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
+import { spend } from "@/lib/meter";
 import { shared } from "@/lib/shared-cache";
 import { kv } from "@/lib/stores/redis";
 
@@ -25,9 +26,9 @@ async function tradesOf(mint: string): Promise<CgTrade[]> {
   if (!key) return [];
   // Trades are a "what is moving" strip, not a ticker: read once every 5 minutes for the whole app (shared in Redis).
   return shared(kv, `tadashi:cg:trades:${mint}`, { fresh: 300, keep: 1800 }, async () => {
-    const res = await fetch(`https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/${mint}/trades`, {
+    const res = await spend("coingecko", "onchain/trades", 1, () => fetch(`https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/${mint}/trades`, {
       headers: { "x-cg-pro-api-key": key, accept: "application/json" },
-    });
+    }));
     if (!res.ok) throw new Error(`CoinGecko trades ${res.status}`);
     return ((await res.json()).data ?? []) as CgTrade[];
   });
