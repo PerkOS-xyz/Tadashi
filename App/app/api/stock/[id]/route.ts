@@ -9,13 +9,12 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/stock/[id]">) {
   const { id } = await ctx.params;
   const now = new Date();
   const stock = SOLANA_STOCKS.find((s) => s.rwaId === id);
+  // Only the stocks Tadashi covers: any other id would spend a data credit on something no page shows.
+  if (!stock) return Response.json({ error: "not covered" }, { status: 404, headers: { "cache-control": "public, max-age=3600, s-maxage=3600" } });
   try {
     return Response.json(await getStockSnapshot(coingecko, id, now));
-  } catch (err) {
-    if (stock) {
-      const own = await ownSnapshot(stock, now).catch(() => null);
-      if (own) return Response.json(own);
-    }
-    return Response.json({ error: stock ? "prices unavailable" : (err as Error).message }, { status: 502 });
+  } catch {
+    const own = await ownSnapshot(stock, now).catch(() => null);
+    return own ? Response.json(own) : Response.json({ error: "prices unavailable" }, { status: 502 });
   }
 }

@@ -5,7 +5,11 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ connection: async () => {} }));
 // The paid endpoints, as the MCP server sees them: it must pass the caller's key and address through.
 const seen: Request[] = [];
-const fake = (body: unknown) => async (req: Request) => { seen.push(req); return Response.json(body, { status: req.headers.get("authorization") === "Bearer tds_good" ? 200 : 401 }); };
+const fake = (body: unknown) => async (req: Request) => { seen.push(req); 
+  if (req.headers.get("PAYMENT-SIGNATURE")) return Response.json(body, { headers: { "PAYMENT-RESPONSE": btoa(JSON.stringify({ success: true, transaction: "sig" })) } });
+  if (!req.headers.get("authorization")) return Response.json({}, { status: 402, headers: { "PAYMENT-REQUIRED": btoa(JSON.stringify({ x402Version: 2, error: "Pay, or get a key at /en/developers#key", resource: { url: "x" }, accepts: [{ scheme: "exact" }] })) } });
+  return Response.json(body, { status: req.headers.get("authorization") === "Bearer tds_good" ? 200 : 401 });
+};
 vi.mock("@/app/api/v1/check/route", () => ({ GET: fake({ ticker: "NVDA", answer: { verdict: "You can buy 3 of the 4 Nvidia tokens." } }) }));
 vi.mock("@/app/api/v1/tokens/route", () => ({ GET: fake({ tokens: [] }) }));
 vi.mock("@/app/api/v1/tokens/[mint]/route", () => ({ GET: fake({ mint: "x" }) }));
@@ -84,6 +88,12 @@ describe("MCP server", () => {
     const no = await (await rpc({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "check_stock", arguments: { ticker: "NVDA" } } })).json();
     expect(no.result.isError).toBe(true);
     expect(no.result.content[0].text).toMatch(/developers/);
+    // The x402 MCP transport: the terms in both places, and the payment in _meta.
+    expect(no.result.structuredContent).toMatchObject({ x402Version: 2, resource: { url: "mcp://tool/check_stock" }, accepts: [{ scheme: "exact" }] });
+    expect(JSON.parse(no.result.content[0].text)).toEqual(no.result.structuredContent);
+    const paid = await (await rpc({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "check_stock", arguments: { ticker: "NVDA" }, _meta: { "x402/payment": { x402Version: 2 } } } })).json();
+    expect(paid.result.isError).toBe(false);
+    expect(paid.result._meta["x402/payment-response"].success).toBe(true);
     seen.length = 0;
     const yes = await (await rpc({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "check_stock", arguments: { ticker: "nvda", amount: 50 } } }, { authorization: "Bearer tds_good", "x-forwarded-for": "198.51.100.7" })).json();
     expect(yes.result.isError).toBe(false);

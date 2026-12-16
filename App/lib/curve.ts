@@ -1,6 +1,7 @@
 import "server-only";
 // The same comparison at the three preset amounts, side by side: what the size of a buy does to its all-in price.
 import { AMOUNTS, getCheck, type CheckData } from "@/lib/check";
+import type { Pace } from "@/lib/shared-cache";
 
 export interface CurveCell {
   costPerShareUsd: number;
@@ -13,10 +14,10 @@ export interface CurveRow {
   cells: (CurveCell | null)[]; // one per amount, null if no quote at that amount
 }
 
-export async function getCurve(ticker: string, now: Date) {
+export async function getCurve(ticker: string, now: Date, pace: Pace = "live") {
   // One amount at a time: each check already asks Jupiter for every version at once, and the free key allows ~1 request/s.
   const checks: (CheckData | null)[] = [];
-  for (const amount of AMOUNTS) checks.push(await getCheck(ticker, amount, now).catch(() => null));
+  for (const amount of AMOUNTS) checks.push(await getCheck(ticker, amount, now, pace).catch(() => null));
   const rows = new Map<string, CurveRow>();
   checks.forEach((c, i) => {
     for (const r of c?.rows ?? []) {

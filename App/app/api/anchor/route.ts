@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { rpcRead } from "@/lib/adapters/solana-rpc";
-import { allow } from "@/lib/rate";
+import { ration, within } from "@/lib/rate";
 
 /**
  * A receipt's anchor transaction, read from Solana by the server. Only the Verify button's fallback uses it, when no
@@ -8,7 +8,8 @@ import { allow } from "@/lib/rate";
  */
 export async function GET(req: Request) {
   await connection();
-  if (!allow(req, "anchor", 30)) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  if (!(await within(req, "anchor", 30))) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  if (!(await ration("anchor-reads", 60))) return Response.json({ error: "busy, try again in a minute" }, { status: 503, headers: { "retry-after": "60", "cache-control": "no-store" } });
   const url = new URL(req.url);
   const sig = url.searchParams.get("sig") ?? "";
   const network = url.searchParams.get("network") === "devnet" ? "devnet" : "mainnet";

@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { getHoldings, isSolanaAddress } from "@/lib/holdings";
 import { isLang, type Lang } from "@/lib/i18n";
 import { HANDLES, OG, ogArt, ogFonts } from "@/lib/og";
-import { allow } from "@/lib/rate";
+import { ration, within } from "@/lib/rate";
 import { pick, shortIssuer } from "@/lib/summary";
 
 /**
@@ -16,7 +16,8 @@ export async function GET(req: Request, { params }: RouteContext<"/api/wallet-ca
   const lang: Lang = isLang(raw) ? raw : "en";
   const owner = new URL(req.url).searchParams.get("owner") ?? "";
   if (!isSolanaAddress(owner)) return Response.json({ error: "invalid address" }, { status: 400 });
-  if (!allow(req, "wallet-card", 12)) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  if (!(await within(req, "wallet-card", 12))) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  if (!(await ration("wallet-reads", 120))) return Response.json({ error: "busy, try again in a minute" }, { status: 503 });
   const [fonts, art, data] = await Promise.all([ogFonts(), ogArt("story-bg"), getHoldings(owner, new Date()).catch(() => null)]);
   if (!data) return Response.json({ error: "wallet not read" }, { status: 502 });
 

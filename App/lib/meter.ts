@@ -10,7 +10,7 @@ import "server-only";
 import { redisConfigured, usageStore } from "@/lib/stores/redis";
 
 export type Billed = "coingecko" | "claude" | "elevenlabs";
-export type Service = Billed | "geckoterminal" | "jupiter" | "solana";
+export type Service = Billed | "geckoterminal" | "jupiter" | "solana" | "x402";
 
 export interface Budget { unit: string; day: number; month: number }
 const env = (name: string) => { const n = Number(process.env[name]); return Number.isFinite(n) && n > 0 ? n : null; };

@@ -80,12 +80,14 @@ export interface SwapQuote {
   reason?: "no-route" | "error";
   feeBps?: number | null; // every fee in the quote, in basis points (Jupiter's, or Tadashi's when on)
   tadashiFeeBps?: number; // Tadashi's share of that, 0 when off
+  quotedAt?: string; // when Jupiter gave it (ISO): a repeated or automatic visit is served a saved one
 }
 
 /** Port: quotes for buying a mint with USDC. */
 export interface SwapQuoteSource {
   name: string;
-  quoteUsdc(mint: string, amountUsd: number): Promise<SwapQuote>;
+  /** "saved" (a repeated or automatic visit) may get a quote some minutes old; its time is in quotedAt. */
+  quoteUsdc(mint: string, amountUsd: number, pace?: "live" | "saved"): Promise<SwapQuote>;
 }
 
 /** What a token's mint lets its issuer do, read from the chain. */

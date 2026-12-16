@@ -6,6 +6,7 @@ import { compareOnce, controlsOnce } from "@/lib/compare";
 import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
 import type { SwapQuote } from "@/lib/core/types";
 import { dataChecks } from "@/lib/guard";
+import type { Pace } from "@/lib/shared-cache";
 import { livePrice } from "@/lib/stock-price/store";
 import { typicalDailyMovePct } from "@/lib/stock-move";
 import { OUTLIER_PCT, type Summary } from "@/lib/summary";
@@ -22,14 +23,14 @@ export function parseAmount(raw: string | string[] | undefined): { amount: numbe
   return { amount, adjusted: amount !== n };
 }
 
-export async function getCheck(ticker: string, amountUsd: number, now: Date) {
+export async function getCheck(ticker: string, amountUsd: number, now: Date, pace: Pace = "live") {
   const compare = await compareOnce(ticker, now);
   if (!compare) return null;
   const ref = compare.reference?.priceUsd ?? null;
   const rows = await Promise.all(
     compare.versions.map(async (v) => {
       const [quote, controls, spark] = await Promise.all([
-        jupiterQuotes.quoteUsdc(v.mint as string, amountUsd).catch(
+        jupiterQuotes.quoteUsdc(v.mint as string, amountUsd, pace).catch(
           (): SwapQuote => ({ mint: v.mint as string, amountUsd, available: false, shares: null, costPerShareUsd: null, priceImpactPct: null, route: [], reason: "error" }),
         ),
         controlsOnce(v.mint as string).catch(() => null),
@@ -98,7 +99,9 @@ export async function getCheck(ticker: string, amountUsd: number, now: Date) {
     typicalMovePct,
     live: live && best?.quote.costPerShareUsd ? { gapPct: (best.quote.costPerShareUsd / live.priceUsd - 1) * 100, source: live.source } : null,
   };
-  return { ...compare, amountUsd, rows, best, runnersUp, ties, guard, summary };
+  // When the oldest of its quotes was given: what a page says when it serves a saved copy.
+  const quotedAt = rows.map((r) => r.quote.quotedAt).filter((x): x is string => Boolean(x)).sort()[0] ?? null;
+  return { ...compare, amountUsd, rows, best, runnersUp, ties, guard, summary, quotedAt };
 }
 
 export type CheckData = NonNullable<Awaited<ReturnType<typeof getCheck>>>;

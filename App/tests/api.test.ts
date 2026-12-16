@@ -16,12 +16,17 @@ vi.mock("@/lib/stores/redis", () => ({
     decr: async (k: string) => { store.set(k, String(Number(store.get(k) ?? 0) - 1)); },
     get: async (k: string) => store.get(k) ?? null,
     set: async (k: string, v: string) => { store.set(k, v); },
+    setNxForever: async (k: string, v: string) => (store.has(k) ? false : (store.set(k, v), true)),
+    push: async () => {},
     setNx: async (k: string, v: string) => (store.has(k) ? false : (store.set(k, v), true)),
     del: async (k: string) => { store.delete(k); },
     keys: async () => [...store.keys()],
   },
 }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
+// The x402 facilitator, replaced: no test reaches the network.
+let feePayer: string | null = null;
+vi.mock("@/lib/x402/facilitator", () => ({ httpFacilitator: { name: "mock", feePayer: async () => feePayer, verify: async () => ({ isValid: true }), settle: async () => ({ success: true, transaction: "sigApi", network: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" }) } }));
 
 const quotes = new Map<string, SwapQuote | "throw">();
 const controls = new Map<string, MintControls | null | "throw">();
@@ -186,6 +191,24 @@ describe("the gate of every paid endpoint (lib/api/gate.ts)", () => {
     const off = await call(addKey("pro", { disabled: true }).raw);
     expect(off.status).toBe(403);
     expect((await off.json()).error.code).toBe("key-disabled");
+  });
+
+  it("without a key, says what one call costs (x402) and still how to get a key; a wrong key is never offered to pay", async () => {
+    feePayer = "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww";
+    delete (globalThis as { __x402Terms?: unknown }).__x402Terms;
+    const none = await call(null);
+    expect(none.status).toBe(402);
+    expect(none.headers.get("www-authenticate")).toContain("Bearer");
+    const asked = JSON.parse(Buffer.from(none.headers.get("PAYMENT-REQUIRED")!, "base64").toString());
+    expect(asked.accepts[0]).toMatchObject({ scheme: "exact", amount: "10000" });
+    expect((await call(KEY)).status).toBe(401);
+    const transaction = Buffer.concat([Buffer.from([1]), Buffer.alloc(184, 9)]).toString("base64");
+    const payment = Buffer.from(JSON.stringify({ x402Version: 2, accepted: asked.accepts[0], payload: { transaction } })).toString("base64");
+    const paid = await withApiKey(new Request("https://www.tadashi.app/api/v1/check", { headers: { "PAYMENT-SIGNATURE": payment } }), async () => ({ hello: "world" }));
+    expect(paid.status).toBe(200);
+    expect(await paid.json()).toEqual({ hello: "world" });
+    feePayer = null;
+    delete (globalThis as { __x402Terms?: unknown }).__x402Terms;
   });
 
   it("answers a good call with the plan's limits in the headers and counts it once", async () => {

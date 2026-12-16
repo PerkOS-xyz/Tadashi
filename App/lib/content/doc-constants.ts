@@ -118,3 +118,12 @@ export const CODE_WEBHOOK = `curl -X PUT -H "Authorization: Bearer tds_your_key"
   "webhook": { "url": "https://your-app.example.io/hooks/tadashi", "createdAt": "2026-12-16T14:00:00.000Z", "lastDelivery": null },
   "secret": "whsec_shown_only_this_once"
 }`;
+export const CODE_X402 = `import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { registerExactSvmScheme } from "@x402/svm/exact/client";
+
+const client = new x402Client();
+registerExactSvmScheme(client, { signer }); // your program's Solana wallet, with some USDC
+const pay = wrapFetchWithPayment(fetch, client);
+
+const res = await pay("${API_ORIGIN}/api/v1/check?ticker=NVDA&amount=500");
+console.log(await res.json());`;

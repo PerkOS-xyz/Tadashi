@@ -6,7 +6,8 @@ import type { Lang } from "@/lib/i18n";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 import { JA_DOCS } from "@/lib/content/docs-ja";
 import { PT_DOCS } from "@/lib/content/docs-pt";
-import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_WEBHOOK, CODE_USAGE, CODE_PAY, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
+import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_WEBHOOK, CODE_USAGE, CODE_PAY, CODE_X402, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
+import { PRICE_USD } from "@/lib/x402/price";
 
 export interface DocLink { href: string; label: string }
 export interface DocItem { term: string; body: string; link?: DocLink }
@@ -784,6 +785,7 @@ const developers: Record<"en" | "es", Doc> = {
         list: [
           "400 invalid-request: something in the request is wrong. The message says what.",
           "401 unauthorized: no key, or a key Tadashi doesn't know.",
+          "402 payment-required: no key and no payment, or a payment that was not accepted. The message says why.",
           "403 key-disabled: the key was switched off.",
           "404 not-covered: a stock or token Tadashi doesn't cover.",
           "429 rate-limited: over your calls per minute. 429 quota-exceeded: the month is used up. The retry-after header says how many seconds to wait.",
@@ -822,6 +824,18 @@ const developers: Record<"en" | "es", Doc> = {
         ],
         code: CODE_PAY,
         note: "When the paid time ends, the key goes back to the Trial limits until the next payment. A payment on Solana can't be reversed: if something went wrong with yours, or you paid without the reference, write to us with the transaction signature.",
+      },
+      {
+        id: "per-call",
+        title: "Pay per call, without a key",
+        body: ["No account, no key and no plan: a program with a Solana wallet can pay for each call by itself, {call.price} in USDC. It uses x402, an open standard for paying over HTTP, so a client that already speaks it works without changes."],
+        list: [
+          "Ask without a key. The answer is 402 and its PAYMENT-REQUIRED header says the price and where it is paid.",
+          "Sign the USDC transfer and send the same request with the PAYMENT-SIGNATURE header. The official x402 libraries do both steps for you.",
+          "You get the data, and the PAYMENT-RESPONSE header has the transaction on Solana. The network's fee is not yours to pay.",
+        ],
+        code: CODE_X402,
+        note: "It works for checks, tokens, wallets and changes, and for the tools of the MCP server. If Tadashi can't answer, nothing is charged. If the connection drops, the same request with the same payment gets the same answer for 10 minutes, without paying again.",
       },
       {
         id: "not",
@@ -951,6 +965,7 @@ const developers: Record<"en" | "es", Doc> = {
         list: [
           "400 invalid-request: algo en la llamada está mal. El mensaje dice qué.",
           "401 unauthorized: falta la clave, o Tadashi no la conoce.",
+          "402 payment-required: no hay clave ni pago, o el pago no se aceptó. El mensaje dice por qué.",
           "403 key-disabled: la clave fue apagada.",
           "404 not-covered: una acción o un token que Tadashi no cubre.",
           "429 rate-limited: pasaste tus llamadas por minuto. 429 quota-exceeded: se acabaron las del mes. El encabezado retry-after dice cuántos segundos esperar.",
@@ -989,6 +1004,18 @@ const developers: Record<"en" | "es", Doc> = {
         ],
         code: CODE_PAY,
         note: "Cuando se acaba el tiempo pagado, la clave vuelve a los límites de Trial hasta el siguiente pago. Un pago en Solana no se puede revertir: si algo salió mal con el tuyo, o pagaste sin la referencia, escríbenos con la firma de la transacción.",
+      },
+      {
+        id: "per-call",
+        title: "Pagar por llamada, sin clave",
+        body: ["Sin cuenta, sin clave y sin plan: un programa con una wallet de Solana puede pagar cada llamada por su cuenta, {call.price} en USDC. Usa x402, un estándar abierto para pagar por HTTP, así que un cliente que ya lo habla funciona sin cambios."],
+        list: [
+          "Pide sin clave. La respuesta es 402 y su cabecera PAYMENT-REQUIRED dice el precio y dónde se paga.",
+          "Firma la transferencia de USDC y envía la misma petición con la cabecera PAYMENT-SIGNATURE. Las librerías oficiales de x402 hacen los dos pasos por ti.",
+          "Recibes los datos, y la cabecera PAYMENT-RESPONSE trae la transacción en Solana. La comisión de la red no la pagas tú.",
+        ],
+        code: CODE_X402,
+        note: "Sirve para revisiones, tokens, wallets y cambios, y para las herramientas del servidor MCP. Si Tadashi no puede responder, no se cobra nada. Si se corta la conexión, la misma petición con el mismo pago recibe la misma respuesta durante 10 minutos, sin pagar otra vez.",
       },
       {
         id: "not",
@@ -1031,6 +1058,7 @@ const FACTS: [string, string][] = [
     [`{${id}.left}`, String(PLANS[id].perMonth - 1250)],
     [`{${id}.minute}`, String(PLANS[id].perMinute)],
   ]),
+  ["{call.price}", `$${PRICE_USD}`],
   ["{stocks}", String(SOLANA_STOCKS.length)],
   ["{tokens}", String(SOLANA_STOCKS.reduce((n, s) => n + s.versions.length, 0))],
 ];

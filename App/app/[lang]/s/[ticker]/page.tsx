@@ -19,6 +19,7 @@ import { keyHolders } from "@/lib/key-holders-read";
 import { AMOUNTS, getCheck, parseAmount, type CheckData } from "@/lib/check";
 import { compareOnce, controlsOnce, getCompare, stockByTicker } from "@/lib/compare";
 import { getCurve } from "@/lib/curve";
+import { visitPace } from "@/lib/visitor";
 import { isSuspect, type Flag } from "@/lib/guard";
 import { overnightOpen } from "@/lib/market/nyse";
 import { buyFact, chatText, issuerFact, priceFact, shortIssuer, summaryState, verdictText, xText } from "@/lib/summary";
@@ -294,10 +295,13 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
   await connection();
   const t = dict(lang);
   const now = new Date();
-  const data = await getCheck(ticker, amount, now).catch(() => null);
+  const pace = await visitPace();
+  const data = await getCheck(ticker, amount, now, pace).catch(() => null);
   if (!data) return <p className="mt-10 rounded-lg border border-line px-4 py-3 text-mute">{t.errorPrices}</p>;
 
   const { reference, market, best, ties, runnersUp, guard, summary } = data;
+  // A repeated or automatic visit reads the saved copy: the page says so, and when its prices were read.
+  const savedAt = pace === "saved" && data.quotedAt && now.getTime() - Date.parse(data.quotedAt) > 60_000 ? new Date(data.quotedAt) : null;
   const closed = market === "closed";
   const state = summaryState(summary);
   const extraFor = new Map(runnersUp.map((r) => [r.row.mint, r.extraUsd]));
@@ -336,6 +340,7 @@ async function CheckBody({ lang, ticker, amount }: { lang: Lang; ticker: string;
           {closed && <> · {t.nextOpen}: {nyTime(lang, data.nextOpen)}</>}
         </p>
         {closed && <p className="text-xs text-mute">{night ? t.overnight(nyTime(lang, night)) : t.overnightOn}</p>}
+        {savedAt && <p className="mt-2 text-xs text-amber-200">{t.savedCopy(nyTime(lang, savedAt))}</p>}
         <p className="mt-3 font-display text-xl leading-snug sm:text-2xl">{verdictText(lang, summary)}</p>
         {state === "unknown" && (
           <a href={path} className="mt-3 inline-block rounded-md border border-line px-3 py-1.5 text-sm hover:border-mute">{t.retry}</a>
@@ -545,7 +550,7 @@ function ChecksPanel({ lang, checks, blocked, quotes }: { lang: Lang; checks: Ch
 async function AmountCurve({ lang, ticker, amount }: { lang: Lang; ticker: string; amount: number }) {
   await connection();
   const t = dict(lang);
-  const data = await getCurve(ticker, new Date()).catch(() => null);
+  const data = await getCurve(ticker, new Date(), await visitPace()).catch(() => null);
   if (!data || data.rows.length === 0) return null;
   const { amounts, rows, lowest } = data;
   const sym = (mint: string | null) => rows.find((r) => r.mint === mint)?.symbol ?? null;

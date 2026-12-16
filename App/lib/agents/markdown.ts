@@ -1,7 +1,7 @@
 import "server-only";
 // The pages in Markdown, for agents that ask with "Accept: text/markdown" (proxy.ts rewrites them to /api/md).
 // The same facts as the HTML: the home, each stock's check (the API's own words, no CoinGecko data), and the docs.
-import { cachedApiCheck, renderCheck } from "@/lib/api/check";
+import { getApiCheck, renderCheck } from "@/lib/api/check";
 import { DESCRIPTION, MCP_PATH, ORIGIN } from "@/lib/agents/discovery";
 import { docHref, getDoc, isDocSlug, type Doc } from "@/lib/content/docs";
 import { tadashiFee } from "@/lib/fees";
@@ -41,7 +41,9 @@ function doc(lang: Lang, d: Doc, url: string) {
 
 async function stock(lang: Lang, ticker: string, amount: number) {
   const url = `${ORIGIN}/${lang}/s/${ticker}?amount=${amount}`;
-  const found = await cachedApiCheck(ticker, amount, new Date()).catch(() => null);
+  // Read by programs: the saved copy, with its own small ration of new quotes. The paid API's is for who pays for it.
+  const data = await getApiCheck(ticker, amount, new Date(), "saved").catch(() => null);
+  const found = data && { data, cached: true };
   const s = SOLANA_STOCKS.find((x) => x.ticker === ticker)!;
   if (!found) return front(`${s.name} (${ticker})`, url) + `# ${s.name} (${ticker}) on Solana\n\nThe check couldn't be read right now. Try again in a moment.\n`;
   const r = renderCheck(found.data, lang, found.cached);

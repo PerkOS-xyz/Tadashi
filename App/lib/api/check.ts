@@ -12,6 +12,7 @@ import { dataChecks, type Flag } from "@/lib/guard";
 import type { Lang } from "@/lib/i18n";
 import { marketState, nextOpen, nyDate } from "@/lib/market/nyse";
 import { SOLANA_STOCKS, type RegistryStock } from "@/lib/registry/solana-versions";
+import type { Pace } from "@/lib/shared-cache";
 import { kv, redisStore } from "@/lib/stores/redis";
 import { buyFact, issuerFact, priceFact, summaryState, verdictText, type Summary } from "@/lib/summary";
 
@@ -148,22 +149,26 @@ export async function ownClose(ticker: string, now: Date): Promise<OwnClose | nu
 export const stockOf = (ticker: string) => SOLANA_STOCKS.find((s) => s.ticker === ticker.toUpperCase());
 
 /** The check, computed now. Null for a stock Tadashi doesn't cover. */
-export async function getApiCheck(ticker: string, amountUsd: number, now: Date): Promise<ApiCheckData | null> {
+export async function getApiCheck(ticker: string, amountUsd: number, now: Date, pace: Pace = "live"): Promise<ApiCheckData | null> {
   const stock = stockOf(ticker);
   if (!stock) return null;
   const close = await ownClose(stock.ticker, now);
+  const times: string[] = [];
   const tokens = await Promise.all(
     stock.versions.map(async (v) => {
       const [quote, controls] = await Promise.all([
-        jupiterPlainQuotes.quoteUsdc(v.mint, amountUsd).catch(
+        jupiterPlainQuotes.quoteUsdc(v.mint, amountUsd, pace).catch(
           (): SwapQuote => ({ mint: v.mint, amountUsd, available: false, shares: null, costPerShareUsd: null, priceImpactPct: null, route: [], reason: "error" }),
         ),
         solanaRpc.controls(v.mint).catch(() => null),
       ]);
+      if (quote.quotedAt) times.push(quote.quotedAt);
       return judgeToken(v, quote, controls, close?.priceUsd ?? null);
     }),
   );
-  return assembleCheck(stock, amountUsd, tokens, close, now);
+  const data = assembleCheck(stock, amountUsd, tokens, close, now);
+  // A saved copy says the time of its oldest price, not the time it was asked for.
+  return pace === "saved" && times.length ? { ...data, asOf: times.sort()[0] } : data;
 }
 
 /** New checks Tadashi computes per minute for the whole API. Repeats inside CACHE_SECONDS don't use it. Raise it with a bigger Jupiter plan. */

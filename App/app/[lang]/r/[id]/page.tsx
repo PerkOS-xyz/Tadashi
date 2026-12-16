@@ -9,6 +9,7 @@ import { VerifyButton } from "@/components/verify-button";
 import { dict, feePct, isLang, nyTime, shares, usd, type Lang } from "@/lib/i18n";
 import { countStat } from "@/lib/partner";
 import { canonical } from "@/lib/receipt";
+import { visitPace } from "@/lib/visitor";
 import { redisReceipts } from "@/lib/stores/redis";
 import { buyFact, chatText, issuerFact, priceFact, summaryFromReceipt, type TokenPowers, verdictText, xText } from "@/lib/summary";
 
@@ -57,7 +58,7 @@ async function Receipt({ params, searchParams }: Pick<Props, "params" | "searchP
   await connection();
   const { lang: raw, id } = await params;
   const s = (await searchParams).s;
-  if (typeof s === "string") await countStat(s, "visits");
+  await Promise.all([visitPace(), typeof s === "string" ? countStat(s, "visits") : null]);
   const lang: Lang = isLang(raw) ? raw : "en";
   const t = dict(lang);
   const r = /^[0-9a-f]{12}$/.test(id) ? await redisReceipts.load(id).catch(() => null) : null;

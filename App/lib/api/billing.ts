@@ -1,26 +1,18 @@
 import "server-only";
 // Paying for a plan: what a customer has to send and where, and the confirmation that reads the payment on Solana
 // and switches the plan on. The treasury wallet's address is public; its key is never on the server.
-// TADASHI_TREASURY_WALLET can point to another wallet, or be set to "off" to switch paying from the API off.
 import { rpcRead } from "@/lib/adapters/solana-rpc";
 import { ApiError, type ApiContext } from "@/lib/api/gate";
 import { freshKey, paidTimeOver, saveKey, type KeyRecord } from "@/lib/api/keys";
-import { chainPayments, DAYS_PER_PAYMENT, extendPaidUntil, isAddress, monthsFor, payReference, solanaPayUrl, toUsd, USDC_MAINNET } from "@/lib/api/pay";
+import { chainPayments, DAYS_PER_PAYMENT, extendPaidUntil, monthsFor, payReference, solanaPayUrl, toUsd, USDC_MAINNET } from "@/lib/api/pay";
 import { PLAN_IDS, PLANS, type PlanId } from "@/lib/api/plans";
+import { treasuryWallet } from "@/lib/api/treasury";
 import { kv } from "@/lib/stores/redis";
 
 export const PAYMENTS_LIST = "tadashi:api:payments";
 export const paidKey = (signature: string) => `tadashi:api:paid:${signature}`;
 
-/** PerkOS's treasury wallet on Solana mainnet. */
-export const TREASURY_WALLET = "4uremahnJMbAiKJZV5zmftaYhjc78hX2jcGvtPqh2txv";
-
-export function treasuryWallet(): string | null {
-  const a = (process.env.TADASHI_TREASURY_WALLET ?? "").trim();
-  if (!a) return TREASURY_WALLET;
-  // Set but not an address ("off", a typo): paying from the API is off rather than going to a wrong place.
-  return isAddress(a) ? a : null;
-}
+export { TREASURY_WALLET, treasuryWallet } from "@/lib/api/treasury";
 
 export const PAID_PLANS = PLAN_IDS.filter((id) => PLANS[id].priceUsd > 0);
 export const isPaidPlan = (s: unknown): s is PlanId => typeof s === "string" && (PAID_PLANS as string[]).includes(s);

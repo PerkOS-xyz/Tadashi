@@ -2,6 +2,7 @@
 // so this file can't say something the server doesn't enforce. Pure: no I/O.
 import { PLAN_IDS, PLANS } from "@/lib/api/plans";
 import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
+import { PRICE_USD } from "@/lib/x402/price";
 
 export const API_BASE = "https://www.tadashi.app";
 export const API_PATHS = ["/api/v1/check", "/api/v1/tokens", "/api/v1/tokens/{mint}", "/api/v1/wallet/{address}", "/api/v1/changes", "/api/v1/keys", "/api/v1/webhook", "/api/v1/usage", "/api/v1/billing", "/api/v1/billing/confirm"] as const;
@@ -31,12 +32,22 @@ const errors = {
   "503": { description: "Too many new checks right now (busy). Not counted. See the retry-after header.", ...json(ref("Error")) },
 };
 
+/** Reading calls can also be paid for one by one, without a key (lib/x402). */
+const payOrKey = [{ bearer: [] }, { x402: [] }];
+const payment402 = {
+  "402": {
+    description: `No key and no payment, or a payment that was not accepted (payment-required). The call costs $${PRICE_USD} in USDC on Solana with x402 version 2: the terms are in the PAYMENT-REQUIRED header (base64 JSON) and in accepts. Send the same request with PAYMENT-SIGNATURE. The answer carries PAYMENT-RESPONSE with the transaction.`,
+    headers: { "PAYMENT-REQUIRED": { schema: str } },
+    ...json({ type: "object", properties: { error: { type: "object", properties: { code: str, message: str } }, x402Version: num, accepts: { type: "array", items: { type: "object" } } } }),
+  },
+};
+
 const op = (summary: string, description: string, parameters: object[], okSchema: object) => ({
   summary,
   description,
   parameters,
-  security: [{ bearer: [] }],
-  responses: { "200": { description: "OK", ...json(okSchema) }, ...errors },
+  security: payOrKey,
+  responses: { "200": { description: "OK", ...json(okSchema) }, ...errors, ...payment402 },
 });
 
 export function openApiSpec() {
@@ -51,7 +62,7 @@ export function openApiSpec() {
         "Before a buy: can a normal wallet buy this token, what can its issuer do to it, and how far is its price from the estimated close. " +
         "Everything is read by Tadashi itself: the rules from each mint on Solana, the price from a Jupiter quote (without Tadashi's buy fee), the estimated close from Tadashi's own samples. " +
         "Facts at the time shown, not investment advice. " +
-        `Plans. ${plans}. Calls answered with 5xx are not counted.`,
+        `Plans. ${plans}. Calls answered with 5xx are not counted. Without a key, a program can pay for a single call: $${PRICE_USD} in USDC on Solana, with x402.`,
       contact: { name: "PerkOS", email: "contact@perkos.xyz", url: `${API_BASE}/en/developers` },
       termsOfService: `${API_BASE}/en/terms`,
     },
@@ -106,7 +117,7 @@ export function openApiSpec() {
           summary: "Changes in the tokens' rules",
           description:
             "What changed in the rules of the stock tokens Tadashi covers, as its hourly watch saw it: transfers paused, new holders frozen, issuer powers (freeze, move out of any wallet, pause), transfer hooks and balance adjustments. A mint that could not be read is never reported as a change. Newest first.",
-          security: [{ bearer: [] }],
+          security: payOrKey,
           parameters: [
             { name: "since", in: "query", schema: { type: "string", format: "date-time" }, description: "Default: 30 days ago." },
             { name: "ticker", in: "query", schema: { type: "string" }, description: "One stock, e.g. NVDA." },
@@ -136,6 +147,7 @@ export function openApiSpec() {
             },
             "400": errors["400"],
             "401": errors["401"],
+            ...payment402,
             "403": errors["403"],
             "404": errors["404"],
             "429": errors["429"],
@@ -252,7 +264,7 @@ export function openApiSpec() {
       },
     },
     components: {
-      securitySchemes: { bearer: { type: "http", scheme: "bearer", description: "Your key: Authorization: Bearer tds_…  Call from your server, never from a browser." } },
+      securitySchemes: { bearer: { type: "http", scheme: "bearer", description: "Your key: Authorization: Bearer tds_…  Call from your server, never from a browser." }, x402: { type: "apiKey", in: "header", name: "PAYMENT-SIGNATURE", description: "Instead of a key: an x402 version 2 payment for this call, in USDC on Solana (base64 JSON). Ask without it to get the terms." } },
       schemas: {
         Error: { type: "object", properties: { error: { type: "object", properties: { code: str, message: str } } } },
         Billing: {

@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { cookieHeader, sessionValue, sessionWallet, verifySignIn } from "@/lib/aun/session";
-import { allow } from "@/lib/rate";
+import { within } from "@/lib/rate";
 
 /** Which wallet is signed in to Aun in this browser (null if none). */
 export async function GET(req: Request) {
@@ -11,7 +11,7 @@ export async function GET(req: Request) {
 /** Sign in: { address, message, signature (base64) } signed by the wallet → a 7-day cookie. */
 export async function POST(req: Request) {
   await connection();
-  if (!allow(req, "aun-session", 10)) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  if (!(await within(req, "aun-session", 10))) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
   const input = (await req.json().catch(() => null)) as { address?: unknown; message?: unknown; signature?: unknown } | null;
   const address = typeof input?.address === "string" ? input.address : "";
   const message = typeof input?.message === "string" ? input.message.slice(0, 400) : "";

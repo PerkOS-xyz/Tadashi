@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { claimInfo } from "@/lib/agents/identity";
-import { allow } from "@/lib/rate";
+import { within } from "@/lib/rate";
 
 const STATUS = { "expired": 410, "wrong-code": 404, "claimed": 409 } as const;
 const HEADERS = { "cache-control": "no-store" };
@@ -9,7 +9,7 @@ const str = (v: unknown, max: number) => (typeof v === "string" && v.length <= m
 /** Which agent a person is about to adopt: { claim_token, user_code }. Changes nothing. */
 export async function POST(req: Request) {
   await connection();
-  if (!allow(req, "agent-claim", 10)) return Response.json({ error: "slow_down" }, { status: 429, headers: HEADERS });
+  if (!(await within(req, "agent-claim", 10))) return Response.json({ error: "slow_down" }, { status: 429, headers: HEADERS });
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   try {
     const r = await claimInfo(str(b?.claim_token, 60), str(b?.user_code, 20));

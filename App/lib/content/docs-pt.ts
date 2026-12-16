@@ -1,7 +1,7 @@
 // The long-form pages in Brazilian Portuguese: How it works, Contact, Terms and the API page. Same sections, ids,
 // links and code as the English version in docs.ts. Placeholders such as `{fee}` are filled in by getDoc.
 import type { Doc, DocSlug } from "@/lib/content/docs";
-import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_WEBHOOK, CODE_USAGE, CODE_PAY, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
+import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_WEBHOOK, CODE_USAGE, CODE_PAY, CODE_X402, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
 
 // Kept here, not imported from docs.ts, so docs.ts can import this file without a circular import.
 const X_HANDLE = "PerkOS_Tadashi";
@@ -428,6 +428,7 @@ const developers: Doc = {
       list: [
         "400 invalid-request: algo no pedido está errado. A mensagem diz o quê.",
         "401 unauthorized: sem chave, ou uma chave que o Tadashi não conhece.",
+        "402 payment-required: sem chave e sem pagamento, ou um pagamento que não foi aceito. A mensagem diz por quê.",
         "403 key-disabled: a chave foi desligada.",
         "404 not-covered: uma ação ou um token que o Tadashi não cobre.",
         "429 rate-limited: você passou das suas chamadas por minuto. 429 quota-exceeded: as chamadas do mês acabaram. O cabeçalho retry-after diz quantos segundos esperar.",
@@ -466,6 +467,18 @@ const developers: Doc = {
       ],
       code: CODE_PAY,
       note: "Quando o tempo pago termina, a chave volta aos limites do Trial até o próximo pagamento. Um pagamento na Solana não pode ser revertido: se algo deu errado com o seu, ou se você pagou sem a referência, escreva para nós com a assinatura da transação.",
+    },
+    {
+      id: "per-call",
+      title: "Pagar por chamada, sem chave",
+      body: ["Sem conta, sem chave e sem plano: um programa com uma carteira Solana pode pagar cada chamada sozinho, {call.price} em USDC. Usa x402, um padrão aberto para pagar por HTTP, então um cliente que já o entende funciona sem mudanças."],
+      list: [
+        "Peça sem chave. A resposta é 402 e o cabeçalho PAYMENT-REQUIRED diz o preço e onde se paga.",
+        "Assine a transferência de USDC e envie a mesma requisição com o cabeçalho PAYMENT-SIGNATURE. As bibliotecas oficiais do x402 fazem os dois passos por você.",
+        "Você recebe os dados, e o cabeçalho PAYMENT-RESPONSE traz a transação na Solana. A taxa da rede não é paga por você.",
+      ],
+      code: CODE_X402,
+      note: "Funciona para verificações, tokens, carteiras e mudanças, e para as ferramentas do servidor MCP. Se o Tadashi não puder responder, nada é cobrado. Se a conexão cair, a mesma requisição com o mesmo pagamento recebe a mesma resposta por 10 minutos, sem pagar de novo.",
     },
     {
       id: "not",

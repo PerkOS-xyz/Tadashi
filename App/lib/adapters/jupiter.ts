@@ -9,7 +9,8 @@ import { mintUnits } from "@/lib/adapters/solana-rpc";
 import { recordFeeFallback, tadashiFee } from "@/lib/fees";
 import { tally } from "@/lib/meter";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
-import { shared } from "@/lib/shared-cache";
+import { ration } from "@/lib/rate";
+import { NotNow, shared, type Pace, type Policy } from "@/lib/shared-cache";
 import { kv } from "@/lib/stores/redis";
 
 const BASE = "https://api.jup.ag";
@@ -20,10 +21,17 @@ const headers = (extra: Record<string, string> = {}): Record<string, string> => 
   return key ? { ...extra, "x-api-key": key } : extra;
 };
 
-/** fetch with Jupiter's key, retrying rate limits (429) and server errors three times, with a growing backoff. */
-async function jupFetch(url: string, init: RequestInit = {}): Promise<Response> {
+/**
+ * fetch with Jupiter's key, retrying rate limits (429) and server errors three times, with a growing backoff.
+ * `may`, when given, is asked before every try: a retry is one more request, and under load retries are what multiply.
+ */
+async function jupFetch(url: string, init: RequestInit = {}, may?: () => Promise<boolean>): Promise<Response> {
   let res: Response | null = null;
   for (let attempt = 0; attempt < 4; attempt++) {
+    if (may && !(await may())) {
+      if (res) return res;
+      throw new NotNow("no quotes left right now");
+    }
     res = await fetch(url, { ...init, cache: "no-store", headers: headers((init.headers as Record<string, string>) ?? {}) });
     await tally("jupiter", url.slice(BASE.length).split("?")[0], res.status);
     if (res.status !== 429 && res.status < 500) return res;
@@ -109,8 +117,8 @@ interface SwapOrder {
  * Carries Tadashi's fee when configured; `tadashiFeeBps` says whether it was applied (0 if Jupiter refused the account).
  * `withFee: false` asks for the order as Jupiter gives it to anyone, without Tadashi's fee (what the paid API reports).
  */
-export async function swapOrder(mint: string, amountUsd: number, taker?: string, withFee = true): Promise<SwapOrder & { tadashiFeeBps: number }> {
-  return order(USDC_MINT, mint, String(Math.round(amountUsd * 1e6)), taker, withFee);
+export async function swapOrder(mint: string, amountUsd: number, taker?: string, withFee = true, may?: () => Promise<boolean>): Promise<SwapOrder & { tadashiFeeBps: number }> {
+  return order(USDC_MINT, mint, String(Math.round(amountUsd * 1e6)), taker, withFee, may);
 }
 
 /** Selling: `raw` base units of a stock token for USDC, for the holder's wallet to sign. Same fee and rules as buying. */
@@ -118,11 +126,11 @@ export async function sellOrder(mint: string, raw: bigint, taker: string): Promi
   return order(mint, USDC_MINT, raw.toString(), taker, true);
 }
 
-async function order(inputMint: string, outputMint: string, raw: string, taker: string | undefined, withFee: boolean): Promise<SwapOrder & { tadashiFeeBps: number }> {
+async function order(inputMint: string, outputMint: string, raw: string, taker: string | undefined, withFee: boolean, may?: () => Promise<boolean>): Promise<SwapOrder & { tadashiFeeBps: number }> {
   const base = `${SWAP}/order?inputMint=${inputMint}&outputMint=${outputMint}&amount=${raw}${taker ? `&taker=${taker}` : ""}`;
   const fee = withFee ? tadashiFee() : null;
   const get = async (url: string) => {
-    const res = await jupFetch(url);
+    const res = await jupFetch(url, {}, may);
     // Rate limits and server errors are not "no route": throw so nothing wrong gets cached or shown as a fact.
     if (res.status === 429 || res.status >= 500) throw new Error(`Jupiter swap ${res.status}`);
     return (await res.json()) as SwapOrder;
@@ -179,23 +187,31 @@ export async function swapExecute(signedTransaction: string, requestId: string):
   return res.json();
 }
 
-async function quoteUsdc(mint: string, amountUsd: number): Promise<SwapQuote> {
-  "use cache";
-  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
-  return buildQuote(mint, amountUsd, true);
-}
+// One quote per token and amount every 30 seconds for the whole app, however many people look. A visit that repeats itself
+// is served the last one for ten minutes (lib/visitor.ts). New quotes share a ration, sized to Jupiter's free key (1 request a
+// second, and a little more in a burst): past it, pages keep the last quote or say there is none right now. Buying asks again.
+const QUOTE: Policy = { fresh: 30, keep: 120, saved: 600, waitMs: 6000 };
+const num = (name: string, fallback: number) => { const n = Number(process.env[name]); return Number.isFinite(n) && n > 0 ? n : fallback; };
+const QUOTES_PER_10S = Math.ceil(num("WEB_QUOTES_PER_MINUTE", 90) / 6);
+const webMay = () => ration("quotes", QUOTES_PER_10S, 10);
+/** What programs reading pages may use of it, so they never take what people need. */
+const SAVED_QUOTES_PER_MINUTE = num("WEB_SAVED_QUOTES_PER_MINUTE", 12);
 
+const cachedQuote = (mint: string, amountUsd: number, withFee: boolean, pace: Pace) =>
+  shared(kv, `tadashi:jup:quote:${withFee ? "web" : "plain"}:${mint}:${amountUsd}`, QUOTE, async () => {
+    if (pace === "saved" && !(await ration("quotes-saved", SAVED_QUOTES_PER_MINUTE))) throw new NotNow("no quotes left this minute for automatic visits");
+    // The paid API has its own ration (lib/api/check.ts): the web can't use it up, nor the other way round.
+    return buildQuote(mint, amountUsd, withFee, withFee ? webMay : undefined);
+  }, undefined, pace);
+
+const quoteUsdc = (mint: string, amountUsd: number, pace: Pace = "live") => cachedQuote(mint, amountUsd, true, pace);
 /** The same quote without Tadashi's buy fee: what the buyer pays through Jupiter anywhere else. For the paid API. */
-async function quoteUsdcPlain(mint: string, amountUsd: number): Promise<SwapQuote> {
-  "use cache";
-  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
-  return buildQuote(mint, amountUsd, false);
-}
+const quoteUsdcPlain = (mint: string, amountUsd: number, pace: Pace = "live") => cachedQuote(mint, amountUsd, false, pace);
 
-async function buildQuote(mint: string, amountUsd: number, withFee: boolean): Promise<SwapQuote> {
-  const base: SwapQuote = { mint, amountUsd, available: false, shares: null, costPerShareUsd: null, priceImpactPct: null, route: [] };
+async function buildQuote(mint: string, amountUsd: number, withFee: boolean, may?: () => Promise<boolean>): Promise<SwapQuote> {
+  const base: SwapQuote = { mint, amountUsd, available: false, shares: null, costPerShareUsd: null, priceImpactPct: null, route: [], quotedAt: new Date().toISOString() };
   {
-    const [units, q] = await Promise.all([mintUnits(mint), swapOrder(mint, amountUsd, undefined, withFee)]);
+    const [units, q] = await Promise.all([mintUnits(mint), swapOrder(mint, amountUsd, undefined, withFee, may)]);
     if (!q.outAmount || !units) return { ...base, reason: q.outAmount ? "error" : "no-route" };
     const shares = (Number(q.outAmount) / 10 ** units.decimals) * units.multiplier;
     const labels = (q.routePlan ?? []).map((r) => r.swapInfo?.label).filter((l): l is string => Boolean(l));

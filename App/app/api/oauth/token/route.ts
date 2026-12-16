@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { exchangeAssertion, GRANT_ASSERTION, GRANT_CLAIM, pollClaim, SCOPE } from "@/lib/agents/identity";
-import { allow } from "@/lib/rate";
+import { within } from "@/lib/rate";
 import { redisConfigured } from "@/lib/stores/redis";
 
 const HEADERS = { "cache-control": "no-store", pragma: "no-cache" };
@@ -10,7 +10,7 @@ const refuse = (error: string, status = 400, error_description?: string) => Resp
 export async function POST(req: Request) {
   await connection();
   if (!redisConfigured()) return refuse("temporarily_unavailable", 503);
-  if (!allow(req, "oauth-token", 30)) return refuse("slow_down", 429);
+  if (!(await within(req, "oauth-token", 30))) return refuse("slow_down", 429);
   const raw = (await req.text().catch(() => "")).slice(0, 4000);
   let p: Record<string, unknown> = {};
   if ((req.headers.get("content-type") ?? "").includes("application/json")) {

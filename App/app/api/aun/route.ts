@@ -3,7 +3,7 @@ import { answer } from "@/lib/aun/answer";
 import { claudeAnswer, claudeConfigured, type Turn } from "@/lib/aun/brain-claude";
 import { isSolanaAddress } from "@/lib/holdings";
 import { isLang } from "@/lib/i18n";
-import { allow } from "@/lib/rate";
+import { within } from "@/lib/rate";
 import { overBudget, sessionWallet, signInNeeded, withinBudget } from "@/lib/aun/session";
 
 /**
@@ -12,7 +12,7 @@ import { overBudget, sessionWallet, signInNeeded, withinBudget } from "@/lib/aun
  */
 export async function POST(req: Request) {
   await connection();
-  if (!allow(req, "aun", 20)) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  if (!(await within(req, "aun", 20))) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
   // Only for a wallet signed in to Aun (one signature, 7 days); its own hourly budget on top.
   const wallet = sessionWallet(req);
   if (!wallet) return signInNeeded();

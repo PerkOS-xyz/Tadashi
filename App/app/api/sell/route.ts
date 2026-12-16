@@ -3,7 +3,7 @@ import { sellOrder } from "@/lib/adapters/jupiter";
 import { mintUnits, solanaRpc } from "@/lib/adapters/solana-rpc";
 import { buyBlocked, countryOf } from "@/lib/geo";
 import { isSolanaAddress } from "@/lib/holdings";
-import { allow } from "@/lib/rate";
+import { within } from "@/lib/rate";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
 /**
@@ -14,7 +14,7 @@ import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 export async function POST(req: Request) {
   await connection();
   if (buyBlocked(countryOf(req.headers))) return Response.json({ error: "country-blocked" }, { status: 403 });
-  if (!allow(req, "sell", 12)) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  if (!(await within(req, "sell", 12))) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
   const input = (await req.json().catch(() => null)) as { mint?: string; amount?: number; wallet?: string; notUsPerson?: boolean } | null;
   if (input?.notUsPerson !== true) return Response.json({ error: "declaration-required" }, { status: 400 });
   const mint = String(input.mint ?? "");

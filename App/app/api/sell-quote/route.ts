@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { sellQuote } from "@/lib/adapters/jupiter";
 import { mintUnits, solanaRpc } from "@/lib/adapters/solana-rpc";
-import { allow } from "@/lib/rate";
+import { ration, within } from "@/lib/rate";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
 /**
@@ -16,7 +16,8 @@ export async function GET(req: Request) {
   if (!SOLANA_STOCKS.some((s) => s.versions.some((v) => v.mint === mint)) || !Number.isFinite(amount) || amount <= 0 || amount > 1e9) {
     return Response.json({ error: "invalid input" }, { status: 400 });
   }
-  if (!allow(req, "sell-quote", 20)) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  if (!(await within(req, "sell-quote", 20))) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  if (!(await ration("sell-quotes", 30))) return Response.json({ error: "busy, try again in a minute" }, { status: 503, headers: { "retry-after": "60", "cache-control": "no-store" } });
   try {
     const [units, controls] = await Promise.all([mintUnits(mint), solanaRpc.controls(mint).catch(() => null)]);
     if (controls?.paused) return Response.json({ state: "paused" }, { headers: { "cache-control": "no-store" } });

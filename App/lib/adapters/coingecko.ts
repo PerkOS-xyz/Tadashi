@@ -3,25 +3,27 @@ import "server-only";
 // Replaceable: nothing outside lib/adapters imports this file's response shapes.
 import { cacheLife } from "next/cache";
 import type { StockVersion, TokenizedStockSource } from "@/lib/core/types";
+import { breaker } from "@/lib/breaker";
 import { spend } from "@/lib/meter";
 import { shared, type Policy } from "@/lib/shared-cache";
 import { kv } from "@/lib/stores/redis";
 
 const BASE = "https://pro-api.coingecko.com/api/v3";
 
-// After a 429 (per-minute limit, or the month's credits used up), CoinGecko is left alone for a while on this server
-// instance: every page goes straight to the shared cache or Tadashi's own prices instead of waiting for another refusal.
-const PAUSE_MS = 10 * 60_000;
-let pausedUntil = 0;
+// After a 429 (per-minute limit, or the month's credits used up), the whole app leaves CoinGecko alone for ten minutes and
+// then one call tries again (lib/breaker.ts). Meanwhile pages go straight to the shared cache or Tadashi's own prices.
+const pause = breaker(kv, "coingecko");
+const label = (path: string) => path.split("?")[0].replace(/^(rwas|coins)\/(?!markets)[^/]+/, "$1/{id}").replace(/^onchain\/.*\/trades$/, "onchain/trades");
 
 async function cg<T>(path: string): Promise<T> {
   const key = process.env.COINGECKO_API_KEY;
   if (!key) throw new Error("COINGECKO_API_KEY is not set");
-  if (Date.now() < pausedUntil) throw new Error(`CoinGecko paused after a 429 (${path.split("?")[0]})`);
+  if (!(await pause.may())) throw new Error(`CoinGecko paused after a 429 (${path.split("?")[0]})`);
   // Counted, and stopped at the budget (lib/meter.ts): every caller already has a fallback for when this throws.
-  const res = await spend("coingecko", path.split("?")[0].replace(/^(rwas|coins)\/(?!markets)[^/]+/, "$1/{id}"), 1, () =>
+  const res = await spend("coingecko", label(path), 1, () =>
     fetch(`${BASE}/${path}`, { headers: { "x-cg-pro-api-key": key, accept: "application/json" } }));
-  if (res.status === 429) pausedUntil = Date.now() + PAUSE_MS;
+  if (res.status === 429) await pause.refused();
+  else if (res.ok) await pause.answered();
   if (!res.ok) throw new Error(`CoinGecko ${res.status} on ${path.split("?")[0]}`);
   return res.json() as Promise<T>;
 }
@@ -38,8 +40,9 @@ const P = {
   historyLong: { fresh: HOUR, keep: 2 * DAY },
   tokenHistory: { fresh: 30 * MIN, keep: 6 * HOUR },
   priceAt: { fresh: 30 * DAY, keep: 30 * DAY },
+  trades: { fresh: 5 * MIN, keep: 30 * MIN },
 } satisfies Record<string, Policy>;
-const once = <T>(key: string, policy: Policy, fetcher: () => Promise<T>) => shared(kv, `tadashi:cg:${key}`, policy, fetcher);
+const once = <T>(key: string, policy: Policy, fetcher: () => Promise<T>) => shared(kv, `tadashi:cg:${key}`, { retry: 120, ...policy }, fetcher);
 
 interface CgRwa {
   name: string;
@@ -98,6 +101,29 @@ async function tokenHistory(coinId: string, days: 1 | 7): Promise<[number, numbe
     cg<{ prices?: [number, number][] }>(`coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=${days}`),
   );
   return d.prices ?? [];
+}
+
+export interface DexTrade { kind?: string; volume_in_usd?: string; block_timestamp?: string; tx_hash?: string }
+
+/** The latest trades of a token on Solana's exchanges: a "what is moving" strip, not a ticker, so every 5 minutes is enough. */
+export async function tokenTrades(mint: string): Promise<DexTrade[]> {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  const rows = await once(`trades:${mint}`, P.trades, async () => (await cg<{ data?: { attributes: DexTrade }[] }>(`onchain/networks/solana/tokens/${mint}/trades`)).data ?? []);
+  return rows.map((r) => r.attributes);
+}
+
+/** For the health check: is it answering? Through the same pause, so asking for health never adds refused calls. */
+export async function coingeckoPing(): Promise<number> {
+  try {
+    await cg<unknown>("ping");
+    return 200;
+  } catch (e) {
+    const status = /CoinGecko (\d{3})/.exec(e instanceof Error ? e.message : "")?.[1];
+    if (status) return Number(status);
+    if (e instanceof Error && e.message.startsWith("CoinGecko paused")) return 429;
+    throw e;
+  }
 }
 
 export const coingecko: TokenizedStockSource = { name: "coingecko", listVersions, priceAt, history, tokenHistory };

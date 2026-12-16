@@ -3,6 +3,7 @@
 // /.well-known/ (app/api/well-known). No secrets, nothing per user.
 import { createHash } from "node:crypto";
 import { PLANS } from "@/lib/api/plans";
+import { PRICE_USD } from "@/lib/x402/price";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
 export const ORIGIN = "https://www.tadashi.app";
@@ -113,7 +114,7 @@ export function serverCard() {
     authentication: {
       required: true,
       schemes: ["bearer"],
-      description: `Send a Tadashi API key as 'Authorization: Bearer tds_…' (the same key as the REST API). Plans: Trial free (${PLANS.trial.perMonth} calls a month), Starter $${PLANS.starter.priceUsd} and Pro $${PLANS.pro.priceUsd} a month. Free key at ${ORIGIN}/en/developers#key, or with a wallet signature: ${ORIGIN}/auth.md.`,
+      description: `Send a Tadashi API key as 'Authorization: Bearer tds_…' (the same key as the REST API). Plans: Trial free (${PLANS.trial.perMonth} calls a month), Starter $${PLANS.starter.priceUsd} and Pro $${PLANS.pro.priceUsd} a month. Free key at ${ORIGIN}/en/developers#key, or with a wallet signature: ${ORIGIN}/auth.md. Without a key, each tool call can be paid for on its own with x402: $${PRICE_USD} in USDC on Solana.`,
     },
     tools: MCP_TOOLS.map(({ name, title, description }) => ({ name, title, description })),
   };
@@ -134,7 +135,7 @@ ${DESCRIPTION}
 - **MCP** (Streamable HTTP): \`${ORIGIN}${MCP_PATH}\`. Tools: ${MCP_TOOLS.map((t) => `\`${t.name}\``).join(", ")}.
 - **REST**: OpenAPI at \`${ORIGIN}/api/v1/openapi.json\`, docs at ${ORIGIN}/en/developers.
 
-Both need a Tadashi API key: \`Authorization: Bearer tds_…\`. An agent with a Solana wallet can get a free one by itself: follow ${ORIGIN}/auth.md. People get theirs at ${ORIGIN}/en/developers#key. Ask the person before using their wallet to sign. Trial is free (${PLANS.trial.perMonth} calls a month); Starter $${PLANS.starter.priceUsd} and Pro $${PLANS.pro.priceUsd} a month.
+Both take a Tadashi API key: \`Authorization: Bearer tds_…\`. An agent with a Solana wallet can get a free one by itself: follow ${ORIGIN}/auth.md. People get theirs at ${ORIGIN}/en/developers#key. Ask the person before using their wallet to sign. Trial is free (${PLANS.trial.perMonth} calls a month); Starter $${PLANS.starter.priceUsd} and Pro $${PLANS.pro.priceUsd} a month. Without a key, a client that speaks x402 can pay for each call: $${PRICE_USD} in USDC on Solana (the terms come in the 402 answer). Ask the person before spending their money.
 
 ## Typical calls
 1. "Can I buy Nvidia on Solana with $500?" → \`check_stock\` { "ticker": "NVDA", "amount": 500 } (REST: \`GET /api/v1/check?ticker=NVDA&amount=500\`). Read \`answer.verdict\`, then \`answer.canBuy\`, \`answer.issuerCan\`, \`answer.price\`.

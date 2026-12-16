@@ -3,6 +3,8 @@ import "server-only";
 import { cacheLife } from "next/cache";
 import type { MintControls, MintInspector } from "@/lib/core/types";
 import { tally } from "@/lib/meter";
+import { putShared, shared, type Policy } from "@/lib/shared-cache";
+import { kv } from "@/lib/stores/redis";
 
 /** Nodes to ask, in order. Public nodes rate-limit, so a call moves on to the next one instead of giving up. */
 const RPCS = [...new Set([process.env.SOLANA_RPC_URL, "https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"].filter((u): u is string => Boolean(u)))];
@@ -44,12 +46,18 @@ interface Ext { extension: string; state?: Record<string, unknown> }
 interface MintInfo { decimals: number; mintAuthority?: string | null; freezeAuthority?: string | null; extensions?: Ext[] }
 type MintAccount = { value: { owner?: string; data?: { parsed?: { type?: string; info?: MintInfo } } } | null };
 
+// Every mint Tadashi covers is read by the hourly watch, which leaves what it read here (controlsFresh). So a visit finds
+// it already read: the node is asked by the clock, not by the traffic. A visit only asks if the watch missed a pass.
+const MINT: Policy = { fresh: 90 * 60, keep: 24 * 3600, waitMs: 5000 };
+const mintKey = (mint: string) => `tadashi:sol:mint:${mint}`;
+const readMint = async (mint: string): Promise<MintInfo | null> =>
+  (await rpcRead<MintAccount>("getAccountInfo", [mint, { encoding: "jsonParsed" }])).value?.data?.parsed?.info ?? null;
+
 async function mintInfo(mint: string): Promise<MintInfo | null> {
   "use cache";
-  cacheLife("hours");
+  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
   // Throws when no node answered, so a failed read is never cached as "this mint has no rules".
-  const result = await rpcRead<{ value: { data?: { parsed?: { info?: MintInfo } } } | null }>("getAccountInfo", [mint, { encoding: "jsonParsed" }]);
-  return result.value?.data?.parsed?.info ?? null;
+  return shared(kv, mintKey(mint), MINT, () => readMint(mint));
 }
 
 /** The scaled-UI multiplier in force now (a scheduled new one counts once its time has come), or null without one. */
@@ -95,10 +103,10 @@ async function controls(mint: string): Promise<MintControls | null> {
   return info ? controlsFrom(mint, info) : null;
 }
 
-/** The same read without the cache: what the mint says this minute. Used by the watch that records changes. */
+/** What the mint says this minute, for the watch that records changes. It leaves the reading for every page to use. */
 export async function controlsFresh(mint: string): Promise<MintControls | null> {
-  const result = await rpcRead<MintAccount>("getAccountInfo", [mint, { encoding: "jsonParsed" }]);
-  const info = result.value?.data?.parsed?.info;
+  const info = await readMint(mint);
+  if (info) await putShared(kv, mintKey(mint), MINT, info);
   return info ? controlsFrom(mint, info) : null;
 }
 

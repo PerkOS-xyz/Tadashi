@@ -16,6 +16,7 @@ import { shortIssuer } from "@/lib/summary";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 import { TrackView } from "@/components/track";
 import { PLANS } from "@/lib/api/plans";
+import { visitPace } from "@/lib/visitor";
 
 const FEATURED = "NVDA";
 /** A real receipt anchored on Solana mainnet (NVDA, $500, 14 Dec 2026): shows the end of the flow without a wallet. */
@@ -149,7 +150,8 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
 async function Flow({ lang }: { lang: Lang }) {
   await connection();
   const t = dict(lang);
-  const trades = await getOrderFlow().catch(() => []);
+  // This page reads only saved data; counting the visit is what lets the stock pages know a program is going round.
+  const [trades] = await Promise.all([getOrderFlow().catch(() => []), visitPace()]);
   return <OrderFlow lang={lang} initial={trades} labels={{ title: t.flowTitle, source: t.flowSource, buy: t.flowBuy, sell: t.flowSell }} />;
 }
 

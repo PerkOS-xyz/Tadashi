@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { parseFollowed } from "@/lib/follow";
 import { isSolanaAddress } from "@/lib/holdings";
 import { isLang } from "@/lib/i18n";
-import { allow } from "@/lib/rate";
+import { within } from "@/lib/rate";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 import { botLink, newSubId, saveSub, telegramConfigured } from "@/lib/telegram";
 import { getHoldings } from "@/lib/holdings";
@@ -16,7 +16,7 @@ export async function GET() {
 export async function POST(req: Request) {
   await connection();
   if (!telegramConfigured()) return Response.json({ error: "alerts-off" }, { status: 503 });
-  if (!allow(req, "alerts", 5)) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  if (!(await within(req, "alerts", 5))) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
   const input = (await req.json().catch(() => null)) as { lang?: string; tickers?: unknown; owner?: unknown } | null;
   const lang = isLang(input?.lang ?? "") ? (input!.lang as "en") : "en";
   const tickers = parseFollowed(JSON.stringify(Array.isArray(input?.tickers) ? input.tickers : []));

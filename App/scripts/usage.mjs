@@ -18,7 +18,7 @@ const hash = async (key) => {
   return Object.fromEntries(pairs.map(([k, v]) => [k, Number(v)]));
 };
 const n = (x) => (x ?? 0).toLocaleString("en-US");
-const SERVICES = ["coingecko", "claude", "elevenlabs", "jupiter", "geckoterminal", "solana"];
+const SERVICES = ["coingecko", "claude", "elevenlabs", "jupiter", "geckoterminal", "solana", "x402"];
 const UNIT = { coingecko: (u) => `${n(u)} credits`, claude: (u) => `$${((u ?? 0) / 1e6).toFixed(4)}`, elevenlabs: (u) => `${n(u)} characters` };
 const now = new Date();
 const day = (back = 0) => new Date(now.getTime() - back * 86_400_000).toISOString().slice(0, 10);
@@ -44,6 +44,8 @@ if (i > 0) {
     const fails = Object.entries(d).filter(([k]) => k.startsWith("fail "));
     if (fails.length) console.log(`         failed today: ${fails.map(([k, v]) => `${k.slice(5)} ×${n(v)}`).join(", ")}`);
   }
+  const paid = ((await cmd(["LRANGE", "tadashi:x402:payments", "0", "-1"])) ?? []).map((x) => JSON.parse(x));
+  console.log(`\nCALLS PAID ONE BY ONE (x402)\n  ${n(paid.length)} in all, $${(paid.reduce((t, p) => t + Number(p.amount), 0) / 1e6).toFixed(2)}${paid.length ? `, the last one ${paid.at(-1).at.slice(0, 16)}` : ""}`);
   const reports = ((await cmd(["LRANGE", "tadashi:use:coingecko:reports", "-2", "-1"])) ?? []).map((x) => JSON.parse(x));
   const last = reports.at(-1);
   console.log("\nCOINGECKO'S OWN COUNT (its limit is per account, across all its keys)");

@@ -5,7 +5,7 @@ import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/check";
 import { stockByTicker } from "@/lib/compare";
 import { buyBlocked, countryOf } from "@/lib/geo";
 import { isSolanaAddress } from "@/lib/holdings";
-import { allow } from "@/lib/rate";
+import { within } from "@/lib/rate";
 
 /**
  * Prepares a buy: a Jupiter Ultra order (USDC → the chosen version) for the user's wallet to sign.
@@ -14,7 +14,7 @@ import { allow } from "@/lib/rate";
 export async function POST(req: Request) {
   await connection();
   if (buyBlocked(countryOf(req.headers))) return Response.json({ error: "country-blocked" }, { status: 403 });
-  if (!allow(req, "buy", 12)) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  if (!(await within(req, "buy", 12))) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
   const input = (await req.json().catch(() => null)) as { ticker?: string; mint?: string; amount?: number; wallet?: string; notUsPerson?: boolean } | null;
   if (input?.notUsPerson !== true) return Response.json({ error: "declaration-required" }, { status: 400 });
   const stock = stockByTicker(String(input.ticker ?? ""));

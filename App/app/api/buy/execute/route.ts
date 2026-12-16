@@ -1,13 +1,13 @@
 import { connection } from "next/server";
 import { swapExecute } from "@/lib/adapters/jupiter";
 import { buyBlocked, countryOf } from "@/lib/geo";
-import { allow } from "@/lib/rate";
+import { within } from "@/lib/rate";
 
 /** Lands a buy the user's wallet has signed: Jupiter (Swap V2) sends it and reports the result. */
 export async function POST(req: Request) {
   await connection();
   if (buyBlocked(countryOf(req.headers))) return Response.json({ error: "country-blocked" }, { status: 403 });
-  if (!allow(req, "buy-execute", 12)) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  if (!(await within(req, "buy-execute", 12))) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
   const input = (await req.json().catch(() => null)) as { signedTx?: string; requestId?: string } | null;
   const signedTx = String(input?.signedTx ?? "");
   const requestId = String(input?.requestId ?? "");

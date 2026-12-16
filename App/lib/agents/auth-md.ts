@@ -6,6 +6,7 @@ import { MCP_PATH, ORIGIN } from "@/lib/agents/discovery";
 import { CLAIM_ENDPOINT, GRANT_ASSERTION, GRANT_CLAIM, IDENTITY_ENDPOINT, INTERVAL, TOKEN_ENDPOINT } from "@/lib/agents/identity";
 import { keyMessage } from "@/lib/api/key-message";
 import { GUEST_PLAN, PLANS } from "@/lib/api/plans";
+import { PRICE_USD } from "@/lib/x402/price";
 
 const FENCE = "`".repeat(3);
 const block = (s: string, lang = "") => [FENCE + lang, s, FENCE].join("\n");
@@ -40,7 +41,8 @@ wallet_chains_supported: [solana]
 credential_types_supported: [api_key]
 bearer_methods_supported: [header]
 human_approval_required: false
-cost: free`;
+cost: free
+pay_per_call: x402 v2, exact, solana, USDC, $${PRICE_USD}`;
 
 export function authMd() {
   return `# Auth.md — Tadashi agent registration
@@ -57,6 +59,7 @@ Pick a way:
 1. **You have a Solana wallet:** sign a message and get a key with ${PLANS.trial.perMonth} calls a month. One request.
 2. **You don't:** register as anonymous and get a guest credential with ${GUEST_PLAN.perMonth} calls for a day. If a person adopts you with their
    wallet, you get ${PLANS.trial.perMonth} calls a month.
+3. **You'd rather not register:** pay for each call, $${PRICE_USD} in USDC on Solana, with x402. See "Pay per call" below.
 
 - **Audience:** AI agents and other programs that act for a person or a business.
 - **Agent registration endpoints:** \`POST ${ORIGIN}/api/v1/keys\` with a wallet, \`POST ${IDENTITY_ENDPOINT}\` without one.
@@ -148,6 +151,21 @@ Authorization: Bearer tds_…`)}
 
 The same header works for the MCP server. \`GET /api/v1/usage\` says how much of the month is used; it isn't counted.
 
+## Pay per call, without a credential
+
+Any x402 version 2 client can do it. Ask without a key:
+
+${block(`GET ${ORIGIN}/api/v1/check?ticker=NVDA&amount=500`)}
+
+The answer is \`402\`, with the terms in the \`PAYMENT-REQUIRED\` header: $${PRICE_USD} in USDC on Solana, scheme \`exact\`. Sign the
+transfer and send the same request with the \`PAYMENT-SIGNATURE\` header. The data comes with a \`PAYMENT-RESPONSE\` header that
+has the transaction. The network's fee is paid for you. If Tadashi can't answer, nothing is charged. If the connection
+drops, send the same request with the same payment again within 10 minutes: you get the answer you paid for.
+
+In MCP, the terms come in the tool's result and the payment goes in \`_meta["x402/payment"]\`.
+
+If the wallet belongs to a person, ask them first: unlike registering, this one moves money.
+
 ## What the credential allows
 
 Reading: checks, tokens and their rules, rule changes, and what a public wallet holds. It can't buy, sell, sign or move
@@ -155,6 +173,7 @@ anything, and it gives no access to the wallet that registered.
 
 - Guest: free, ${GUEST_PLAN.perMonth} calls, for a day.
 - Trial: free, ${PLANS.trial.perMonth} calls a month.
+- Pay per call: $${PRICE_USD} in USDC for each call, without a key.
 - Starter: $${PLANS.starter.priceUsd} a month. Pro: $${PLANS.pro.priceUsd} a month. Paid in USDC on Solana with \`POST /api/v1/billing\`, on the same key.
 
 ## Replace or revoke the credential

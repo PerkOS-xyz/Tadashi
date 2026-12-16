@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { selfServeKey } from "@/lib/api/self-serve";
 import { PLANS } from "@/lib/api/plans";
-import { allow, clientKey } from "@/lib/rate";
+import { within, clientKey } from "@/lib/rate";
 import { redisConfigured } from "@/lib/stores/redis";
 
 const STATUS = { "bad-signature": 401, "already-used": 409, "key-exists": 409, "key-disabled": 403, "daily-limit": 429 } as const;
@@ -19,7 +19,7 @@ const refuse = (status: number, code: string, message: string, extra: object = {
 export async function POST(req: Request) {
   await connection();
   if (!redisConfigured()) return refuse(503, "not-configured", "The API is not available on this server.");
-  if (!allow(req, "api-keys", 10)) return refuse(429, "rate-limited", "Too many requests. Wait a minute.");
+  if (!(await within(req, "api-keys", 10))) return refuse(429, "rate-limited", "Too many requests. Wait a minute.");
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   const str = (v: unknown, max: number) => (typeof v === "string" && v.length <= max ? v : "");
   try {

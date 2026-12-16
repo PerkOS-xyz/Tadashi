@@ -423,6 +423,7 @@ export const pt: Dict = {
   readingChain: "Lendo as regras de cada token na Solana…",
   loadingRows: (amount: string) => ["Lendo na Solana as regras de cada token", `Pedindo à Jupiter o preço para ${amount}`, "Comparando com o fechamento estimado"],
   loadingNote: "Leva alguns segundos. Não precisa de carteira.",
+  savedCopy: (when: string) => `Cópia salva: estes preços foram lidos em ${when}. Esta conexão abriu muitas páginas em poucos minutos. Se você comprar, o preço é pedido de novo.`,
   checkingTitle: (amount: string) => `Verificando ${amount}…`,
   amountLoading: "Pedindo à Jupiter o preço com {amount}…",
   loadingNow: "em andamento",

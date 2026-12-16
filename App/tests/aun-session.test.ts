@@ -3,7 +3,7 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { PublicKey } from "@solana/web3.js";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/stores/redis", () => ({ kv: { incr: async () => 1 } }));
+vi.mock("@/lib/stores/redis", () => ({ redisConfigured: () => true, kv: { incr: async () => 1 } }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
 
 const { verifySignIn, sessionValue, sessionWallet } = await import("@/lib/aun/session");

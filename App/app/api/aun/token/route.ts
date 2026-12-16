@@ -1,13 +1,13 @@
 import { connection } from "next/server";
 import { elevenConfigured, scribeToken } from "@/lib/aun/eleven";
-import { allow } from "@/lib/rate";
+import { within } from "@/lib/rate";
 import { overBudget, sessionWallet, signInNeeded, withinBudget } from "@/lib/aun/session";
 
 /** A single-use token so this browser can stream its microphone to ElevenLabs Scribe for one question. */
 export async function POST(req: Request) {
   await connection();
   if (!elevenConfigured()) return Response.json({ error: "voice-off" }, { status: 503 });
-  if (!allow(req, "aun-token", 12)) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
+  if (!(await within(req, "aun-token", 12))) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
   const wallet = sessionWallet(req);
   if (!wallet) return signInNeeded();
   if (!(await withinBudget(wallet, "ear", 60))) return overBudget();

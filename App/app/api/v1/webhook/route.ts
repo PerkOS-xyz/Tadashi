@@ -1,6 +1,6 @@
 import { errorResponse, identify } from "@/lib/api/gate";
 import { checkUrl, deliver, newSecret, readWebhook, removeWebhook, saveWebhook } from "@/lib/api/webhooks";
-import { allow } from "@/lib/rate";
+import { within } from "@/lib/rate";
 
 /**
  * The key's webhook: one https address that gets a signed POST when a covered mint's rules change.
@@ -13,7 +13,7 @@ const view = (r: Awaited<ReturnType<typeof readWebhook>>) => (r ? { url: r.url, 
 async function ctxFor(req: Request) {
   const ctx = await identify(req);
   if (ctx instanceof Response) return ctx;
-  if (!allow(req, `api-webhook:${ctx.key.id}`, 10)) return errorResponse("rate-limited", { retryAfterSeconds: 60 });
+  if (!(await within(req, `api-webhook:${ctx.key.id}`, 10))) return errorResponse("rate-limited", { retryAfterSeconds: 60 });
   return ctx;
 }
 

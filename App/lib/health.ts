@@ -3,12 +3,13 @@ import "server-only";
 // Health of everything Tadashi depends on. Read by /api/health, which a GitHub Action calls every 15 minutes:
 // anything not "ok" fails that run and GitHub notifies the repo owner. Only status codes go out, never messages or secrets.
 import { anchorBalance, anchorEnabled } from "@/lib/adapters/solana-memo";
+import { coingeckoPing } from "@/lib/adapters/coingecko";
 import { feeProbe, jupiterPing } from "@/lib/adapters/jupiter";
 import { rpcRead } from "@/lib/adapters/solana-rpc";
 import { treasuryWallet } from "@/lib/api/billing";
 import { USDC_MAINNET } from "@/lib/api/pay";
 import { feeFallbacksThisHour, tadashiFee } from "@/lib/fees";
-import { budgetStates, OverBudget, spend } from "@/lib/meter";
+import { budgetStates, OverBudget } from "@/lib/meter";
 import { kv } from "@/lib/stores/redis";
 import { marketState } from "@/lib/market/nyse";
 import { lastStockPriceRun, stockPriceConfigured } from "@/lib/stock-price/store";
@@ -56,12 +57,9 @@ export async function runHealth() {
       return (await kv.get("tadashi:health:ping")) ? { level: "ok", code: "ok" } : { level: "down", code: "no-read" };
     }),
     timed(async () => {
-      const key = process.env.COINGECKO_API_KEY;
-      if (!key) return { level: "down", code: "no-key" };
+      if (!process.env.COINGECKO_API_KEY) return { level: "down", code: "no-key" };
       // One ping every 5 minutes for the whole app: health is read by monitors and the smoke test often.
-      const status = await shared(kv, "tadashi:cg:ping", { fresh: 300, keep: 600 }, async () =>
-        (await spend("coingecko", "ping", 1, () => fetch("https://pro-api.coingecko.com/api/v3/ping", { headers: { "x-cg-pro-api-key": key }, cache: "no-store" }))).status,
-      ).catch((e) => { if (e instanceof OverBudget) return -1; throw e; });
+      const status = await shared(kv, "tadashi:cg:ping", { fresh: 300, keep: 600, waitMs: 3000 }, coingeckoPing).catch((e) => { if (e instanceof OverBudget) return -1; throw e; });
       const daysLeft = Math.ceil((Date.parse(`${COINGECKO_KEY_ENDS}T23:59:59Z`) - Date.now()) / 86_400_000);
       if (status === -1) return { level: "warn", code: "our-budget", daysLeft }; // stopped by Tadashi itself, see budgets
       if (status !== 200) return { level: "down", code: `http-${status}`, daysLeft };

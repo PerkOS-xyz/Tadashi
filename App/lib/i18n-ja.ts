@@ -423,6 +423,7 @@ export const ja: Dict = {
   readingChain: "各トークンのルールをSolanaで読み取り中…",
   loadingRows: (amount: string) => ["各トークンのルールをSolanaで読み取り中", `${amount}での価格をJupiterに問い合わせ中`, "推定終値と比較中"],
   loadingNote: "数秒かかります。ウォレットは必要ありません。",
+  savedCopy: (when: string) => `保存済みの情報です。価格の取得時刻:${when}。この接続から短時間に多くのページが開かれました。購入時には価格を取り直します。`,
   checkingTitle: (amount: string) => `${amount}で確認中…`,
   amountLoading: "{amount}の価格をJupiterに問い合わせています…",
   loadingNow: "処理中",

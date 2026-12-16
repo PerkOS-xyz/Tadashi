@@ -12,7 +12,7 @@ import type { StoredReceipt } from "@/lib/core/types";
 import { isSolanaAddress } from "@/lib/holdings";
 import { parseIntent } from "@/lib/intent";
 import { countStat, isSource, partnerAllow, partnerAuthorized } from "@/lib/partner";
-import { allow } from "@/lib/rate";
+import { ration, within } from "@/lib/rate";
 import { checkReceiptBody, sealReceipt } from "@/lib/receipt";
 import { buildSummary } from "@/lib/receipt-summary";
 import { kv, redisConfigured, redisReceipts } from "@/lib/stores/redis";
@@ -29,6 +29,7 @@ interface Input {
 }
 
 const IDEM_TTL = 7 * 86_400;
+const ANCHORS_PER_DAY = Math.max(1, Number(process.env.ANCHORS_PER_DAY) || 400);
 
 /**
  * Makes a receipt. The caller names what to check (ticker + amount, or free text); the server recomputes every
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
   if (partner) {
     const gate = await partnerAllow();
     if (!gate.ok) return Response.json({ error: gate.error }, { status: 429 });
-  } else if (!allow(req, "receipts", 10)) {
+  } else if (!(await within(req, "receipts", 10))) {
     return Response.json({ error: "too many receipts, wait a minute" }, { status: 429 });
   }
 
@@ -119,7 +120,8 @@ export async function POST(req: Request) {
     const receipt: StoredReceipt = { ...sealed, meta: source || requestedBy ? { source, requestedBy } : undefined };
     await redisReceipts.save(receipt);
     let anchored = false;
-    if (anchorEnabled()) {
+    // Each anchor costs a little SOL. People stay far below this many a day; past it a receipt is still sealed and kept.
+    if (anchorEnabled() && (partner || (await ration("anchors", ANCHORS_PER_DAY, 86_400)))) {
       try {
         const a = await solanaMemo.anchor(`tadashi:${receipt.root}`);
         await redisReceipts.setAnchor(receipt.id, { network: solanaMemo.network, ...a });

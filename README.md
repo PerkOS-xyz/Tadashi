@@ -246,6 +246,7 @@ curl -H "Authorization: Bearer tds_your_key" "https://www.tadashi.app/api/v1/che
 - **Same rules as the page.** A test runs the page's check and the API's check on the same quotes and rules and compares the answers. One difference, on purpose: the API's quote leaves out Tadashi's buy fee, because the caller's users don't buy on tadashi.app.
 - **Keys.** One per customer, `tds_` plus 40 hex characters. Only the SHA-256 of a key is stored. Keys are created, listed and switched off with `npm run api-keys` (`App/scripts/api-keys.mjs`); nothing in the web app can mint one.
 - **Plans and limits** live in one table (`App/lib/api/plans.ts`) that the server, the docs page and the OpenAPI file all read: Trial (free, 500 calls a month, 10 a minute), Starter ($49 a month, 10,000 and 30), Pro ($149 a month, 100,000 and 120). Every answer carries the limits in its headers (`x-ratelimit-*`, `x-quota-*`).
+- **Or pay per call, without a key (x402).** A program asks without a key and gets a `402` with the terms ($0.01 in USDC on Solana, `X402_PRICE_USD`); it signs the transfer, sends the same request again and gets the data. The order is: check the payment, work out the answer, settle on Solana, deliver. Nothing is charged for an answer Tadashi couldn't give, one payment pays for one call, and the same payment gets the same answer again for 10 minutes if the connection dropped. The MCP server takes the same payments in `_meta`. The facilitator that settles is behind an interface and is picked with `X402_FACILITATOR_URL` (`App/lib/x402/`).
 - **What is counted.** One request is one call. A call refused by a limit, or one Tadashi could not answer (502, 503), is not counted against the month.
 - **Paid in USDC on Solana, to Tadashi's treasury wallet.** One payment of the plan's price is 30 days; nothing renews by itself, and there is no card. Each key has its own payment reference (the Solana Pay way: one extra read-only account on the transfer), so the server can find the key's payments on chain without anyone claiming a transaction. On confirm, the server reads the finalized transaction, measures what the treasury received from its USDC balance before and after, and counts each transaction signature once. When the paid time ends, the key works with the Trial limits until the next payment. The treasury's address is public (`TREASURY_WALLET` in `App/lib/api/billing.ts`, which `TADASHI_TREASURY_WALLET` can override or set to `off`); its key is never on the server, and Tadashi never holds a customer's funds (`App/lib/api/pay.ts`, `App/lib/api/billing.ts`).
 - **It can't starve the page.** A check for the same stock and amount is reused for 30 seconds, and new checks share a per-minute budget (`API_FRESH_PER_MINUTE`, default 20). Over it, the API answers `503 busy` with `retry-after` instead of using up the Jupiter capacity the web page needs.
@@ -257,6 +258,17 @@ npm run api-keys -- disable k_1a2b3c4d
 npm run api-keys -- payments                                     # every payment counted
 npm run api-keys -- paid k_1a2b3c4d --plan starter --months 1 --signature <tx>   # a payment checked by hand
 ```
+
+## What repeated visits cost
+
+The page is free and open, so a program can open it thousands of times a day. That must not multiply the calls to Tadashi's sources:
+
+- **One copy for the whole app.** Every read goes through a cache all server instances share (`App/lib/shared-cache.ts`): when a value is due, one request asks the source and the rest keep serving the last one.
+- **A repeated or automatic visit gets the saved copy** (`App/lib/visitor.ts`): after 40 pages in ten minutes, or if the client says it is a program, prices come from a copy up to ten minutes old, and the page says when it was read. Nobody is turned away. Buying always asks for a new price.
+- **A ceiling for everybody together** (`App/lib/rate.ts`): quotes, wallet reads and receipt anchors share rations, so visits from many addresses can't go past them.
+- **A pause when a source refuses** (`App/lib/breaker.ts`): one caller every ten minutes tries again, not every visit.
+
+Only a salted hash of an address is kept, and only while its window lasts. Programs that need fresh data have the API.
 
 ## How CoinGecko API is used
 

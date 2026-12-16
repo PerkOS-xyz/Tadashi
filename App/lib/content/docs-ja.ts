@@ -1,7 +1,7 @@
 // The long-form pages in Japanese: How it works, Contact, Terms and the API page. Same sections, ids, links and
 // code as the English version in docs.ts. Placeholders such as `{fee}` are filled in by getDoc.
 import type { Doc, DocSlug } from "@/lib/content/docs";
-import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_WEBHOOK, CODE_USAGE, CODE_PAY, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
+import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_WEBHOOK, CODE_USAGE, CODE_PAY, CODE_X402, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
 
 // Kept here, not imported from docs.ts, so docs.ts can import this file without a circular import.
 const X_HANDLE = "PerkOS_Tadashi";
@@ -428,6 +428,7 @@ const developers: Doc = {
       list: [
         "400 invalid-request：リクエストのどこかが間違っています。メッセージに、どこが間違っているかが書かれています。",
         "401 unauthorized：キーがないか、Tadashiが知らないキーです。",
+        "402 payment-required：キーも支払いもないか、支払いが受け付けられませんでした。理由はメッセージに入っています。",
         "403 key-disabled：キーが無効にされています。",
         "404 not-covered：Tadashiが扱っていない株式またはトークンです。",
         "429 rate-limited：1分あたりの呼び出し回数を超えました。429 quota-exceeded：今月の分を使い切りました。retry-after ヘッダーに、何秒待てばよいかが書かれています。",
@@ -466,6 +467,18 @@ const developers: Doc = {
       ],
       code: CODE_PAY,
       note: "支払った期間が終わると、次の支払いまで、キーはTrialの上限に戻ります。Solana上の支払いは取り消せません。支払いで問題が起きた場合や、参照を付けずに支払った場合は、トランザクションの署名を添えてご連絡ください。",
+    },
+    {
+      id: "per-call",
+      title: "キーなしで、1回ごとに支払う",
+      body: ["アカウントも、キーも、プランも要りません。Solanaウォレットを持つプログラムなら、呼び出しごとに{call.price}をUSDCで自分で支払えます。HTTPで支払うためのオープンな標準であるx402を使うため、すでに対応しているクライアントはそのまま動きます。"],
+      list: [
+        "キーなしでリクエストする：応答は402で、PAYMENT-REQUIREDヘッダーに価格と支払い先が入っています。",
+        "USDCの送金に署名し、PAYMENT-SIGNATUREヘッダーを付けて同じリクエストを送る：x402の公式ライブラリが、この2つの手順を代わりに行います。",
+        "データを受け取る：PAYMENT-RESPONSEヘッダーに、Solana上のトランザクションが入っています。ネットワーク手数料の負担はありません。",
+      ],
+      code: CODE_X402,
+      note: "チェック、トークン、ウォレット、変更の各エンドポイントと、MCPサーバーのツールで使えます。Tadashiが応答できない場合、料金はかかりません。接続が切れた場合は、10分以内に同じ支払いで同じリクエストを送れば、追加の支払いなしで同じ応答を受け取れます。",
     },
     {
       id: "not",

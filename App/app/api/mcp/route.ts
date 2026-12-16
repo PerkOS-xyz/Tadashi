@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { encode, H_REQUIRED, H_RESPONSE, H_SIGNATURE, MCP_PAYMENT, MCP_PAYMENT_RESPONSE, type PaymentRequired } from "@/lib/x402/protocol";
 import { DESCRIPTION, MCP_PROTOCOL, MCP_TOOLS, ORIGIN, SERVER_VERSION } from "@/lib/agents/discovery";
 import { GET as v1Changes } from "@/app/api/v1/changes/route";
 import { GET as v1Check } from "@/app/api/v1/check/route";
@@ -9,7 +10,7 @@ import { GET as v1Wallet } from "@/app/api/v1/wallet/[address]/route";
 /**
  * Tadashi's MCP server (Streamable HTTP, stateless, JSON responses). Each tool runs the paid REST endpoint it mirrors,
  * with the caller's own API key: the same plans, limits, counting and answers as /api/v1. No key: the tools are listed,
- * and a call says how to get one.
+ * and a call can be paid for on its own with x402 (the payment goes in _meta), or says how to get a key.
  */
 const SUPPORTED = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const CORS = {
@@ -26,23 +27,18 @@ const fail = (id: Rpc["id"], code: number, message: string) => ({ jsonrpc: "2.0"
 /** Runs a REST endpoint as if called directly, with this request's key. */
 // The caller's address goes along (fwd), so the REST door's brake on guessed keys still applies per caller.
 async function rest(handler: (req: Request, ctx: never) => Promise<Response>, path: string, c: Caller, params?: Record<string, string>) {
-  const req = new Request(`${ORIGIN}${path}`, { headers: { ...c.fwd, ...(c.auth ? { authorization: c.auth } : {}) } });
+  const req = new Request(`${ORIGIN}${path}`, { headers: { ...c.fwd, ...(c.auth ? { authorization: c.auth } : {}), ...(c.payment ? { [H_SIGNATURE]: c.payment } : {}) } });
   const res = await handler(req, { params: Promise.resolve(params ?? {}) } as never);
   const body = await res.json().catch(() => null);
-  return { status: res.status, body };
+  return { status: res.status, body, required: res.headers.get(H_REQUIRED), settled: res.headers.get(H_RESPONSE) };
 }
 
-interface Caller { auth: string | null; fwd: Record<string, string> }
+interface Caller { auth: string | null; payment?: string; fwd: Record<string, string> }
+const decode = (header: string) => JSON.parse(Buffer.from(header, "base64").toString("utf8")) as unknown;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 async function callTool(name: string, args: Record<string, unknown>, c: Caller) {
-  if (!c.auth) {
-    return {
-      isError: true,
-      content: [{ type: "text", text: `This tool needs a Tadashi API key: send 'Authorization: Bearer tds_…' with your MCP requests. A free Trial key takes a wallet signature: ${ORIGIN}/en/developers#key, or by yourself, as ${ORIGIN}/auth.md says.` }],
-    };
-  }
-  let r: { status: number; body: unknown };
+  let r: Awaited<ReturnType<typeof rest>>;
   switch (name) {
     case "check_stock": {
       const q = new URLSearchParams({ ticker: str(args.ticker).toUpperCase(), amount: String(Number(args.amount) || 500), lang: str(args.lang) || "en" });
@@ -72,12 +68,19 @@ async function callTool(name: string, args: Record<string, unknown>, c: Caller) 
     default:
       return null;
   }
+  // No key and not paid (or not paid well): what it costs, in both places the protocol's MCP transport asks for.
+  if (r.status === 402 && r.required) {
+    const pr = decode(r.required) as PaymentRequired;
+    const required = { ...pr, resource: { ...pr.resource, url: `mcp://tool/${name}` } };
+    return { isError: true, structuredContent: required, content: [{ type: "text", text: JSON.stringify(required) }], ...(r.settled ? { _meta: { [MCP_PAYMENT_RESPONSE]: decode(r.settled) } } : {}) };
+  }
   const isError = r.status >= 400;
   const answer = !isError && r.body && typeof r.body === "object" && "answer" in r.body ? (r.body as { answer: { verdict?: string } }).answer : null;
   return {
     isError,
     content: [{ type: "text", text: (answer?.verdict ? `${answer.verdict}\n\n` : "") + JSON.stringify(r.body) }],
     ...(isError || !r.body || typeof r.body !== "object" ? {} : { structuredContent: r.body }),
+    ...(r.settled ? { _meta: { [MCP_PAYMENT_RESPONSE]: decode(r.settled) } } : {}),
   };
 }
 
@@ -102,7 +105,8 @@ async function handle(msg: Rpc, c: Caller) {
     case "tools/call": {
       const name = str(params?.name);
       const args = params?.arguments && typeof params.arguments === "object" ? (params.arguments as Record<string, unknown>) : {};
-      const result = await callTool(name, args, c).catch(() => ({ isError: true, content: [{ type: "text", text: "Tadashi couldn't answer right now. Try again in a moment." }] }));
+      const payment = (params?._meta as Record<string, unknown> | undefined)?.[MCP_PAYMENT];
+      const result = await callTool(name, args, !c.auth && payment && typeof payment === "object" ? { ...c, payment: encode(payment) } : c).catch(() => ({ isError: true, content: [{ type: "text", text: "Tadashi couldn't answer right now. Try again in a moment." }] }));
       return result ? ok(id, result) : fail(id, -32602, `Unknown tool: ${name}`);
     }
     case "resources/list":
