@@ -41,7 +41,7 @@ describe("/auth.md", () => {
   it("an agent that follows it to the letter gets a key, and can replace it", async () => {
     const message = blocks(md, "### 1. Build the message")[0].replace("{address}", address).replace("{time}", new Date().toISOString());
     expect(await selfServeKey({ address, message, signature: sign(message), replace: false, ip: "a" })).toMatchObject({ ok: true, replaced: false });
-    const second = blocks(md, "## Replace or lose a key")[0];
+    const second = blocks(md, "## Replace or revoke the credential")[0];
     const replace = message.split("\n").map((line, i) => (i === 1 ? second : line)).join("\n");
     expect(await selfServeKey({ address, message: replace, signature: sign(replace), replace: true, ip: "a" })).toMatchObject({ ok: true, replaced: true });
   });

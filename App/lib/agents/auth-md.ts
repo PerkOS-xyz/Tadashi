@@ -27,23 +27,41 @@ const res = await fetch("${ORIGIN}/api/v1/keys", {
 });
 const { key } = await res.json();`;
 
+/** The same facts for a machine, with the names other services use for them. */
+const SUMMARY = `audience: ai-agents
+register_uri: ${ORIGIN}/api/v1/keys
+register_method: POST
+registration_methods_supported: [wallet_signature]
+wallet_chains_supported: [solana]
+credential_types_supported: [api_key]
+bearer_methods_supported: [header]
+human_approval_required: false
+cost: free`;
+
 export function authMd() {
   return `# Auth.md — Tadashi agent registration
 
 For AI agents, and the people who run them. An agent with a Solana wallet can register by itself, at no cost, and use
 the Tadashi API and MCP server right away. No email, no form, no approval.
 
-- Method: **wallet signature** (ed25519, Solana). It is the only one. There is no OAuth server and no password.
-- Registration endpoint: \`POST ${ORIGIN}/api/v1/keys\`
-- Credential: an API key, sent as \`Authorization: Bearer tds_…\`
-- Where it works: ${ORIGIN}/api/v1 ([OpenAPI](${ORIGIN}/api/v1/openapi.json)) and the MCP server at ${ORIGIN}${MCP_PATH}
+## Summary
+
+${block(SUMMARY, "yaml")}
+
+There is one method, the wallet signature. There is no OAuth server and no password.
+
+- **Audience:** AI agents and other programs that act for a person or a business.
+- **Agent registration endpoint:** \`POST ${ORIGIN}/api/v1/keys\`
+- **Supported registration methods:** wallet signature (ed25519, Solana).
+- **Credential:** an API key, sent as \`Authorization: Bearer tds_…\`
+- **Where the credential works:** ${ORIGIN}/api/v1 ([OpenAPI](${ORIGIN}/api/v1/openapi.json)) and the MCP server at ${ORIGIN}${MCP_PATH}
 
 ## Before you sign
 
 If the wallet belongs to a person, ask them first. What is signed is a text message, not a transaction: it moves no
 funds, approves nothing and costs nothing. Tadashi never asks for a private key or a secret phrase.
 
-## Register
+## Register an agent
 
 ### 1. Build the message
 
@@ -79,7 +97,7 @@ In code (Node.js, with @solana/web3.js and tweetnacl):
 
 ${block(CODE(), "js")}
 
-## Use it
+## Use the credential
 
 ${block(`GET ${ORIGIN}/api/v1/check?ticker=NVDA&amount=500
 Authorization: Bearer tds_…`)}
@@ -94,7 +112,7 @@ anything, and it gives no access to the wallet that registered.
 - Trial: free, ${PLANS.trial.perMonth} calls a month.
 - Starter: $${PLANS.starter.priceUsd} a month. Pro: $${PLANS.pro.priceUsd} a month. Paid in USDC on Solana with \`POST /api/v1/billing\`, on the same key.
 
-## Replace or lose a key
+## Replace or revoke the credential
 
 One key per wallet. To replace it, sign the same message with this second line and send \`"replace": true\`. The new key
 keeps the plan and the usage, and the old one stops working within 30 seconds.
