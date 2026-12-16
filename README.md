@@ -277,11 +277,12 @@ Nobody is blocked, and nobody reads without end for free. `App/proxy.ts` asks th
 | Who | Free each day (UTC) | After that |
 |---|---|---|
 | A program | 100 pages | `402` with the x402 price. Paying at the page's own address, or sending an API key, gets what the API answers for that page |
-| A person | 300 per browser | A page with one button. Pressing it gives a signed pass for another 300 |
+| A person | 300 per browser | A page with one button. Vercel checks that a person's browser pressed it, and a signed pass gives another 300 |
 | A search engine or an AI assistant that links back | 2,000 per address | `429` until tomorrow, never a price |
 
 - The documentation is always free: it is where a program learns how to pay. Links the browser prepares in advance are not counted.
 - A person never waits for the count. If it can't be kept, the page is served.
+- The check on that button is a rule of the Vercel firewall, not code. It covers `/api/pass` alone: anywhere else it would stop the programs that can pay. On a new project: `vercel firewall rules add "Continue button: people only" --condition '{"type":"path","op":"eq","value":"/api/pass"}' --action challenge --yes && vercel firewall publish`
 - What a visitor says it is can be false, so browsers have a limit too, and so does each connection (3,000) whatever names it uses.
 - The routes behind the pages (`/api/market`, `/api/tokens`, `/api/stock/{rwaId}`, `/api/series`, `/api/flow`) answer Tadashi's pages only. Anyone else is sent to the API (`App/lib/access/own-pages.ts`).
 - Each `402` of the API and the MCP server describes the call with x402's `bazaar` extension (`App/lib/x402/catalog.ts`), which is how the catalogs of paid services list it after a payment.

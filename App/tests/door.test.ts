@@ -4,6 +4,7 @@ import { ownHeaders, ownPagesOnly } from "@/lib/access/own-pages";
 import { newPass, readPass } from "@/lib/access/pass";
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/server", async (real) => ({ ...(await real<typeof import("next/server")>()), connection: async () => {} }));
 const store = new Map<string, number>();
 vi.mock("@/lib/stores/redis", () => ({ redisConfigured: () => true, usageStore: { add: async () => [] }, kv: { incr: async (k: string) => { const n = (store.get(k) ?? 0) + 1; store.set(k, n); return n; } } }));
 const TERMS = { scheme: "exact", network: "solana:x", amount: "10000", asset: "usdc", payTo: "treasury", maxTimeoutSeconds: 60, extra: { feePayer: "f" } };
@@ -146,6 +147,20 @@ describe("Tadashi's pages (lib/door.ts)", () => {
     expect(html).toContain("Continuar");
     expect(html).toContain('value="/es/s/NVDA"');
     expect(await read("/es/s/NVDA", { headers: { cookie: `tadashi_pass=${newPass("test-secret")}` } })).toBeNull();
+  });
+
+  it("gives a pass only to Tadashi's own button, and goes back only to one of its pages", async () => {
+    process.env.CRON_SECRET = "test-secret";
+    const { GET } = await import("@/app/api/pass/route");
+    const press = (to: string, h: Record<string, string> = { "sec-fetch-site": "same-origin" }) => GET(new Request(`https://www.tadashi.app/api/pass?to=${encodeURIComponent(to)}`, { headers: { host: "www.tadashi.app", "x-forwarded-for": `198.51.100.${octet}`, ...h } }));
+    const good = await press("/es/s/NVDA?amount=50");
+    expect([good.status, good.headers.get("location")]).toEqual([303, "/es/s/NVDA?amount=50"]);
+    expect(readPass("test-secret", /tadashi_pass=([^;]+)/.exec(good.headers.get("set-cookie") ?? "")?.[1])).toBeTruthy();
+    for (const to of ["https://evil.example", "//evil.example", "/en//evil.example", "/api/market", "/en\\evil", ""]) expect((await press(to)).headers.get("location"), to).toBe("/");
+    for (const h of [{}, { "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "none" }, { referer: "https://evil.example/" }] as Record<string, string>[]) {
+      const r = await press("/en", h);
+      expect([r.status, r.headers.get("set-cookie")]).toEqual([403, null]);
+    }
   });
 
   it("writes the address back into the page as text, never as markup", () => {

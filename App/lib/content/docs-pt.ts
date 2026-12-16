@@ -272,7 +272,7 @@ const terms: Doc = {
       body: [
         "Não há contas nem rastreadores de publicidade. O app guarda o seu idioma num cookie e algumas preferências no seu navegador.",
         "Contamos visitas e etapas, como \"uma verificação foi selada\", em totais por dia. Essas contagens não têm cookies, endereços de rede nem endereços de carteira.",
-        "Para impedir abusos, o servidor usa o seu endereço de rede para limitar o número de pedidos. Ele guarda apenas um código feito a partir dele, por um dia no máximo. Se muitas páginas forem abertas da sua conexão e você tocar em Continuar, um cookie com um número aleatório lembra disso por um dia. As empresas que hospedam o app e conectam as carteiras recebem os dados técnicos que qualquer site recebe, como o seu endereço de rede.",
+        "Para impedir abusos, o servidor usa o seu endereço de rede para limitar o número de pedidos. Ele guarda apenas um código feito a partir dele, por um dia no máximo. Se muitas páginas forem abertas da sua conexão e você tocar em Continuar, um cookie com um número aleatório lembra disso por um dia. A Vercel, que hospeda o app, pode verificar no seu navegador que foi uma pessoa que tocou, e lembra disso por uma hora. As empresas que hospedam o app e conectam as carteiras recebem os dados técnicos que qualquer site recebe, como o seu endereço de rede.",
         "O que guardamos é o que você escolhe criar: os seus recibos e, se você pegar uma chave grátis da API, o endereço da carteira dona da chave e quantas chamadas ela faz.",
       ],
     },

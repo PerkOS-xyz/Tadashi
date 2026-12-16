@@ -488,7 +488,7 @@ const terms: Record<"en" | "es", Doc> = {
         body: [
           "There are no accounts and no advertising trackers. The app saves your language in a cookie and a few preferences in your browser.",
           "We count visits and steps, such as \"a check was sealed\", as daily totals. Those counts hold no cookies, no network addresses and no wallet addresses.",
-          "To stop abuse, the server uses your network address to limit the number of requests. It keeps only a code made from it, for a day at most. If many pages are opened from your connection and you press Continue, a cookie with a random number remembers it for a day. The companies that host the app and connect wallets receive the technical data any website receives, such as your network address.",
+          "To stop abuse, the server uses your network address to limit the number of requests. It keeps only a code made from it, for a day at most. If many pages are opened from your connection and you press Continue, a cookie with a random number remembers it for a day. Vercel, which hosts the app, may check in your browser that a person pressed it, and remembers that for an hour. The companies that host the app and connect wallets receive the technical data any website receives, such as your network address.",
           "What we keep is what you choose to create: your receipts and, if you take a free API key, the wallet address it belongs to and how many calls it makes.",
         ],
       },
@@ -626,7 +626,7 @@ const terms: Record<"en" | "es", Doc> = {
         body: [
           "No hay cuentas ni rastreadores de publicidad. La app guarda tu idioma en una cookie y unas pocas preferencias en tu navegador.",
           "Contamos visitas y pasos, como \"se selló una revisión\", en totales por día. Esos conteos no llevan cookies, direcciones de red ni direcciones de wallet.",
-          "Para frenar abusos, el servidor usa tu dirección de red para limitar la cantidad de pedidos. Solo guarda un código hecho a partir de ella, un día como máximo. Si se abren muchas páginas desde tu conexión y tocas Continuar, una cookie con un número al azar lo recuerda por un día. Las empresas que alojan la app y conectan las wallets reciben los datos técnicos que recibe cualquier sitio web, como tu dirección de red.",
+          "Para frenar abusos, el servidor usa tu dirección de red para limitar la cantidad de pedidos. Solo guarda un código hecho a partir de ella, un día como máximo. Si se abren muchas páginas desde tu conexión y tocas Continuar, una cookie con un número al azar lo recuerda por un día. Vercel, que aloja la app, puede comprobar en tu navegador que lo tocó una persona, y lo recuerda por una hora. Las empresas que alojan la app y conectan las wallets reciben los datos técnicos que recibe cualquier sitio web, como tu dirección de red.",
           "Lo que guardamos es lo que tú decides crear: tus recibos y, si obtienes una clave gratis de la API, la dirección de la wallet a la que pertenece y cuántas llamadas hace.",
         ],
       },
