@@ -11,7 +11,7 @@ import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 const abs = (lang: Lang, href: string) => { const h = docHref(lang, href); return h.startsWith("/") ? `${ORIGIN}${h}` : h; };
 
 function front(title: string, url: string) {
-  return `---\ntitle: ${JSON.stringify(title)}\nurl: ${url}\nagent:\n  mcp: ${ORIGIN}${MCP_PATH}\n  api: ${ORIGIN}/api/v1/openapi.json\n  skill: ${ORIGIN}/.well-known/agent-skills/tadashi-check/SKILL.md\n---\n\n`;
+  return `---\ntitle: ${JSON.stringify(title)}\nurl: ${url}\nagent:\n  mcp: ${ORIGIN}${MCP_PATH}\n  api: ${ORIGIN}/api/v1/openapi.json\n  skill: ${ORIGIN}/.well-known/agent-skills/tadashi-check/SKILL.md\n  auth: ${ORIGIN}/auth.md\n---\n\n`;
 }
 
 function home(lang: Lang) {

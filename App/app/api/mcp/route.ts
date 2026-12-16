@@ -39,7 +39,7 @@ async function callTool(name: string, args: Record<string, unknown>, c: Caller) 
   if (!c.auth) {
     return {
       isError: true,
-      content: [{ type: "text", text: `This tool needs a Tadashi API key: send 'Authorization: Bearer tds_…' with your MCP requests. A free Trial key takes a wallet signature: ${ORIGIN}/en/developers#key, or POST ${ORIGIN}/api/v1/keys (see the OpenAPI spec).` }],
+      content: [{ type: "text", text: `This tool needs a Tadashi API key: send 'Authorization: Bearer tds_…' with your MCP requests. A free Trial key takes a wallet signature: ${ORIGIN}/en/developers#key, or by yourself, as ${ORIGIN}/auth.md says.` }],
     };
   }
   let r: { status: number; body: unknown };

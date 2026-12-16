@@ -1,0 +1,116 @@
+// /auth.md: how an AI agent registers with Tadashi by itself and gets a credential. It describes the one method that
+// exists, the wallet signature of POST /api/v1/keys (lib/api/self-serve.ts). Tadashi has no OAuth server and doesn't
+// say it has. The message is built by the same function the server checks, so the example can't drift from the code.
+import { MCP_PATH, ORIGIN } from "@/lib/agents/discovery";
+import { keyMessage } from "@/lib/api/key-message";
+import { PLANS } from "@/lib/api/plans";
+
+const FENCE = "`".repeat(3);
+const block = (s: string, lang = "") => [FENCE + lang, s, FENCE].join("\n");
+
+/** The message as lines of JavaScript: template strings where there is a value to fill in, plain strings elsewhere. */
+const messageAsJs = () =>
+  keyMessage("${address}", "${new Date().toISOString()}", false)
+    .split("\n")
+    .map((line) => "  " + (line.includes("${") ? "`" + line + "`" : JSON.stringify(line)) + ",")
+    .join("\n");
+
+const CODE = () => `const address = keypair.publicKey.toBase58();
+const message = [
+${messageAsJs()}
+].join("\\n");
+const signature = Buffer.from(nacl.sign.detached(new TextEncoder().encode(message), keypair.secretKey)).toString("base64");
+const res = await fetch("${ORIGIN}/api/v1/keys", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ address, message, signature }),
+});
+const { key } = await res.json();`;
+
+export function authMd() {
+  return `# Auth.md — Tadashi agent registration
+
+For AI agents, and the people who run them. An agent with a Solana wallet can register by itself, at no cost, and use
+the Tadashi API and MCP server right away. No email, no form, no approval.
+
+- Method: **wallet signature** (ed25519, Solana). It is the only one. There is no OAuth server and no password.
+- Registration endpoint: \`POST ${ORIGIN}/api/v1/keys\`
+- Credential: an API key, sent as \`Authorization: Bearer tds_…\`
+- Where it works: ${ORIGIN}/api/v1 ([OpenAPI](${ORIGIN}/api/v1/openapi.json)) and the MCP server at ${ORIGIN}${MCP_PATH}
+
+## Before you sign
+
+If the wallet belongs to a person, ask them first. What is signed is a text message, not a transaction: it moves no
+funds, approves nothing and costs nothing. Tadashi never asks for a private key or a secret phrase.
+
+## Register
+
+### 1. Build the message
+
+Exactly this text, with your wallet's address and the current time (ISO 8601, UTC). Lines are joined with a line feed
+and there is none at the end.
+
+${block(keyMessage("{address}", "{time}", false))}
+
+### 2. Sign it and send it within 5 minutes
+
+Sign the UTF-8 bytes with the wallet's ed25519 key and send the 64-byte signature in base64.
+
+${block(`POST ${ORIGIN}/api/v1/keys
+Content-Type: application/json
+
+{ "address": "…", "message": "…", "signature": "…" }`)}
+
+### 3. Keep the key
+
+${block(`200
+{
+  "key": "tds_…",
+  "id": "k_1a2b3c4d",
+  "plan": "trial",
+  "callsPerMonth": ${PLANS.trial.perMonth},
+  "callsPerMinute": ${PLANS.trial.perMinute},
+  "replaced": false
+}`)}
+
+The key is shown once: Tadashi stores only its SHA-256. Keep it secret, on your side, never in a web page.
+
+In code (Node.js, with @solana/web3.js and tweetnacl):
+
+${block(CODE(), "js")}
+
+## Use it
+
+${block(`GET ${ORIGIN}/api/v1/check?ticker=NVDA&amount=500
+Authorization: Bearer tds_…`)}
+
+The same header works for the MCP server. \`GET /api/v1/usage\` says how much of the month is used; it isn't counted.
+
+## What the credential allows
+
+Reading: checks, tokens and their rules, rule changes, and what a public wallet holds. It can't buy, sell, sign or move
+anything, and it gives no access to the wallet that registered.
+
+- Trial: free, ${PLANS.trial.perMonth} calls a month.
+- Starter: $${PLANS.starter.priceUsd} a month. Pro: $${PLANS.pro.priceUsd} a month. Paid in USDC on Solana with \`POST /api/v1/billing\`, on the same key.
+
+## Replace or lose a key
+
+One key per wallet. To replace it, sign the same message with this second line and send \`"replace": true\`. The new key
+keeps the plan and the usage, and the old one stops working within 30 seconds.
+
+${block(keyMessage("{address}", "{time}", true).split("\n")[1])}
+
+To have a key switched off without a new one, write to contact@perkos.xyz.
+
+## Errors
+
+- \`401 bad-signature\`: the text, the wallet or the signature don't match, or 5 minutes went by.
+- \`409 key-exists\`: this wallet has a key. Replace it if you lost it.
+- \`409 already-used\`: that signature was used. Sign a new message, with the time of now.
+- \`429 daily-limit\`: too many new keys today from your network. Don't retry in a loop; try tomorrow.
+- \`403 key-disabled\`: this wallet's key was switched off.
+
+A key doesn't expire. It can be switched off if it is used to get around the limits: ${ORIGIN}/en/terms
+`;
+}

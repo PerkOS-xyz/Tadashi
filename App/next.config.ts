@@ -25,6 +25,7 @@ const nextConfig: NextConfig = {
       '</api/v1/openapi.json>; rel="service-desc"; type="application/json"',
       '</.well-known/mcp/server-card.json>; rel="describedby"; type="application/json"',
       '</.well-known/agent-skills/index.json>; rel="describedby"; type="application/json"',
+      '</auth.md>; rel="describedby"; type="text/markdown"',
     ].join(", ");
     return [
       { source: "/", headers: [{ key: "Link", value: link }, { key: "Vary", value: "Accept" }] },
