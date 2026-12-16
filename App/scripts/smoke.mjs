@@ -218,7 +218,11 @@ await section("The paid API (/api/v1)", async () => {
   check(spec.status === 200 && paths.length === 10 && paths.includes("/api/v1/check"), "openapi.json", `${paths.length} routes`);
   for (const path of ["/api/v1/check?ticker=NVDA&amount=500", "/api/v1/tokens", "/api/v1/tokens/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", "/api/v1/wallet/CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED", "/api/v1/usage", "/api/v1/changes", "/api/v1/webhook", "/api/v1/billing"]) {
     const r = await json(path);
-    check(r.status === 401 && r.data?.error?.code === "unauthorized", `closed without a key: ${path.split("?")[0]}`, `HTTP ${r.status}`);
+    // Reading calls can be paid for one by one (x402): without a key or a payment they say the price, and give no data.
+    const payable = /\/v1\/(check|tokens|wallet|changes)/.test(path);
+    const terms = r.data?.accepts?.[0];
+    if (payable) check(r.status === 402 && terms?.network === "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" && Boolean(terms.payTo) && !r.data.tokens, `asks for a key or a payment: ${path.split("?")[0]}`, `HTTP ${r.status}, $${Number(terms?.amount) / 1e6}`);
+    else check(r.status === 401 && r.data?.error?.code === "unauthorized", `closed without a key: ${path.split("?")[0]}`, `HTTP ${r.status}`);
   }
   const pay = await json("/api/v1/billing/confirm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: "pro" }) });
   check(pay.status === 401, "nobody can confirm a payment without a key", `HTTP ${pay.status}`);
