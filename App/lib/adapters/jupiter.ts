@@ -8,6 +8,9 @@ import type { SolanaPriceSource, SwapQuote, SwapQuoteSource } from "@/lib/core/t
 import { mintUnits } from "@/lib/adapters/solana-rpc";
 import { recordFeeFallback, tadashiFee } from "@/lib/fees";
 import { tally } from "@/lib/meter";
+import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
+import { shared } from "@/lib/shared-cache";
+import { kv } from "@/lib/stores/redis";
 
 const BASE = "https://api.jup.ag";
 const PRICE = `${BASE}/price/v3`;
@@ -46,13 +49,30 @@ async function priceBatch(mints: string[]): Promise<Record<string, JupPrice | nu
   return res.json();
 }
 
+const COVERED = SOLANA_STOCKS.flatMap((s) => s.versions.map((v) => v.mint));
+const isCovered = new Set(COVERED);
+
+/**
+ * The prices of every token Tadashi covers, in one request for the whole app every 30 seconds (Redis), whatever the
+ * traffic. If Jupiter refuses, the last ones are served for up to two minutes: never older, so a price shown is a price now.
+ */
+async function coveredPrices(): Promise<Record<string, JupPrice | null>> {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  return shared(kv, "tadashi:jup:prices", { fresh: 30, keep: 120 }, async () => {
+    const res = await jupFetch(`${PRICE}?ids=${COVERED.join(",")}`);
+    if (!res.ok) throw new Error(`Jupiter price ${res.status}`);
+    return res.json() as Promise<Record<string, JupPrice | null>>;
+  });
+}
+
 export const jupiter: SolanaPriceSource = {
   name: "jupiter-price-v3",
   async prices(mints) {
     const out = new Map();
     for (let i = 0; i < mints.length; i += 50) {
       const chunk = mints.slice(i, i + 50);
-      const data = await priceBatch(chunk);
+      const data = chunk.every((m) => isCovered.has(m)) ? await coveredPrices() : await priceBatch(chunk);
       for (const mint of chunk) {
         const p = data[mint];
         out.set(mint, {
