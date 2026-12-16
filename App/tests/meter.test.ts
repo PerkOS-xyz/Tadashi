@@ -103,6 +103,11 @@ describe("free services", () => {
     await m.tally("jupiter", "/price/v3", 429);
     expect(hashes.get(day)).toEqual({ calls: 26, ok: 25, "fail 429": 1, "what /price/v3": 26 });
   });
+
+  it("write every call to the payment facilitator at once: checking and charging come seconds apart", async () => {
+    for (const path of ["/supported", "/verify", "/settle"]) await m.tally("x402", path, 200);
+    expect(hashes.get(m.dayKey("x402", new Date()))).toEqual({ calls: 3, ok: 3, "what /supported": 1, "what /verify": 1, "what /settle": 1 });
+  });
 });
 
 describe("CoinGecko's own count", () => {

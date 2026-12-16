@@ -82,7 +82,9 @@ export async function spend(s: Billed, what: string, units: number, call: () => 
 }
 
 // Free services: counted in this server's memory and written every few seconds. A server that is switched off in between
-// can lose its last few, so these are close, not exact.
+// can lose its last few, so these are close, not exact. Except the payment facilitator: its calls are few, its free plan
+// is small, and a payment's last call is often the last thing a server does, so each one is written at once.
+const AT_ONCE = new Set<Service>(["x402"]);
 const g = globalThis as unknown as { __tally?: { at: number; n: number; by: Map<Service, Record<string, number>> } };
 export async function tally(s: Service, what: string, status: number | string): Promise<void> {
   if (!redisConfigured()) return;
@@ -92,7 +94,7 @@ export async function tally(s: Service, what: string, status: number | string): 
   for (const k of ["calls", typeof status === "number" && status < 400 ? "ok" : `fail ${status}`, `what ${what}`]) f[k] = (f[k] ?? 0) + 1;
   t.by.set(s, f);
   t.n++;
-  if (t.n < 25 && Date.now() - t.at < 5_000) return;
+  if (!AT_ONCE.has(s) && t.n < 25 && Date.now() - t.at < 5_000) return;
   g.__tally = { at: Date.now(), n: 0, by: new Map() };
   const now = new Date();
   await usageStore.add([...t.by].flatMap(([svc, fields]) => [{ key: dayKey(svc, now), fields }, { key: monthKey(svc, now), fields }])).catch(() => {});
