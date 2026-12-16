@@ -9,6 +9,8 @@ import { treasuryWallet } from "@/lib/api/billing";
 import { USDC_MAINNET } from "@/lib/api/pay";
 import { feeFallbacksThisHour, tadashiFee } from "@/lib/fees";
 import { kv } from "@/lib/stores/redis";
+import { marketState } from "@/lib/market/nyse";
+import { lastStockPriceRun, stockPriceConfigured } from "@/lib/stock-price/store";
 
 type Level = "ok" | "warn" | "down";
 export interface Check { level: Level; code: string; ms: number; [k: string]: unknown }
@@ -40,7 +42,7 @@ export async function recordServerError(routePath: string, routeType: string) {
 
 export async function runHealth() {
   const rpc = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
-  const [redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments] = await Promise.all([
+  const [redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments, stockPrice] = await Promise.all([
     timed(async () => {
       await kv.set("tadashi:health:ping", String(Date.now()), 120);
       return (await kv.get("tadashi:health:ping")) ? { level: "ok", code: "ok" } : { level: "down", code: "no-read" };
@@ -104,8 +106,18 @@ export async function runHealth() {
       const accounts = await rpcRead<{ value?: unknown[] }>("getTokenAccountsByOwner", [treasury, { mint: USDC_MAINNET }, { encoding: "jsonParsed" }]);
       return accounts?.value?.length ? { level: "ok", code: "ok" } : { level: "warn", code: "no-usdc-account" };
     }),
+    // The real stock's price (cron every minute while the exchange is open). "off" without a key is not a fault.
+    timed(async () => {
+      if (!stockPriceConfigured()) return { level: "ok", code: "off" };
+      if (marketState(new Date()).status !== "open") return { level: "ok", code: "market-closed" };
+      const run = await lastStockPriceRun();
+      if (!run || Date.now() - run.at > 5 * 60_000) return { level: "warn", code: "not-running" };
+      const sources = Object.keys(run.bySource);
+      if (!run.priced) return { level: "down", code: "no-price", paused: run.paused };
+      return { level: run.paused.length ? "warn" : "ok", code: run.paused.length ? "failover" : "ok", sources, paused: run.paused };
+    }),
   ]);
-  const checks = { redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments };
+  const checks = { redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments, stockPrice };
   const levels = Object.values(checks).map((c) => c.level);
   const status: Level = levels.includes("down") ? "down" : levels.includes("warn") ? "warn" : "ok";
   return { status, at: new Date().toISOString(), checks };

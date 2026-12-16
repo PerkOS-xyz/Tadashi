@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/charts",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/stock-price",
+      "schedule": "* 13-21 * * 1-5"
     }
   ]
 }

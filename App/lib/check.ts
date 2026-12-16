@@ -6,7 +6,9 @@ import { compareOnce, controlsOnce } from "@/lib/compare";
 import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
 import type { SwapQuote } from "@/lib/core/types";
 import { dataChecks } from "@/lib/guard";
-import type { Summary } from "@/lib/summary";
+import { livePrice } from "@/lib/stock-price/store";
+import { typicalDailyMovePct } from "@/lib/stock-move";
+import { OUTLIER_PCT, type Summary } from "@/lib/summary";
 
 export { AMOUNTS, MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
 
@@ -49,6 +51,18 @@ export async function getCheck(ticker: string, amountUsd: number, now: Date) {
     }),
   );
   const buyable = rows.filter((r) => r.quote.available && r.quote.costPerShareUsd);
+  // Each buyable token against the others of the same stock (needs 3, so "the others" has a middle).
+  const peerGap = (r: (typeof rows)[number]) => {
+    if (buyable.length < 3) return null;
+    const others = buyable.filter((o) => o.mint !== r.mint).map((o) => o.quote.costPerShareUsd as number).sort((a, b) => a - b);
+    const mid = Math.floor(others.length / 2);
+    const median = others.length % 2 ? others[mid] : (others[mid - 1] + others[mid]) / 2;
+    return ((r.quote.costPerShareUsd as number) / median - 1) * 100;
+  };
+  const outlier = buyable
+    .map((r) => ({ issuer: r.issuer, symbol: r.symbol, pct: peerGap(r) }))
+    .filter((o): o is { issuer: string; symbol: string; pct: number } => o.pct != null && Math.abs(o.pct) >= OUTLIER_PCT)
+    .sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct))[0] ?? null;
   const best = buyable.reduce<(typeof rows)[number] | null>(
     (b, r) => (!b || (r.quote.costPerShareUsd ?? Infinity) < (b.quote.costPerShareUsd ?? Infinity) ? r : b), null);
   // A tie: the next buyable version costs less than max($0.25, 0.1% of the amount) more for this amount.
@@ -61,6 +75,11 @@ export async function getCheck(ticker: string, amountUsd: number, now: Date) {
     : [];
   const ties = runnersUp.filter((r) => r.extraUsd < tieLimit);
   const guard = dataChecks(rows, compare.market);
+  // Redis only: the kept 90-day history and the real stock's price the cron keeps (null when closed or not set up).
+  const [typicalMovePct, live] = await Promise.all([
+    typicalDailyMovePct(compare.stock.ticker).catch(() => null),
+    livePrice(compare.stock.ticker, now).catch(() => null),
+  ]);
   const summary: Summary = {
     ticker: compare.stock.ticker,
     name: compare.stock.name,
@@ -75,6 +94,9 @@ export async function getCheck(ticker: string, amountUsd: number, now: Date) {
     })),
     best: best && best.quote.costPerShareUsd ? { issuer: best.issuer, symbol: best.symbol, costPerShareUsd: best.quote.costPerShareUsd, gapPct: best.costGapPct } : null,
     spreadUsd: runnersUp.length ? runnersUp[runnersUp.length - 1].extraUsd : null,
+    outlier,
+    typicalMovePct,
+    live: live && best?.quote.costPerShareUsd ? { gapPct: (best.quote.costPerShareUsd / live.priceUsd - 1) * 100, source: live.source } : null,
   };
   return { ...compare, amountUsd, rows, best, runnersUp, ties, guard, summary };
 }

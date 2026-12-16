@@ -20,7 +20,18 @@ export interface Summary {
   best: { issuer: string; symbol: string; costPerShareUsd: number; gapPct: number | null } | null;
   /** The most a buyable token costs over the lowest one, for this amount. */
   spreadUsd: number | null;
+  /** A buyable token priced away from the others of the same stock (median of the others; 3 or more buyable). */
+  outlier?: { issuer: string; symbol: string; pct: number } | null;
+  /** How much the stock usually moves in a day (median of 90 days), to say when the gap is more than that. */
+  typicalMovePct?: number | null;
+  /** The lowest all-in price against the real stock on the exchange right now (only while it's open and a source is set). */
+  live?: { gapPct: number; source: string } | null;
 }
+
+/** Past this, a token is "away from the others"; and a gap counts as unusual past 1.5 normal days (never under 0.5%). */
+export const OUTLIER_PCT = 0.5;
+export const unusualGap = (gapPct: number | null | undefined, typical: number | null | undefined) =>
+  gapPct != null && typical != null && Math.abs(gapPct) > Math.max(1.5 * typical, 0.5);
 
 /** "Ondo Finance" → "Ondo": how people name the token ("the Ondo one"). */
 export const shortIssuer = (issuer: string) => issuer.split(" ")[0];
@@ -191,6 +202,31 @@ export function priceFact(lang: Lang, s: Summary): string | null {
       `${p} ${g > 0 ? "acima" : "abaixo"} do fechamento estimado: cerca de ${dollars} dos seus ${amount}, com taxas.`,
       `推定終値より${p}${g > 0 ? "高い" : "低い"}価格です。${amount}のうち約${dollars}にあたります（手数料込み）。`));
   }
+  if (unusualGap(g, s.typicalMovePct)) {
+    const t = `${dec(lang, s.typicalMovePct!.toFixed(1))}%`;
+    parts.push(pick(lang,
+      `That's more than a normal day's move for ${s.name} (about ${t}).`,
+      `Es más que el movimiento de un día normal de ${s.name} (cerca de ${t}).`,
+      `É mais do que o movimento de um dia normal de ${s.name} (cerca de ${t}).`,
+      `これは${s.name}の通常の1日の値動き（約${t}）より大きい差です。`));
+  }
+  if (s.live) {
+    const l = s.live.gapPct;
+    if (Math.abs(l) < 0.05)
+      parts.push(pick(lang,
+        `Against ${s.ticker} on the exchange right now: practically the same.`,
+        `Contra ${s.ticker} en la bolsa ahora mismo: prácticamente igual.`,
+        `Contra ${s.ticker} na bolsa agora: praticamente igual.`,
+        `取引所の${s.ticker}の現在値とほぼ同じです。`));
+    else {
+      const lp = `${dec(lang, Math.abs(l).toFixed(2))}%`;
+      parts.push(pick(lang,
+        `Against ${s.ticker} on the exchange right now: ${lp} ${l > 0 ? "above" : "below"}.`,
+        `Contra ${s.ticker} en la bolsa ahora mismo: ${lp} ${l > 0 ? "por encima" : "por debajo"}.`,
+        `Contra ${s.ticker} na bolsa agora: ${lp} ${l > 0 ? "acima" : "abaixo"}.`,
+        `取引所の${s.ticker}の現在値より${lp}${l > 0 ? "高い" : "低い"}です。`));
+    }
+  }
   if (n > 1 && s.spreadUsd != null) {
     if (s.spreadUsd < 1)
       parts.push(pick(lang,
@@ -206,6 +242,16 @@ export function priceFact(lang: Lang, s: Summary): string | null {
         `Entre os ${n} que você pode comprar, a diferença chega a ${spread}.`,
         `購入できる${n}種類の間の差は、最大${spread}です。`));
     }
+  }
+  if (s.outlier) {
+    const o = s.outlier;
+    const op = `${dec(lang, Math.abs(o.pct).toFixed(1))}%`;
+    const who = shortIssuer(o.issuer);
+    parts.push(pick(lang,
+      `${o.symbol} from ${who} is ${op} ${o.pct > 0 ? "above" : "below"} the other ${s.name} tokens.`,
+      `El ${o.symbol} de ${who} está ${op} ${o.pct > 0 ? "por encima" : "por debajo"} de los otros tokens de ${s.name}.`,
+      `O ${o.symbol} da ${who} está ${op} ${o.pct > 0 ? "acima" : "abaixo"} dos outros tokens de ${s.name}.`,
+      `${who}の${o.symbol}は、ほかの${s.name}トークンより${op}${o.pct > 0 ? "高い" : "低い"}です。`));
   }
   return parts.join(sp(lang));
 }
