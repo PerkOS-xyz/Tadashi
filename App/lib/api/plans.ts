@@ -2,7 +2,7 @@
 // admin script, so the limits a customer reads are the limits the server enforces. Pure: no I/O.
 
 export interface Plan {
-  id: PlanId;
+  id: PlanId | "guest";
   name: string;
   /** USD per month. 0 is the trial key, free for a wallet that signs for one. */
   priceUsd: number;
@@ -19,6 +19,10 @@ export const PLANS: Record<PlanId, Plan> = {
   starter: { id: "starter", name: "Starter", priceUsd: 49, perMonth: 10_000, perMinute: 30 },
   pro: { id: "pro", name: "Pro", priceUsd: 149, perMonth: 100_000, perMinute: 120 },
 };
+
+/** Not a plan one can choose: what an agent without a wallet gets for a day, until a person adopts it (lib/agents/identity.ts). */
+export const GUEST_PLAN: Plan = { id: "guest", name: "Guest", priceUsd: 0, perMonth: 25, perMinute: 5 };
+export const GUEST_SECONDS = 86_400;
 
 export const PLAN_IDS = Object.keys(PLANS) as PlanId[];
 export const isPlanId = (s: unknown): s is PlanId => typeof s === "string" && s in PLANS;

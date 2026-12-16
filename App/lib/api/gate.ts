@@ -3,7 +3,7 @@ import "server-only";
 // headers and error shape everywhere. A call Tadashi could not answer (5xx) is not counted against the month.
 import { connection } from "next/server";
 import { countCall, countDay, findKey, keyFromRequest, keyRedisKey, planInForce, refundCall, type KeyRecord } from "@/lib/api/keys";
-import { judgeUsage, nextMonthStart, PLANS, type Plan } from "@/lib/api/plans";
+import { GUEST_PLAN, judgeUsage, nextMonthStart, PLANS, type Plan } from "@/lib/api/plans";
 import { clientKey } from "@/lib/rate";
 import { redisConfigured } from "@/lib/stores/redis";
 
@@ -77,11 +77,11 @@ export async function identify(req: Request): Promise<ApiContext | Response> {
   if (!key) {
     if (refused.m.size > 5000) refused.m.clear();
     refused.m.set(ip, { minute, n: refused.n + 1 });
-    return errorResponse("unauthorized", { headers: { "www-authenticate": 'Bearer realm="tadashi"' } });
+    return errorResponse("unauthorized", { headers: { "www-authenticate": 'Bearer realm="tadashi", resource_metadata="https://www.tadashi.app/.well-known/oauth-protected-resource"' } });
   }
   if (key.disabled) return errorResponse("key-disabled");
   const now = new Date();
-  return { key, plan: PLANS[planInForce(key, now)], now, redisKey: keyRedisKey(raw as string) };
+  return { key, plan: key.guest ? GUEST_PLAN : PLANS[planInForce(key, now)], now, redisKey: keyRedisKey(raw as string) };
 }
 
 /** Runs a paid endpoint: key, limits, count, then the handler. The handler returns the JSON body or throws ApiError. */
@@ -114,10 +114,11 @@ export async function withApiKey(req: Request, handler: (ctx: ApiContext) => Pro
   }
 }
 
-/** Runs an endpoint that needs a key but is not counted as a call (usage, billing). */
+/** Runs an endpoint that needs a key but is not counted as a call (billing). A guest agent can't pay for a plan: its key lasts a day. */
 export async function withKeyFree(req: Request, handler: (ctx: ApiContext) => Promise<unknown>): Promise<Response> {
   const ctx = await identify(req);
   if (ctx instanceof Response) return ctx;
+  if (ctx.key.guest) return errorResponse("invalid-request", { message: "This is a guest key and it ends within a day. A person has to adopt the agent first: https://www.tadashi.app/auth.md" });
   try {
     return Response.json(await handler(ctx), { headers: { "cache-control": "no-store", "x-tadashi-plan": ctx.plan.id } });
   } catch (err) {

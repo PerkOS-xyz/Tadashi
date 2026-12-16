@@ -18,6 +18,8 @@ export interface KeyRecord {
   paidUntil?: string;
   /** The wallet that asked for it (a free key taken on the API page). */
   wallet?: string;
+  /** An agent nobody adopted yet: guest limits, and the record expires by itself. */
+  guest?: boolean;
 }
 
 export const hashKey = (raw: string) => createHash("sha256").update(raw).digest("hex");
@@ -36,7 +38,7 @@ export function parseRecord(raw: string | null): KeyRecord | null {
     const r = JSON.parse(raw) as Partial<KeyRecord>;
     if (typeof r.id !== "string" || typeof r.name !== "string" || !isPlanId(r.plan) || typeof r.createdAt !== "string") return null;
     const paidUntil = typeof r.paidUntil === "string" && Number.isFinite(Date.parse(r.paidUntil)) ? r.paidUntil : undefined;
-    return { id: r.id, name: r.name, plan: r.plan, createdAt: r.createdAt, disabled: r.disabled === true, ...(paidUntil ? { paidUntil } : {}), ...(typeof r.wallet === "string" ? { wallet: r.wallet } : {}) };
+    return { id: r.id, name: r.name, plan: r.plan, createdAt: r.createdAt, disabled: r.disabled === true, ...(paidUntil ? { paidUntil } : {}), ...(typeof r.wallet === "string" ? { wallet: r.wallet } : {}), ...(r.guest === true ? { guest: true } : {}) };
   } catch {
     return null;
   }

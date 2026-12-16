@@ -34,7 +34,7 @@ describe("/auth.md", () => {
 
   it("has the heading agents look for, and claims only the method that exists", () => {
     expect(md).toMatch(/^# Auth\.md/);
-    expect(md).toContain("There is no OAuth server");
+    expect(md).toContain("registration_methods_supported: [anonymous, wallet_signature]");
     expect(md).not.toMatch(/tds_[0-9a-f]{40}/);
   });
 

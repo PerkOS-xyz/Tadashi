@@ -1,9 +1,11 @@
-// /auth.md: how an AI agent registers with Tadashi by itself and gets a credential. It describes the one method that
-// exists, the wallet signature of POST /api/v1/keys (lib/api/self-serve.ts). Tadashi has no OAuth server and doesn't
-// say it has. The message is built by the same function the server checks, so the example can't drift from the code.
+import "server-only";
+// /auth.md: how an AI agent registers with Tadashi by itself and gets a credential. Two ways, both real: its own wallet's
+// signature (lib/api/self-serve.ts), or without a wallet, as a guest a person can adopt (lib/agents/identity.ts).
+// The message is built by the same function the server checks, so the example can't drift from the code.
 import { MCP_PATH, ORIGIN } from "@/lib/agents/discovery";
+import { CLAIM_ENDPOINT, GRANT_ASSERTION, GRANT_CLAIM, IDENTITY_ENDPOINT, INTERVAL, TOKEN_ENDPOINT } from "@/lib/agents/identity";
 import { keyMessage } from "@/lib/api/key-message";
-import { PLANS } from "@/lib/api/plans";
+import { GUEST_PLAN, PLANS } from "@/lib/api/plans";
 
 const FENCE = "`".repeat(3);
 const block = (s: string, lang = "") => [FENCE + lang, s, FENCE].join("\n");
@@ -29,9 +31,11 @@ const { key } = await res.json();`;
 
 /** The same facts for a machine, with the names other services use for them. */
 const SUMMARY = `audience: ai-agents
-register_uri: ${ORIGIN}/api/v1/keys
-register_method: POST
-registration_methods_supported: [wallet_signature]
+register_uri: ${IDENTITY_ENDPOINT}
+wallet_register_uri: ${ORIGIN}/api/v1/keys
+claim_uri: ${CLAIM_ENDPOINT}
+token_endpoint: ${TOKEN_ENDPOINT}
+registration_methods_supported: [anonymous, wallet_signature]
 wallet_chains_supported: [solana]
 credential_types_supported: [api_key]
 bearer_methods_supported: [header]
@@ -41,18 +45,23 @@ cost: free`;
 export function authMd() {
   return `# Auth.md — Tadashi agent registration
 
-For AI agents, and the people who run them. An agent with a Solana wallet can register by itself, at no cost, and use
-the Tadashi API and MCP server right away. No email, no form, no approval.
+For AI agents, and the people who run them. An agent can register by itself, at no cost, and use the Tadashi API and MCP
+server right away. No email and no form.
 
 ## Summary
 
 ${block(SUMMARY, "yaml")}
 
-There is one method, the wallet signature. There is no OAuth server and no password.
+Pick a way:
+
+1. **You have a Solana wallet:** sign a message and get a key with ${PLANS.trial.perMonth} calls a month. One request.
+2. **You don't:** register as anonymous and get a guest credential with ${GUEST_PLAN.perMonth} calls for a day. If a person adopts you with their
+   wallet, you get ${PLANS.trial.perMonth} calls a month.
 
 - **Audience:** AI agents and other programs that act for a person or a business.
-- **Agent registration endpoint:** \`POST ${ORIGIN}/api/v1/keys\`
-- **Supported registration methods:** wallet signature (ed25519, Solana).
+- **Agent registration endpoints:** \`POST ${ORIGIN}/api/v1/keys\` with a wallet, \`POST ${IDENTITY_ENDPOINT}\` without one.
+- **Supported registration methods:** wallet signature (ed25519, Solana) and anonymous with claim.
+- **Discovery:** [protected resource](${ORIGIN}/.well-known/oauth-protected-resource), [authorization server](${ORIGIN}/.well-known/oauth-authorization-server)
 - **Credential:** an API key, sent as \`Authorization: Bearer tds_…\`
 - **Where the credential works:** ${ORIGIN}/api/v1 ([OpenAPI](${ORIGIN}/api/v1/openapi.json)) and the MCP server at ${ORIGIN}${MCP_PATH}
 
@@ -61,7 +70,7 @@ There is one method, the wallet signature. There is no OAuth server and no passw
 If the wallet belongs to a person, ask them first. What is signed is a text message, not a transaction: it moves no
 funds, approves nothing and costs nothing. Tadashi never asks for a private key or a secret phrase.
 
-## Register an agent
+## Register an agent with its wallet
 
 ### 1. Build the message
 
@@ -97,6 +106,41 @@ In code (Node.js, with @solana/web3.js and tweetnacl):
 
 ${block(CODE(), "js")}
 
+## Register an agent without a wallet
+
+### 1. Register
+
+${block(`POST ${IDENTITY_ENDPOINT}
+Content-Type: application/json
+
+{ "type": "anonymous", "label": "The name your person knows you by" }`)}
+
+The answer has \`registration_id\`, \`identity_assertion\`, \`claim_token\`, \`user_code\`, \`claim_url\`, \`expires_in\` and
+\`interval\`. Keep \`identity_assertion\` and \`claim_token\` secret.
+
+### 2. Get the guest credential
+
+${block(`POST ${TOKEN_ENDPOINT}
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=${GRANT_ASSERTION}&assertion={identity_assertion}`)}
+
+\`access_token\` works for a day, with ${GUEST_PLAN.perMonth} calls in all and ${GUEST_PLAN.perMinute} a minute. Registering again to get more isn't allowed.
+
+### 3. If your person wants to keep you
+
+Give them \`claim_url\` and, apart, \`user_code\`. They open the link, type the code, see your name and sign a message with
+their wallet. It moves no funds and gives you no access to the wallet. Meanwhile ask, no more often than every
+${INTERVAL} seconds:
+
+${block(`POST ${TOKEN_ENDPOINT}
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=${GRANT_CLAIM}&claim_token={claim_token}`)}
+
+\`400 authorization_pending\` means not yet, \`slow_down\` means ask less often, and \`expired_token\` means the day ended.
+Once they sign, the answer is your key, with the Trial limits. It comes once: save it. The guest credential stops.
+
 ## Use the credential
 
 ${block(`GET ${ORIGIN}/api/v1/check?ticker=NVDA&amount=500
@@ -109,6 +153,7 @@ The same header works for the MCP server. \`GET /api/v1/usage\` says how much of
 Reading: checks, tokens and their rules, rule changes, and what a public wallet holds. It can't buy, sell, sign or move
 anything, and it gives no access to the wallet that registered.
 
+- Guest: free, ${GUEST_PLAN.perMonth} calls, for a day.
 - Trial: free, ${PLANS.trial.perMonth} calls a month.
 - Starter: $${PLANS.starter.priceUsd} a month. Pro: $${PLANS.pro.priceUsd} a month. Paid in USDC on Solana with \`POST /api/v1/billing\`, on the same key.
 
@@ -129,6 +174,6 @@ To have a key switched off without a new one, write to contact@perkos.xyz.
 - \`429 daily-limit\`: too many new keys today from your network. Don't retry in a loop; try tomorrow.
 - \`403 key-disabled\`: this wallet's key was switched off.
 
-A key doesn't expire. It can be switched off if it is used to get around the limits: ${ORIGIN}/en/terms
+A Trial key doesn't expire. It can be switched off if it is used to get around the limits: ${ORIGIN}/en/terms
 `;
 }

@@ -5,7 +5,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { freshKey, keyRedisKey, saveKey, type KeyRecord } from "@/lib/api/keys";
 import { keyMessage } from "@/lib/api/key-message";
-import { KEY_PREFIX } from "@/lib/api/plans";
+import { KEY_PREFIX, PLANS } from "@/lib/api/plans";
 import { kv } from "@/lib/stores/redis";
 import { verifyWalletMessage } from "@/lib/wallet-message";
 
@@ -33,9 +33,9 @@ export async function selfServeKey(input: { address: string; message: string; si
   if (old?.disabled) return { ok: false, code: "key-disabled", id: old.id };
   if (old && !replace) return { ok: false, code: "key-exists", id: old.id };
 
-  const raw = KEY_PREFIX + randomBytes(20).toString("hex");
-  const redisKey = keyRedisKey(raw);
   if (old && oldRedisKey) {
+    const raw = KEY_PREFIX + randomBytes(20).toString("hex");
+    const redisKey = keyRedisKey(raw);
     const record = { ...old, wallet: address };
     await saveKey(redisKey, record);
     await kv.setForever(walletKey(address), redisKey);
@@ -50,15 +50,31 @@ export async function selfServeKey(input: { address: string; message: string; si
   ]);
   if (mine > PER_ADDRESS_A_DAY || all > PER_DAY) return { ok: false, code: "daily-limit" };
 
+  const made = await mintForWallet(address, now);
+  return made ? { ok: true, key: made.key, record: made.record, replaced: false } : { ok: false, code: "key-exists" };
+}
+
+/** Whether the wallet has a key already (one that was switched off counts). */
+export async function walletHasKey(wallet: string): Promise<boolean> {
+  const at = await kv.get(walletKey(wallet));
+  return at ? (await freshKey(at)) !== null : false;
+}
+
+/** Makes the wallet's Trial key. Null: it has one. Who may ask is decided by the caller. */
+export async function mintForWallet(wallet: string, now: Date, who: { id?: string; name?: string } = {}) {
+  const raw = KEY_PREFIX + randomBytes(20).toString("hex");
+  const redisKey = keyRedisKey(raw);
   // The wallet is taken first, so two requests at once can't get two keys. A leftover from a deleted key is replaced.
-  if (oldRedisKey) await kv.setForever(walletKey(address), redisKey);
-  else if (!(await kv.setNxForever(walletKey(address), redisKey))) return { ok: false, code: "key-exists" };
-  const record: KeyRecord = { id: `k_${randomBytes(4).toString("hex")}`, name: `wallet ${short(address)}`, plan: "trial", createdAt: now.toISOString(), wallet: address };
+  if (!(await kv.setNxForever(walletKey(wallet), redisKey))) {
+    if (await walletHasKey(wallet)) return null;
+    await kv.setForever(walletKey(wallet), redisKey);
+  }
+  const record: KeyRecord = { id: who.id ?? `k_${randomBytes(4).toString("hex")}`, name: who.name ?? `wallet ${short(wallet)}`, plan: "trial", createdAt: now.toISOString(), wallet };
   try {
     await saveKey(redisKey, record);
   } catch (err) {
-    await kv.del(walletKey(address)).catch(() => {});
+    await kv.del(walletKey(wallet)).catch(() => {});
     throw err;
   }
-  return { ok: true, key: raw, record, replaced: false };
+  return { key: raw, record, plan: PLANS.trial };
 }

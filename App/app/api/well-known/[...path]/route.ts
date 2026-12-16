@@ -1,3 +1,4 @@
+import { agentRegistrationOn, authorizationServer, protectedResource } from "@/lib/agents/identity";
 import { aiCatalog, apiCatalog, serverCard, skillMd, skillsIndex } from "@/lib/agents/discovery";
 
 // /.well-known/* for agents (rewritten here by next.config.ts). Public, the same for everyone, cacheable.
@@ -16,6 +17,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ path: string[]
     case "agent-skills/tadashi-check/SKILL.md":
     case "skills/tadashi-check/SKILL.md": return new Response(skillMd(), { headers: { "content-type": "text/markdown; charset=utf-8", ...CORS } });
     case "ai-catalog.json": return json(aiCatalog());
-    default: return new Response("Not found", { status: 404, headers: CORS });
+    // Only while agents can really register.
+    case "oauth-protected-resource": if (agentRegistrationOn()) return json(protectedResource()); break;
+    case "oauth-authorization-server": if (agentRegistrationOn()) return json(authorizationServer()); break;
   }
+  return new Response("Not found", { status: 404, headers: CORS });
 }
