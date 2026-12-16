@@ -13,6 +13,25 @@ const nextConfig: NextConfig = {
   },
   partialPrefetching: true,
   // People look for the API at /api: the page is /developers.
+  // What agents read to find Tadashi (lib/agents/discovery.ts).
+  async rewrites() {
+    return [{ source: "/.well-known/:path*", destination: "/api/well-known/:path*" }];
+  },
+  // The home pages point agents to the API catalog, the docs, the OpenAPI spec and the MCP server card (RFC 8288).
+  async headers() {
+    const link = [
+      '</.well-known/api-catalog>; rel="api-catalog"',
+      '</en/developers>; rel="service-doc"',
+      '</api/v1/openapi.json>; rel="service-desc"; type="application/json"',
+      '</.well-known/mcp/server-card.json>; rel="describedby"; type="application/json"',
+      '</.well-known/agent-skills/index.json>; rel="describedby"; type="application/json"',
+    ].join(", ");
+    return [
+      { source: "/", headers: [{ key: "Link", value: link }, { key: "Vary", value: "Accept" }] },
+      { source: "/:lang(en|es|pt|ja)", headers: [{ key: "Link", value: link }, { key: "Vary", value: "Accept" }] },
+      { source: "/:lang(en|es|pt|ja)/:path*", headers: [{ key: "Vary", value: "Accept" }] },
+    ];
+  },
   async redirects() {
     return [{ source: "/:lang(en|es|pt|ja)/api", destination: "/:lang/developers", permanent: true }];
   },
