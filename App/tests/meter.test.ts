@@ -94,11 +94,14 @@ describe("the budget", () => {
 });
 
 describe("free services", () => {
-  it("are counted in batches, with failures apart", async () => {
+  it("are counted at once the first time and then in batches, with failures apart", async () => {
+    const day = m.dayKey("jupiter", new Date());
+    await m.tally("jupiter", "/price/v3", 200);
+    expect(hashes.get(day)).toEqual({ calls: 1, ok: 1, "what /price/v3": 1 });
     for (let i = 0; i < 24; i++) await m.tally("jupiter", "/price/v3", 200);
-    expect(hashes.size).toBe(0);
+    expect(hashes.get(day)).toMatchObject({ calls: 1 });
     await m.tally("jupiter", "/price/v3", 429);
-    expect(hashes.get(m.dayKey("jupiter", new Date()))).toEqual({ calls: 25, ok: 24, "fail 429": 1, "what /price/v3": 25 });
+    expect(hashes.get(day)).toEqual({ calls: 26, ok: 25, "fail 429": 1, "what /price/v3": 26 });
   });
 });
 

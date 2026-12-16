@@ -86,7 +86,8 @@ export async function spend(s: Billed, what: string, units: number, call: () => 
 const g = globalThis as unknown as { __tally?: { at: number; n: number; by: Map<Service, Record<string, number>> } };
 export async function tally(s: Service, what: string, status: number | string): Promise<void> {
   if (!redisConfigured()) return;
-  const t = (g.__tally ??= { at: Date.now(), n: 0, by: new Map() });
+  // The first one of each server is written at once, so a service that is hardly used shows up too.
+  const t = (g.__tally ??= { at: 0, n: 0, by: new Map() });
   const f = t.by.get(s) ?? {};
   for (const k of ["calls", typeof status === "number" && status < 400 ? "ok" : `fail ${status}`, `what ${what}`]) f[k] = (f[k] ?? 0) + 1;
   t.by.set(s, f);
