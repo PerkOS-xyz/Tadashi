@@ -33,8 +33,7 @@ export class OverBudget extends Error {
   constructor(public service: Billed, public why: "day" | "month" | "no-count") { super(`${service}: ${why === "no-count" ? "usage can't be counted" : `the ${why}'s budget is used`}`); }
 }
 
-const DAY_TTL = 100 * 86_400;
-const MONTH_TTL = 400 * 86_400;
+// Kept for good: a few hundred bytes a day, and the only record of what was spent.
 export const dayKey = (s: Service, d: Date) => `tadashi:use:${s}:${d.toISOString().slice(0, 10)}`;
 export const monthKey = (s: Service, d: Date) => `tadashi:use:${s}:${d.toISOString().slice(0, 7)}`;
 
@@ -50,20 +49,20 @@ export async function reserve(s: Billed, what: string, units: number, now = new 
   const b = budgetOf(s);
   let used: number[];
   try {
-    used = await usageStore.add([{ key: day, fields: { units }, ttl: DAY_TTL }, { key: month, fields: { units }, ttl: MONTH_TTL }]);
+    used = await usageStore.add([{ key: day, fields: { units } }, { key: month, fields: { units } }]);
   } catch {
     throw new OverBudget(s, "no-count");
   }
   const why = used[0] > b.day ? "day" : used[1] > b.month ? "month" : null;
   if (why) {
-    await usageStore.add([{ key: day, fields: { units: -units, blocked: 1 }, ttl: DAY_TTL }, { key: month, fields: { units: -units, blocked: 1 }, ttl: MONTH_TTL }]).catch(() => {});
+    await usageStore.add([{ key: day, fields: { units: -units, blocked: 1 } }, { key: month, fields: { units: -units, blocked: 1 } }]).catch(() => {});
     throw new OverBudget(s, why);
   }
   return {
     settle: async ({ ok, status, units: real }) => {
       const change = (ok ? real ?? units : 0) - units;
       const fields: Record<string, number> = { calls: 1, [ok ? "ok" : `fail ${status ?? "network"}`]: 1, [`what ${what}`]: 1, ...(change ? { units: change } : {}) };
-      await usageStore.add([{ key: day, fields, ttl: DAY_TTL }, { key: month, fields, ttl: MONTH_TTL }]).catch(() => {});
+      await usageStore.add([{ key: day, fields }, { key: month, fields }]).catch(() => {});
     },
   };
 }
@@ -95,7 +94,7 @@ export async function tally(s: Service, what: string, status: number | string): 
   if (t.n < 25 && Date.now() - t.at < 5_000) return;
   g.__tally = { at: Date.now(), n: 0, by: new Map() };
   const now = new Date();
-  await usageStore.add([...t.by].flatMap(([svc, fields]) => [{ key: dayKey(svc, now), fields, ttl: DAY_TTL }, { key: monthKey(svc, now), fields, ttl: MONTH_TTL }])).catch(() => {});
+  await usageStore.add([...t.by].flatMap(([svc, fields]) => [{ key: dayKey(svc, now), fields }, { key: monthKey(svc, now), fields }])).catch(() => {});
 }
 
 export interface BudgetState { service: Billed; unit: string; today: number; dayBudget: number; month: number; monthBudget: number; percent: number; blocked: number }

@@ -102,17 +102,16 @@ async function pipeline(cmds: (string | number)[][]) {
   return out.map((r) => r.result);
 }
 
-/** Counters of lib/meter.ts: one hash per service and day or month. */
+/** Counters of lib/meter.ts: one hash per service and day or month, kept for good. */
 export const usageStore = {
   /** Adds to each hash's fields in one trip; returns, for each hash, the new value of its first field. */
-  async add(rows: { key: string; fields: Record<string, number>; ttl: number }[]): Promise<number[]> {
+  async add(rows: { key: string; fields: Record<string, number> }[]): Promise<number[]> {
     if (!rows.length) return [];
     const firsts: number[] = [];
     const cmds: (string | number)[][] = [];
     for (const r of rows) {
       firsts.push(cmds.length);
       for (const [f, n] of Object.entries(r.fields)) cmds.push(["HINCRBY", r.key, f, Math.round(n)]);
-      cmds.push(["EXPIRE", r.key, r.ttl]);
     }
     const out = await pipeline(cmds);
     return firsts.map((i) => Number(out[i]));
