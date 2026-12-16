@@ -31,8 +31,11 @@ export interface Door {
   /**
    * Counts this page and says whether it is past the day's free ones. `later` keeps work going after the answer is
    * sent: a person is never made to wait for the count, so theirs takes effect from the next page on.
+   *
+   * `byThePage`: the page asked for this, not the person: a link it gets ready in case it is pressed. Those are many
+   * for each page read, so they have a count of their own, five times the address's. Anyone can claim it, so it ends too.
    */
-  ask(v: { address: string; userAgent: string | null; pass?: string | null }, later: (work: Promise<unknown>) => void): Promise<{ over: boolean; kind: Visitor }>;
+  ask(v: { address: string; userAgent: string | null; pass?: string | null; byThePage?: boolean }, later: (work: Promise<unknown>) => void): Promise<{ over: boolean; kind: Visitor }>;
 }
 
 export const endOfDay = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
@@ -58,6 +61,7 @@ export function createDoor(o: {
       const max = o.limits();
       const buckets: [string, number][] =
         kind !== "person" ? [[`${kind}:${o.hash(v.address)}`, max[kind]]]
+        : v.byThePage ? [[`links:${o.hash(v.address)}`, max.address * 5]]
         : v.pass ? [[`pass:${v.pass}`, max.person]]
         : [[`person:${o.hash(`${v.address} ${v.userAgent}`)}`, max.person], [`address:${o.hash(v.address)}`, max.address]];
       if (buckets.some(([k]) => full.has(k))) return { over: true, kind };
