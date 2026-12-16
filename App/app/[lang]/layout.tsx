@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import "../globals.css";
 import { CommandPalette } from "@/components/command-palette";
 import { Aun } from "@/components/aun";
-import { WebMcp } from "@/components/web-mcp";
+import { WEB_MCP_SCRIPT } from "@/lib/agents/web-mcp";
 import { ConnectButton } from "@/components/connect-button";
 import { LangSwitch } from "@/components/lang-switch";
 import { MobileNav, NavTabs } from "@/components/nav-tabs";
@@ -40,6 +40,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
   return (
     <html lang={lang} className={`${display.variable} ${body.variable} ${num.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
+        <script dangerouslySetInnerHTML={{ __html: WEB_MCP_SCRIPT }} />
         <header className="sticky top-0 z-40 border-b border-line bg-ink/70 backdrop-blur-xl">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-4">
             <Link href={`/${lang}`} className="flex min-w-0 items-center gap-2 sm:gap-3" aria-label="Tadashi">
@@ -110,7 +111,6 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
         <Suspense fallback={null}>
           <MobileNav lang={lang} labels={{ market: t.navMarket, dashboard: t.navDashboard, how: t.navHow, api: t.navApi }} />
           <Suspense fallback={null}><Aun lang={lang} /></Suspense>
-          <WebMcp lang={lang} />
         </Suspense>
         <WalletIsland />
       </body>

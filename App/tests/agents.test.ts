@@ -43,6 +43,20 @@ describe("what agents read to find Tadashi", () => {
   });
 });
 
+describe("WebMCP", () => {
+  it("registers its read-only tools as the page loads, and does nothing in browsers without the API", async () => {
+    const { WEB_MCP_SCRIPT } = await import("@/lib/agents/web-mcp");
+    const run = (document: unknown) => new Function("document", "navigator", "location", WEB_MCP_SCRIPT)(document, {}, { pathname: "/es", href: "x", assign() {} });
+    expect(() => run({})).not.toThrow();
+    const tools: { name: string; execute: (i: unknown) => Promise<{ content: { text: string }[] }> }[] = [];
+    run({ modelContext: { registerTool: async (t: never) => { tools.push(t); } } });
+    expect(tools.map((t) => t.name)).toEqual(["tadashi_list_stocks", "tadashi_open_check", "tadashi_read_page"]);
+    expect(JSON.parse((await tools[0].execute({})).content[0].text)[0].ticker).toBe("NVDA");
+    expect((await tools[1].execute({ ticker: "tsla", amount: 50 })).content[0].text).toContain("/es/s/TSLA?amount=50");
+    expect((await tools[1].execute({ ticker: "XXXX" })).content[0].text).toContain("doesn't cover");
+  });
+});
+
 describe("MCP server", () => {
   it("initializes, lists read-only tools, and answers pings", async () => {
     const init = await (await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } })).json();
