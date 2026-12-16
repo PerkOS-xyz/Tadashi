@@ -41,9 +41,16 @@ export async function recordServerError(routePath: string, routeType: string) {
   await kv.set("tadashi:errors:last", JSON.stringify({ at: new Date().toISOString(), routePath, routeType }), 7 * 86_400).catch(() => {});
 }
 
+/** Backups are made at 04:27 UTC and copied at 04:50: over 30 hours old means one was missed, here or on the way. */
+export function backupState(newest: number, now: number): Result {
+  if (!newest) return { level: "warn", code: "never-copied" };
+  const hours = Math.floor((now / 1000 - newest) / 3600);
+  return { level: hours >= 30 ? "warn" : "ok", code: hours >= 30 ? "old-copy" : "ok", hours };
+}
+
 export async function runHealth() {
   const rpc = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
-  const [redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments, stockPrice, budgets] = await Promise.all([
+  const [redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments, stockPrice, budgets, backup] = await Promise.all([
     timed(async () => {
       await kv.set("tadashi:health:ping", String(Date.now()), 120);
       return (await kv.get("tadashi:health:ping")) ? { level: "ok", code: "ok" } : { level: "down", code: "no-read" };
@@ -125,8 +132,10 @@ export async function runHealth() {
       const cut = Object.values(used).some((u) => u.blocked > 0);
       return { level: cut || worst >= 80 ? "warn" : "ok", code: cut ? "cut" : worst >= 80 ? "near-limit" : "ok", used };
     }),
+    // The daily backup of this Redis, copied to a second server: the server notes the date of the newest one copied.
+    timed(async () => backupState(Number((await kv.get("tadashi:backup:offsite")) ?? 0), Date.now())),
   ]);
-  const checks = { redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments, stockPrice, budgets };
+  const checks = { redis, coingecko, jupiter, solana, anchor, errors, fees, apiPayments, stockPrice, budgets, backup };
   const levels = Object.values(checks).map((c) => c.level);
   const status: Level = levels.includes("down") ? "down" : levels.includes("warn") ? "warn" : "ok";
   return { status, at: new Date().toISOString(), checks };
