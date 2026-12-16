@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { track } from "@/components/track";
 import { browserEars, browserVoice, elevenEars, elevenVoice, unlockAudio, type Ears, type Voice } from "@/lib/aun/voice";
 import { dict, LOCALE, type Lang } from "@/lib/i18n";
-import { parseRemembered, WALLET_KEY } from "@/lib/wallet-diff";
+import { signInMessage } from "@/lib/aun/sign-in-message";
 import { useWallet } from "@/lib/wallet-store";
 
 type Line = { who: "you" | "aun"; text: string };
@@ -14,8 +14,8 @@ type State = "idle" | "listening" | "thinking" | "speaking";
 
 /**
  * Aun, Tadashi's guardian, as a voice: tap the mic, ask, and Aun answers out loud from the same reads the pages show.
- * It knows the page you're on (the stock and amount) and your remembered or connected wallet. It reads and explains;
- * it never buys, sells or signs.
+ * It knows the page you're on (the stock and amount) and your wallet. Only for a connected wallet that signed in once
+ * (a message, 7 days): the button always shows, and opening it asks to connect or sign first. It never buys, sells or signs.
  */
 export function Aun({ lang }: { lang: Lang }) {
   const t = dict(lang);
@@ -38,6 +38,10 @@ export function Aun({ lang }: { lang: Lang }) {
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState("");
   const [mouth, setMouth] = useState(false);
+  // The wallet signed in to Aun in this browser: undefined while checking, null if none.
+  const [session, setSession] = useState<string | null | undefined>(undefined);
+  const [signing, setSigning] = useState(false);
+  const [signFailed, setSignFailed] = useState(false);
   const stop = useRef<() => void>(() => {});
   const end = useRef<HTMLDivElement>(null);
 
@@ -53,18 +57,50 @@ export function Aun({ lang }: { lang: Lang }) {
   }, [state]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [lines, heard]);
   useEffect(() => () => stop.current(), []);
+  useEffect(() => {
+    if (!open || session !== undefined) return;
+    let live = true;
+    fetch("/api/aun/session").then((r) => r.json()).then((d) => { if (live) setSession(d?.wallet ?? null); }).catch(() => { if (live) setSession(null); });
+    return () => { live = false; };
+  }, [open, session]);
+  // Disconnecting the wallet signs out of Aun too.
+  useEffect(() => {
+    if (wallet.ready && !wallet.address && session) {
+      void fetch("/api/aun/session", { method: "DELETE" }).catch(() => {}).finally(() => setSession(null));
+    }
+  }, [wallet.ready, wallet.address, session]);
+  const gate: "connect" | "sign" | null = !wallet.address ? "connect" : session === undefined ? null : session !== wallet.address ? "sign" : null;
+  // Aun says hello first; the greeting isn't part of the conversation sent to the brain.
+  const shown: Line[] = lines.length ? lines : [{ who: "aun", text: t.aunHello }];
+
+  const signIn = async () => {
+    const address = wallet.address;
+    if (!address) return;
+    setSigning(true); setSignFailed(false);
+    try {
+      const message = signInMessage(address, new Date().toISOString());
+      const signature = await wallet.signMessage(message);
+      const r = await fetch("/api/aun/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address, message, signature }) });
+      if (!r.ok) throw new Error(String(r.status));
+      setSession(address);
+      track("aun_signed_in");
+    } catch {
+      setSignFailed(true);
+    } finally {
+      setSigning(false);
+    }
+  };
 
   const ask = async (text: string) => {
     const q = text.trim();
     if (!q) return;
     setLines((l) => [...l, { who: "you", text: q }]);
     setHeard(""); setState("thinking");
-    let owner = wallet.address;
-    if (!owner) { try { owner = parseRemembered(localStorage.getItem(WALLET_KEY))?.address ?? null; } catch { owner = null; } }
     const history = lines.filter((l) => l.text !== t.aunHello).slice(-6);
-    const r = await fetch("/api/aun", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: q, lang, ticker, amount, owner, history }) })
-      .then((x) => (x.ok ? x.json() : null)).catch(() => null);
-    const reply: string = r?.text ?? t.verifyUnread;
+    const res = await fetch("/api/aun", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: q, lang, ticker, amount, history }) }).catch(() => null);
+    if (res?.status === 401) { setSession(null); setState("idle"); return; } // the sign-in ended: the panel asks again
+    const r = res?.ok ? await res.json().catch(() => null) : null;
+    const reply: string = res?.status === 429 ? t.aunLimit : (r?.text ?? t.verifyUnread);
     setLines((l) => [...l, { who: "aun", text: reply }]);
     track("aun_asked");
     if (r?.go && r.go.split("#")[0] !== `${path}${search?.toString() ? `?${search}` : ""}`) router.push(r.go);
@@ -94,7 +130,7 @@ export function Aun({ lang }: { lang: Lang }) {
 
   return (
     <>
-      <button type="button" onClick={() => { setOpen((o) => !o); if (!open && !lines.length) setLines([{ who: "aun", text: t.aunHello }]); }}
+      <button type="button" onClick={() => setOpen((o) => !o)}
         aria-expanded={open} aria-label={t.aunOpen}
         className="fixed bottom-24 right-4 z-50 flex items-center gap-2 rounded-full border border-sol-green/40 bg-ink/90 py-1.5 pl-1.5 pr-4 shadow-[0_0_24px_-6px_rgba(20,241,149,0.6)] backdrop-blur-xl transition-transform hover:scale-105 lg:bottom-6">
         <Image src="/aun/aun-un.jpg" alt="" width={36} height={36} className="rounded-full" />
@@ -120,8 +156,21 @@ export function Aun({ lang }: { lang: Lang }) {
               <button type="button" onClick={() => { stop.current(); setState("idle"); setOpen(false); }} aria-label={t.aunClose} className="self-start rounded px-2 text-mute hover:text-paper">×</button>
             </div>
 
+            {gate ? (
+              <div className="space-y-3 p-4 text-sm">
+                <p className="text-paper">{gate === "connect" ? t.aunGateConnect : t.aunGateSign}</p>
+                {gate === "connect" ? (
+                  <button type="button" onClick={() => wallet.connect()} disabled={!wallet.ready}
+                    className="w-full rounded-md bg-sol-purple px-3 py-2.5 font-medium text-white hover:opacity-90 disabled:opacity-50">{t.connect}</button>
+                ) : (
+                  <button type="button" onClick={() => void signIn()} disabled={signing}
+                    className="w-full rounded-md bg-sol-purple px-3 py-2.5 font-medium text-white hover:opacity-90 disabled:opacity-50">{signing ? "…" : t.aunGateSignBtn}</button>
+                )}
+                {signFailed && <p className="text-xs text-amber-300">{t.aunGateFailed}</p>}
+              </div>
+            ) : (<>
             <div className="flex-1 space-y-2 overflow-y-auto p-3 text-sm" aria-live="polite">
-              {lines.map((l, i) => (
+              {shown.map((l, i) => (
                 <p key={i} className={l.who === "you" ? "ml-8 rounded-lg bg-sol-purple/15 px-3 py-2 text-paper" : "mr-4 rounded-lg border border-line px-3 py-2"}>
                   <span className="mb-0.5 block text-[10px] uppercase tracking-wider text-mute">{l.who === "you" ? t.aunYou : "Aun"}</span>{l.text}
                 </p>
@@ -141,6 +190,7 @@ export function Aun({ lang }: { lang: Lang }) {
                 className="min-w-0 flex-1 rounded-md border border-line bg-ink px-3 py-2 text-sm outline-none placeholder:text-mute focus:border-sol-purple/60" />
               <button type="submit" disabled={!draft.trim() || state === "thinking"} className="rounded-md border border-line px-3 py-2 text-sm text-paper hover:border-mute disabled:opacity-50">→</button>
             </form>
+            </>)}
             <p className="px-3 pb-3 text-[11px] text-mute">{t.aunNever}</p>
           </motion.div>
         )}

@@ -34,7 +34,7 @@ function Bridge() {
     const demo = process.env.NODE_ENV === "development" ? new URLSearchParams(window.location.search).get("demoWallet") : null;
     if (demo && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(demo)) {
       const cancelled = async (): Promise<string> => { await new Promise((ok) => setTimeout(ok, 1500)); throw new Error("User rejected the request (demo)"); };
-      setWalletState({ ready: true, address: demo, connect: () => {}, disconnect: () => {}, signAndSend: cancelled, signTransaction: cancelled });
+      setWalletState({ ready: true, address: demo, connect: () => {}, disconnect: () => {}, signAndSend: cancelled, signTransaction: cancelled, signMessage: cancelled });
       return;
     }
     setWalletState({
@@ -59,6 +59,13 @@ function Bridge() {
         const signed = await (await primaryWallet.getSigner()).signTransaction(tx);
         let bin = "";
         for (const b of signed.serialize()) bin += String.fromCharCode(b);
+        return btoa(bin);
+      },
+      signMessage: async (message: string) => {
+        if (!primaryWallet || !isSolanaWallet(primaryWallet)) throw new Error("connect a Solana wallet first");
+        const { signature } = await (await primaryWallet.getSigner()).signMessage(new TextEncoder().encode(message));
+        let bin = "";
+        for (const b of signature) bin += String.fromCharCode(b);
         return btoa(bin);
       },
     });

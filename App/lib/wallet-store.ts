@@ -14,10 +14,12 @@ export interface WalletState {
   signAndSend: (txBase64: string) => Promise<string>;
   /** Signs a base64 transaction in the user's wallet and returns it signed (base64), without sending it. */
   signTransaction: (txBase64: string) => Promise<string>;
+  /** Signs a text message (no transaction, nothing moves) and returns the signature as base64. */
+  signMessage: (message: string) => Promise<string>;
 }
 
 const noop = () => {};
-const SERVER: WalletState = { ready: false, address: null, connect: noop, disconnect: noop, signAndSend: () => Promise.reject(new Error("no wallet")), signTransaction: () => Promise.reject(new Error("no wallet")) };
+const SERVER: WalletState = { ready: false, address: null, connect: noop, disconnect: noop, signAndSend: () => Promise.reject(new Error("no wallet")), signTransaction: () => Promise.reject(new Error("no wallet")), signMessage: () => Promise.reject(new Error("no wallet")) };
 let state: WalletState = SERVER;
 const listeners = new Set<() => void>();
 
