@@ -4,7 +4,7 @@ import { PLAN_IDS, PLANS } from "@/lib/api/plans";
 import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
 
 export const API_BASE = "https://www.tadashi.app";
-export const API_PATHS = ["/api/v1/check", "/api/v1/tokens", "/api/v1/tokens/{mint}", "/api/v1/wallet/{address}", "/api/v1/changes", "/api/v1/webhook", "/api/v1/usage", "/api/v1/billing", "/api/v1/billing/confirm"] as const;
+export const API_PATHS = ["/api/v1/check", "/api/v1/tokens", "/api/v1/tokens/{mint}", "/api/v1/wallet/{address}", "/api/v1/changes", "/api/v1/keys", "/api/v1/webhook", "/api/v1/usage", "/api/v1/billing", "/api/v1/billing/confirm"] as const;
 
 const str = { type: "string" } as const;
 const num = { type: "number" } as const;
@@ -139,6 +139,22 @@ export function openApiSpec() {
             "403": errors["403"],
             "404": errors["404"],
             "429": errors["429"],
+          },
+        },
+      },
+      "/api/v1/keys": {
+        post: {
+          summary: "Get a free Trial key with a Solana wallet",
+          description: "The wallet signs this exact text (a message, not a transaction) and sends it here within 5 minutes:\n\nTadashi · API key\nGive this wallet its free Trial API key.\nThis doesn't move funds or cost anything.\nWallet: {address}\nTime: {ISO 8601 time}\n\nOne key per wallet, shown once. For a wallet that lost its key, the second line is 'Replace my API key with a new one. The old one stops working.' and the body carries replace: true: the new key keeps the plan and the usage. Needs no key.",
+          security: [],
+          requestBody: { required: true, ...json({ type: "object", required: ["address", "message", "signature"], properties: { address: str, message: str, signature: { type: "string", description: "The ed25519 signature of the message, in base64." }, replace: bool } }) },
+          responses: {
+            "200": { description: "OK", ...json({ type: "object", properties: { key: str, id: str, plan: str, callsPerMonth: num, callsPerMinute: num, replaced: bool, note: str } }) },
+            "401": { description: "The signature doesn't match, or is too old (bad-signature).", ...json(ref("Error")) },
+            "403": errors["403"],
+            "409": { description: "This wallet already has a key (key-exists), or the signature was used before (already-used).", ...json(ref("Error")) },
+            "429": { description: "Too many new keys today from here (daily-limit), or too many requests (rate-limited).", ...json(ref("Error")) },
+            "502": { description: "The key could not be saved. Nothing was created.", ...json(ref("Error")) },
           },
         },
       },

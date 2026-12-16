@@ -57,7 +57,7 @@ describe("the long pages: How it works, Contact, Terms, API (lib/content/docs.ts
   });
 
   it("every link goes somewhere real: an app page, a full address or the contact email", () => {
-    const APP_PATHS = /^\/(app|how|contact|terms|developers|s\/[A-Z]+\?amount=\d+|r\/[0-9a-f]{12})$/;
+    const APP_PATHS = /^\/(app|how|contact|terms|developers(#key)?|s\/[A-Z]+\?amount=\d+|r\/[0-9a-f]{12})$/;
     for (const lang of LANGS) {
       for (const slug of DOC_SLUGS) {
         for (const l of links(getDoc(slug, lang, "0.5%"))) {

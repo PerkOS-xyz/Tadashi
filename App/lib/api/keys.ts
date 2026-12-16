@@ -1,6 +1,7 @@
 import "server-only";
 // API keys, one per customer. Only the SHA-256 of a key is stored, so a copy of the database gives nobody a key.
-// Keys are created and switched off with scripts/api-keys.mjs; nothing in the app can mint one.
+// Free Trial keys are given to a wallet that signs for one (lib/api/self-serve.ts); any key can be created, changed and
+// switched off with scripts/api-keys.mjs.
 import { createHash } from "node:crypto";
 import { isPlanId, KEY_PATTERN, type PlanId } from "@/lib/api/plans";
 import { kv } from "@/lib/stores/redis";
@@ -15,6 +16,8 @@ export interface KeyRecord {
   disabled?: boolean;
   /** Until when the paid plan is on (ISO). Absent on a key given by hand without an end. */
   paidUntil?: string;
+  /** The wallet that asked for it (a free key taken on the API page). */
+  wallet?: string;
 }
 
 export const hashKey = (raw: string) => createHash("sha256").update(raw).digest("hex");
@@ -33,7 +36,7 @@ export function parseRecord(raw: string | null): KeyRecord | null {
     const r = JSON.parse(raw) as Partial<KeyRecord>;
     if (typeof r.id !== "string" || typeof r.name !== "string" || !isPlanId(r.plan) || typeof r.createdAt !== "string") return null;
     const paidUntil = typeof r.paidUntil === "string" && Number.isFinite(Date.parse(r.paidUntil)) ? r.paidUntil : undefined;
-    return { id: r.id, name: r.name, plan: r.plan, createdAt: r.createdAt, disabled: r.disabled === true, ...(paidUntil ? { paidUntil } : {}) };
+    return { id: r.id, name: r.name, plan: r.plan, createdAt: r.createdAt, disabled: r.disabled === true, ...(paidUntil ? { paidUntil } : {}), ...(typeof r.wallet === "string" ? { wallet: r.wallet } : {}) };
   } catch {
     return null;
   }

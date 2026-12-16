@@ -48,5 +48,5 @@ describe("Aun sign-in", () => {
       const { POST } = await import(mod);
       expect((await POST(post({ text: "hola", lang: "es" }))).status).toBe(401);
     }
-  });
+  }, 30_000); // loads the three routes with everything they import
 });

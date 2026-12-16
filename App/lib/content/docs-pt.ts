@@ -187,7 +187,7 @@ const terms: Doc = {
   kicker: "Termos de uso",
   title: "Termos de uso",
   lead: "As regras para usar o Tadashi, em palavras simples. Ao usar o tadashi.app, você as aceita. Se você não concordar, por favor não use.",
-  updated: "Última atualização: 14 de dezembro de 2026",
+  updated: "Última atualização: 15 de dezembro de 2026",
   sections: [
     {
       id: "short",
@@ -273,7 +273,7 @@ const terms: Doc = {
         "Não há contas nem rastreadores de publicidade. O app guarda o seu idioma num cookie e algumas preferências no seu navegador.",
         "Contamos visitas e etapas, como \"uma verificação foi selada\", em totais por dia. Essas contagens não têm cookies, endereços de rede nem endereços de carteira.",
         "Para impedir abusos, o servidor usa o seu endereço de rede por alguns minutos para limitar o número de pedidos. As empresas que hospedam o app e conectam as carteiras recebem os dados técnicos que qualquer site recebe, como o seu endereço de rede.",
-        "O que guardamos são os recibos que você escolhe criar.",
+        "O que guardamos é o que você escolhe criar: os seus recibos e, se você pegar uma chave grátis da API, o endereço da carteira dona da chave e quantas chamadas ela faz.",
       ],
     },
     {
@@ -326,7 +326,7 @@ const developers: Doc = {
   kicker: "API",
   title: "A verificação, dentro do seu próprio produto",
   lead: "A verificação que o tadashi.app faz numa ação tokenizada, como dados: se uma carteira comum consegue comprar este token, o que o emissor pode fazer com ele e a distância entre o preço e o fechamento estimado. Para carteiras, bots, trackers e apps que mostram tokens de ações na Solana.",
-  cta: { href: ASK_KEY, label: "Pedir uma chave" },
+  cta: { href: "/developers#key", label: "Pegar uma chave grátis" },
   sections: [
     {
       id: "what",
@@ -449,9 +449,9 @@ const developers: Doc = {
       id: "key",
       title: "Como conseguir uma chave",
       body: [
-        "Escreva para nós e conte o que você está construindo e qual plano quer. Respondemos com uma chave de teste, para você testar primeiro. Por enquanto, as chaves são entregues manualmente.",
+        "Conecte a sua carteira abaixo e assine uma mensagem: a sua chave Trial aparece na hora. Por código, POST /api/v1/keys faz o mesmo com a assinatura de uma carteira, então um agente de IA com carteira pode pegar a dele.",
         "Um plano pago começa quando você paga por ele. A próxima seção explica como.",
-        "Uma chave é só sua. Mantenha-a em sigilo e avise se ela vazar: nós a desligamos e damos uma nova.",
+        "Uma chave é só sua. Mantenha-a em sigilo. Se você a perder ou ela vazar, troque-a aqui com a mesma carteira: a antiga deixa de funcionar.",
       ],
       link: { href: ASK_KEY, label: CONTACT_EMAIL },
     },

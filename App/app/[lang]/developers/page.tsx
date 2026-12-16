@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DocPage, docMetadata, loadDoc } from "@/components/doc-page";
+import { GetKey } from "@/components/get-key";
 import { TrackView } from "@/components/track";
 import { dict, isLang, type Lang } from "@/lib/i18n";
 
@@ -16,7 +17,7 @@ export default async function Page({ params }: Props) {
   return (
     <>
       <TrackView event="visit_api" />
-      <DocPage lang={lang} doc={loadDoc("developers", lang)} indexLabel={dict(lang).docIndex} />
+      <DocPage lang={lang} doc={loadDoc("developers", lang)} indexLabel={dict(lang).docIndex} slots={{ key: <GetKey copy={dict(lang).getKey} /> }} />
     </>
   );
 }

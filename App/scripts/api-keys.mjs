@@ -124,7 +124,7 @@ const commands = {
     const r = await byId(process.argv[3]);
     if (!process.argv.includes("--yes")) fail(`This removes ${r.id} (${r.name}) and its usage counters for good. Run it again with --yes.`);
     const counters = [...((await cmd(["KEYS", `tadashi:api:day:${r.id}:*`])) ?? []), ...((await cmd(["KEYS", `tadashi:api:month:${r.id}:*`])) ?? []), ...((await cmd(["KEYS", `tadashi:api:min:${r.id}:*`])) ?? [])];
-    await cmd(["DEL", r.redisKey, ...counters]);
+    await cmd(["DEL", r.redisKey, ...(r.wallet ? [`tadashi:apikeywallet:${r.wallet}`] : []), ...counters]);
     console.log(`Deleted ${r.id} (${r.name}) and ${counters.length} counter(s).`);
   },
 };

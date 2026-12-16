@@ -401,7 +401,7 @@ const terms: Record<"en" | "es", Doc> = {
     kicker: "Terms of use",
     title: "Terms of use",
     lead: "The rules for using Tadashi, in plain words. By using tadashi.app you accept them. If you don't agree, please don't use it.",
-    updated: "Last updated: 14 December 2026",
+    updated: "Last updated: 15 December 2026",
     sections: [
       {
         id: "short",
@@ -487,7 +487,7 @@ const terms: Record<"en" | "es", Doc> = {
           "There are no accounts and no advertising trackers. The app saves your language in a cookie and a few preferences in your browser.",
           "We count visits and steps, such as \"a check was sealed\", as daily totals. Those counts hold no cookies, no network addresses and no wallet addresses.",
           "To stop abuse, the server uses your network address for a few minutes to limit the number of requests. The companies that host the app and connect wallets receive the technical data any website receives, such as your network address.",
-          "What we keep is the receipts you choose to create.",
+          "What we keep is what you choose to create: your receipts and, if you take a free API key, the wallet address it belongs to and how many calls it makes.",
         ],
       },
       {
@@ -539,7 +539,7 @@ const terms: Record<"en" | "es", Doc> = {
     kicker: "Términos de uso",
     title: "Términos de uso",
     lead: "Las reglas para usar Tadashi, en palabras simples. Al usar tadashi.app las aceptas. Si no estás de acuerdo, por favor no la uses.",
-    updated: "Última actualización: 14 de diciembre de 2026",
+    updated: "Última actualización: 15 de diciembre de 2026",
     sections: [
       {
         id: "short",
@@ -625,7 +625,7 @@ const terms: Record<"en" | "es", Doc> = {
           "No hay cuentas ni rastreadores de publicidad. La app guarda tu idioma en una cookie y unas pocas preferencias en tu navegador.",
           "Contamos visitas y pasos, como \"se selló una revisión\", en totales por día. Esos conteos no llevan cookies, direcciones de red ni direcciones de wallet.",
           "Para frenar abusos, el servidor usa tu dirección de red durante unos minutos para limitar la cantidad de pedidos. Las empresas que alojan la app y conectan las wallets reciben los datos técnicos que recibe cualquier sitio web, como tu dirección de red.",
-          "Lo que guardamos son los recibos que tú decides crear.",
+          "Lo que guardamos es lo que tú decides crear: tus recibos y, si obtienes una clave gratis de la API, la dirección de la wallet a la que pertenece y cuántas llamadas hace.",
         ],
       },
       {
@@ -682,7 +682,7 @@ const developers: Record<"en" | "es", Doc> = {
     kicker: "API",
     title: "The check, inside your own product",
     lead: "The check tadashi.app runs on a tokenized stock, as data: can a normal wallet buy this token, what can its issuer do to it, and how far is its price from the estimated close. For wallets, bots, trackers and apps that show stock tokens on Solana.",
-    cta: { href: ASK_KEY, label: "Ask for a key" },
+    cta: { href: "/developers#key", label: "Get a free key" },
     sections: [
       {
         id: "what",
@@ -805,9 +805,9 @@ const developers: Record<"en" | "es", Doc> = {
         id: "key",
         title: "How to get a key",
         body: [
-          "Write to us and say what you are building and which plan you want. We answer with a trial key, so you can test first. Keys are given by hand for now.",
+          "Connect your wallet below and sign a message: your Trial key appears right away. From code, POST /api/v1/keys does the same with a wallet's signature, so an AI agent with a wallet can get its own.",
           "A paid plan starts when you pay for it. The next section says how.",
-          "A key is yours alone. Keep it private, and tell us if it leaks: we switch it off and give you a new one.",
+          "A key is yours alone. Keep it private. If you lose it or it leaks, replace it here with the same wallet: the old one stops working.",
         ],
         link: { href: ASK_KEY, label: CONTACT_EMAIL },
       },
@@ -849,7 +849,7 @@ const developers: Record<"en" | "es", Doc> = {
     kicker: "API",
     title: "La revisión, dentro de tu propio producto",
     lead: "La revisión que tadashi.app hace de una acción tokenizada, como datos: si una wallet normal puede comprar el token, qué puede hacerle su emisor y qué tan lejos está su precio del cierre estimado. Para wallets, bots, trackers y apps que muestran tokens de acciones en Solana.",
-    cta: { href: ASK_KEY, label: "Pedir una clave" },
+    cta: { href: "/developers#key", label: "Obtener una clave gratis" },
     sections: [
       {
         id: "what",
@@ -970,11 +970,11 @@ const developers: Record<"en" | "es", Doc> = {
       },
       {
         id: "key",
-        title: "Cómo pedir una clave",
+        title: "Cómo obtener una clave",
         body: [
-          "Escríbenos y cuéntanos qué estás construyendo y qué plan quieres. Te respondemos con una clave de prueba, para que pruebes primero. Por ahora las claves se entregan a mano.",
+          "Conecta tu wallet abajo y firma un mensaje: tu clave Trial aparece al momento. Desde código, POST /api/v1/keys hace lo mismo con la firma de una wallet, así que un agente de IA con wallet puede obtener la suya.",
           "Un plan de pago empieza cuando lo pagas. La siguiente sección dice cómo.",
-          "Una clave es solo tuya. Mantenla privada y avísanos si se filtra: la apagamos y te damos una nueva.",
+          "Una clave es solo tuya. Mantenla privada. Si la pierdes o se filtra, cámbiala aquí con la misma wallet: la anterior deja de funcionar.",
         ],
         link: { href: ASK_KEY, label: CONTACT_EMAIL },
       },

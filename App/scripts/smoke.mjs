@@ -215,7 +215,7 @@ async function verifyReceipt(id, label) {
 await section("The paid API (/api/v1)", async () => {
   const spec = await json("/api/v1/openapi.json");
   const paths = Object.keys(spec.data?.paths ?? {});
-  check(spec.status === 200 && paths.length === 9 && paths.includes("/api/v1/check"), "openapi.json", `${paths.length} routes`);
+  check(spec.status === 200 && paths.length === 10 && paths.includes("/api/v1/check"), "openapi.json", `${paths.length} routes`);
   for (const path of ["/api/v1/check?ticker=NVDA&amount=500", "/api/v1/tokens", "/api/v1/tokens/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", "/api/v1/wallet/CsVdJ8WH8Q9eHSTRpwtwN3TYApm24QnLKYUMNxJ3DaED", "/api/v1/usage", "/api/v1/changes", "/api/v1/webhook", "/api/v1/billing"]) {
     const r = await json(path);
     check(r.status === 401 && r.data?.error?.code === "unauthorized", `closed without a key: ${path.split("?")[0]}`, `HTTP ${r.status}`);

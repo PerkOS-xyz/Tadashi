@@ -3,15 +3,13 @@ import "server-only";
 // the server checks the signature and sets a cookie for 7 days. Without it, Aun's routes answer 401, so ElevenLabs and
 // Claude are never spent on anonymous calls.
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { ed25519 } from "@noble/curves/ed25519.js";
-import { PublicKey } from "@solana/web3.js";
 import { isSolanaAddress } from "@/lib/holdings";
 import { kv } from "@/lib/stores/redis";
 import { signInMessage } from "@/lib/aun/sign-in-message";
+import { verifyWalletMessage } from "@/lib/wallet-message";
 
 export const COOKIE = "aun_s";
 export const SESSION_S = 7 * 86_400;
-const SIGNED_WITHIN_MS = 5 * 60_000;
 
 const secret = () => {
   const base = process.env.AUN_SESSION_SECRET || process.env.CRON_SECRET;
@@ -21,19 +19,8 @@ const mac = (key: Buffer, body: string) => createHmac("sha256", key).update(body
 
 
 /** Checks a signed sign-in message: right wallet, recent, valid ed25519 signature. */
-export function verifySignIn(address: string, message: string, signatureB64: string, now = Date.now()): boolean {
-  if (!isSolanaAddress(address)) return false;
-  const time = /\nTime: (.+)$/.exec(message)?.[1];
-  if (!time || message !== signInMessage(address, time)) return false;
-  const at = Date.parse(time);
-  if (!Number.isFinite(at) || Math.abs(now - at) > SIGNED_WITHIN_MS) return false;
-  try {
-    const sig = Uint8Array.from(Buffer.from(signatureB64, "base64"));
-    return sig.length === 64 && ed25519.verify(sig, new TextEncoder().encode(message), new PublicKey(address).toBytes());
-  } catch {
-    return false;
-  }
-}
+export const verifySignIn = (address: string, message: string, signatureB64: string, now = Date.now()): boolean =>
+  verifyWalletMessage(address, message, signatureB64, (time) => signInMessage(address, time), now);
 
 /** The cookie value for a signed-in wallet, or null when the server has no secret to sign it with. */
 export function sessionValue(address: string, now = Date.now()): string | null {

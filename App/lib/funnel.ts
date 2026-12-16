@@ -25,6 +25,7 @@ export const FUNNEL_EVENTS = [
   "alerts_started",
   "aun_asked",
   "aun_signed_in",
+  "api_key_taken",
 ] as const;
 
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];

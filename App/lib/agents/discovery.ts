@@ -113,7 +113,7 @@ export function serverCard() {
     authentication: {
       required: true,
       schemes: ["bearer"],
-      description: `Send a Tadashi API key as 'Authorization: Bearer tds_…' (the same key as the REST API). Plans: Trial free (${PLANS.trial.perMonth} calls a month), Starter $${PLANS.starter.priceUsd} and Pro $${PLANS.pro.priceUsd} a month. Keys at ${ORIGIN}/en/developers.`,
+      description: `Send a Tadashi API key as 'Authorization: Bearer tds_…' (the same key as the REST API). Plans: Trial free (${PLANS.trial.perMonth} calls a month), Starter $${PLANS.starter.priceUsd} and Pro $${PLANS.pro.priceUsd} a month. Free key at ${ORIGIN}/en/developers#key, or POST ${ORIGIN}/api/v1/keys with a wallet signature.`,
     },
     tools: MCP_TOOLS.map(({ name, title, description }) => ({ name, title, description })),
   };
@@ -134,7 +134,7 @@ ${DESCRIPTION}
 - **MCP** (Streamable HTTP): \`${ORIGIN}${MCP_PATH}\`. Tools: ${MCP_TOOLS.map((t) => `\`${t.name}\``).join(", ")}.
 - **REST**: OpenAPI at \`${ORIGIN}/api/v1/openapi.json\`, docs at ${ORIGIN}/en/developers.
 
-Both need a Tadashi API key: \`Authorization: Bearer tds_…\`. Trial is free (${PLANS.trial.perMonth} calls a month); Starter $${PLANS.starter.priceUsd} and Pro $${PLANS.pro.priceUsd} a month.
+Both need a Tadashi API key: \`Authorization: Bearer tds_…\`. An agent with a Solana wallet can get a free one by itself: sign the message described under \`POST /api/v1/keys\` in the OpenAPI spec. People get theirs at ${ORIGIN}/en/developers#key. Ask the person before using their wallet to sign. Trial is free (${PLANS.trial.perMonth} calls a month); Starter $${PLANS.starter.priceUsd} and Pro $${PLANS.pro.priceUsd} a month.
 
 ## Typical calls
 1. "Can I buy Nvidia on Solana with $500?" → \`check_stock\` { "ticker": "NVDA", "amount": 500 } (REST: \`GET /api/v1/check?ticker=NVDA&amount=500\`). Read \`answer.verdict\`, then \`answer.canBuy\`, \`answer.issuerCan\`, \`answer.price\`.

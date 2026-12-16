@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { docHref, getDoc, type Doc, type DocLink, type DocSlug } from "@/lib/content/docs";
 import { tadashiFee } from "@/lib/fees";
 import { feePct, type Lang } from "@/lib/i18n";
@@ -28,8 +29,8 @@ function DocAnchor({ lang, link, className }: { lang: Lang; link: DocLink; class
   return <Link href={href} className={className}>{link.label} <span aria-hidden>→</span></Link>;
 }
 
-/** A long-form page: a numbered index on the side, then the sections. Used by How it works, Contact, Terms and the API page. */
-export function DocPage({ lang, doc, indexLabel }: { lang: Lang; doc: Doc; indexLabel: string }) {
+/** A long-form page: a numbered index on the side, then the sections. Used by How it works, Contact, Terms and the API page. `slots` adds something live after the text of a section, by its id. */
+export function DocPage({ lang, doc, indexLabel, slots }: { lang: Lang; doc: Doc; indexLabel: string; slots?: Record<string, ReactNode> }) {
   return (
     <main className="pb-12">
       <header className="relative mt-10 max-w-3xl sm:mt-16">
@@ -68,6 +69,7 @@ export function DocPage({ lang, doc, indexLabel }: { lang: Lang; doc: Doc; index
               {s.body?.map((p) => (
                 <p key={p} className="mt-4 leading-relaxed text-paper/90">{p}</p>
               ))}
+              {slots?.[s.id]}
               {s.quote && (
                 <blockquote className="mt-5 rounded-xl border border-line bg-panel/60 px-5 py-4 font-display text-lg leading-snug">
                   <span className="text-sol-green" aria-hidden>“</span>

@@ -4,7 +4,7 @@
 export interface Plan {
   id: PlanId;
   name: string;
-  /** USD per month. 0 is the trial key, given by hand to try the API. */
+  /** USD per month. 0 is the trial key, free for a wallet that signs for one. */
   priceUsd: number;
   /** Calls per calendar month (UTC). */
   perMonth: number;

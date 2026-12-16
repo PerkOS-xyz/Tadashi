@@ -11,7 +11,7 @@ export type ApiErrorCode =
   | "unauthorized" | "key-disabled" | "rate-limited" | "quota-exceeded" | "invalid-request" | "not-covered" | "not-found" | "busy" | "upstream-unavailable" | "not-configured" | "payments-off";
 
 const MESSAGES: Record<ApiErrorCode, string> = {
-  "unauthorized": "Send your key as 'Authorization: Bearer tds_…'. Keys are given at https://www.tadashi.app/en/developers",
+  "unauthorized": "Send your key as 'Authorization: Bearer tds_…'. Get a free one at https://www.tadashi.app/en/developers#key",
   "key-disabled": "This key has been switched off. Write to contact@perkos.xyz.",
   "rate-limited": "Too many calls this minute for your plan. Wait and try again.",
   "quota-exceeded": "Your plan's calls for this month are used up.",
