@@ -43,6 +43,17 @@ describe("what agents read to find Tadashi", () => {
   });
 });
 
+describe("robots.txt", () => {
+  it("lets AI search and answer but not train, and still points to the sitemap and the agent files", async () => {
+    const { GET } = await import("@/app/robots.txt/route");
+    const txt = await GET().text();
+    expect(txt).toContain("Content-Signal: search=yes, ai-input=yes, ai-train=no");
+    expect(txt).toMatch(/^Disallow: \/api\/$/m);
+    expect(txt).toMatch(/^Allow: \/api\/mcp$/m);
+    expect(txt).toContain("Sitemap: https://www.tadashi.app/sitemap.xml");
+  });
+});
+
 describe("WebMCP", () => {
   it("registers its read-only tools as the page loads, and does nothing in browsers without the API", async () => {
     const { WEB_MCP_SCRIPT } = await import("@/lib/agents/web-mcp");
