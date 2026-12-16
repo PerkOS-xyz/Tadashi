@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { encode, H_REQUIRED, H_RESPONSE, H_SIGNATURE, MCP_PAYMENT, MCP_PAYMENT_RESPONSE, type PaymentRequired } from "@/lib/x402/protocol";
+import { toolEntry } from "@/lib/x402/catalog";
 import { DESCRIPTION, MCP_PROTOCOL, MCP_TOOLS, ORIGIN, SERVER_VERSION } from "@/lib/agents/discovery";
 import { GET as v1Changes } from "@/app/api/v1/changes/route";
 import { GET as v1Check } from "@/app/api/v1/check/route";
@@ -71,7 +72,8 @@ async function callTool(name: string, args: Record<string, unknown>, c: Caller) 
   // No key and not paid (or not paid well): what it costs, in both places the protocol's MCP transport asks for.
   if (r.status === 402 && r.required) {
     const pr = decode(r.required) as PaymentRequired;
-    const required = { ...pr, resource: { ...pr.resource, url: `mcp://tool/${name}` } };
+    const listed = toolEntry(name);
+    const required = { ...pr, resource: { ...pr.resource, url: `mcp://tool/${name}`, ...(listed ? { description: listed.description } : {}) }, ...(listed ? { extensions: listed.extensions } : {}) };
     return { isError: true, structuredContent: required, content: [{ type: "text", text: JSON.stringify(required) }], ...(r.settled ? { _meta: { [MCP_PAYMENT_RESPONSE]: decode(r.settled) } } : {}) };
   }
   const isError = r.status >= 400;

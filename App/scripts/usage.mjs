@@ -18,7 +18,7 @@ const hash = async (key) => {
   return Object.fromEntries(pairs.map(([k, v]) => [k, Number(v)]));
 };
 const n = (x) => (x ?? 0).toLocaleString("en-US");
-const SERVICES = ["coingecko", "claude", "elevenlabs", "jupiter", "geckoterminal", "solana", "x402"];
+const SERVICES = ["coingecko", "claude", "elevenlabs", "jupiter", "geckoterminal", "solana", "x402", "door"];
 const UNIT = { coingecko: (u) => `${n(u)} credits`, claude: (u) => `$${((u ?? 0) / 1e6).toFixed(4)}`, elevenlabs: (u) => `${n(u)} characters` };
 const now = new Date();
 const day = (back = 0) => new Date(now.getTime() - back * 86_400_000).toISOString().slice(0, 10);

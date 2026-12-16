@@ -22,8 +22,8 @@ export interface Requirements {
   /** feePayer: the facilitator's account, which pays the network's fee and signs last. */
   extra: { feePayer: string };
 }
-export interface Resource { url: string; description: string; mimeType: string; serviceName: string }
-export interface PaymentRequired { x402Version: 2; error: string; resource: Resource; accepts: Requirements[] }
+export interface Resource { url: string; description: string; mimeType: string; serviceName: string; tags?: string[]; iconUrl?: string }
+export interface PaymentRequired { x402Version: 2; error: string; resource: Resource; accepts: Requirements[]; extensions?: Record<string, unknown> }
 export interface PaymentPayload { x402Version: 2; accepted: Requirements; payload: { transaction: string }; [k: string]: unknown }
 export interface Settlement { success: boolean; transaction: string; network: string; payer?: string; errorReason?: string }
 

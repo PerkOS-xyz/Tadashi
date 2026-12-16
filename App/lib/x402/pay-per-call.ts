@@ -9,6 +9,7 @@ import { USDC_MAINNET } from "@/lib/api/pay";
 import { ration, within } from "@/lib/rate";
 import { shared } from "@/lib/shared-cache";
 import { kv } from "@/lib/stores/redis";
+import { catalogEntry, SERVICE } from "@/lib/x402/catalog";
 import { httpFacilitator, type Facilitator } from "@/lib/x402/facilitator";
 import { encode, H_REQUIRED, H_RESPONSE, H_SIGNATURE, messageHash, parsePayment, sameTerms, SOLANA_DEVNET, SOLANA_MAINNET, type PaymentRequired, type Requirements, type Settlement } from "@/lib/x402/protocol";
 import { PRICE_USD } from "@/lib/x402/price";
@@ -42,11 +43,13 @@ const NO_STORE = { "cache-control": "no-store" };
 
 export function paymentRequired(req: Request, r: Requirements, error: string): PaymentRequired {
   const u = new URL(req.url);
+  const listed = catalogEntry(u.pathname);
   return {
     x402Version: 2,
     error,
-    resource: { url: `${ORIGIN}${u.pathname}${u.search}`, description: "Tadashi: a check on tokenized stocks on Solana, read from the chain and Jupiter.", mimeType: "application/json", serviceName: "Tadashi" },
+    resource: { url: `${ORIGIN}${u.pathname}${u.search}`, description: listed?.description ?? "Tadashi: a check on tokenized stocks on Solana, read from the chain and Jupiter.", mimeType: "application/json", ...SERVICE },
     accepts: [r],
+    ...(listed ? { extensions: listed.extensions } : {}),
   };
 }
 

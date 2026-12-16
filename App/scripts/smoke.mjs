@@ -23,8 +23,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 
+// A browser's name, new on each run: the day's free pages (lib/door.ts) are counted per browser. The data routes answer
+// Tadashi's own pages, so it also says what a browser says on them.
+const BROWSER = { "user-agent": `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Check/${Date.now()}`, "sec-fetch-site": "same-origin" };
 async function get(path, init) {
-  const res = await fetch(BASE + path, { redirect: "manual", ...init });
+  const res = await fetch(BASE + path, { redirect: "manual", ...init, headers: { ...BROWSER, ...init?.headers } });
   const type = res.headers.get("content-type") ?? "";
   const body = type.startsWith("image/") ? Buffer.from(await res.arrayBuffer()) : await res.text();
   return { status: res.status, type, body, headers: res.headers };
@@ -141,6 +144,13 @@ await section("APIs", async () => {
   check(stock.data?.reference?.priceUsd > 0 && stock.data?.solanaVersions?.length >= 3, "the stock API returns tokens and the estimated close", `close $${stock.data?.reference?.priceUsd?.toFixed(2)}`);
   const market = await json("/api/market");
   check(market.data?.rows?.length === 10 && ["open", "closed"].includes(market.data?.market?.status), "the market board", market.data?.market?.status);
+  for (const [path, status, to] of [["/api/market", 307, "/api/v1/tokens"], ["/api/tokens", 307, "/api/v1/tokens"], ["/api/stock/nvidia", 307, "/api/v1/check"], ["/api/series?ticker=NVDA&range=1d", 403, ""], ["/api/flow", 403, ""]]) {
+    const r = await fetch(BASE + path, { redirect: "manual", headers: { "user-agent": "node" } });
+    check(r.status === status && (r.headers.get("location") ?? "").includes(to), `${path} sends a program to the API`, `HTTP ${r.status} ${r.headers.get("location") ?? ""}`);
+  }
+  const terms = await fetch(`${BASE}/api/v1/check?ticker=NVDA&amount=500`);
+  const offer = terms.headers.get("payment-required") ? JSON.parse(Buffer.from(terms.headers.get("payment-required"), "base64").toString()) : null;
+  check(terms.status === 402 && offer?.extensions?.bazaar?.info?.input?.type === "http", "the 402 describes the call for the x402 catalogs");
   const hold = await json("/api/holdings?owner=6jZ5cZtcPkCyUea1A9dgtKSLxKTi9rokpEweaufYzADW");
   check(hold.status === 200 && Array.isArray(hold.data?.holdings), "holdings of a public address", `HTTP ${hold.status} ${hold.status === 200 ? "" : String(hold.body).slice(0, 120)}`);
   // A public wallet that held stock tokens on 14 Dec 2026. If it sold them, this is a warning, not a failure.

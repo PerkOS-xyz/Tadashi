@@ -1,6 +1,7 @@
 import { cachedApiCheck, renderCheck } from "@/lib/api/check";
 import { ApiError, withApiKey } from "@/lib/api/gate";
 import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
+import { callParams } from "@/lib/free-pages";
 import { isLang } from "@/lib/i18n";
 
 /**
@@ -9,7 +10,7 @@ import { isLang } from "@/lib/i18n";
  */
 export async function GET(req: Request) {
   return withApiKey(req, async ({ now }) => {
-    const q = new URL(req.url).searchParams;
+    const q = callParams(req);
     const ticker = (q.get("ticker") ?? "").trim();
     if (!/^[A-Za-z0-9.]{1,10}$/.test(ticker)) throw new ApiError("invalid-request", "Pass the stock as ?ticker=NVDA.");
     const rawAmount = q.get("amount");

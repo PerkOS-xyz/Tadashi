@@ -272,7 +272,7 @@ const terms: Doc = {
       body: [
         "Não há contas nem rastreadores de publicidade. O app guarda o seu idioma num cookie e algumas preferências no seu navegador.",
         "Contamos visitas e etapas, como \"uma verificação foi selada\", em totais por dia. Essas contagens não têm cookies, endereços de rede nem endereços de carteira.",
-        "Para impedir abusos, o servidor usa o seu endereço de rede por alguns minutos para limitar o número de pedidos. As empresas que hospedam o app e conectam as carteiras recebem os dados técnicos que qualquer site recebe, como o seu endereço de rede.",
+        "Para impedir abusos, o servidor usa o seu endereço de rede para limitar o número de pedidos. Ele guarda apenas um código feito a partir dele, por um dia no máximo. Se muitas páginas forem abertas da sua conexão e você tocar em Continuar, um cookie com um número aleatório lembra disso por um dia. As empresas que hospedam o app e conectam as carteiras recebem os dados técnicos que qualquer site recebe, como o seu endereço de rede.",
         "O que guardamos é o que você escolhe criar: os seus recibos e, se você pegar uma chave grátis da API, o endereço da carteira dona da chave e quantas chamadas ela faz.",
       ],
     },
@@ -479,6 +479,17 @@ const developers: Doc = {
       ],
       code: CODE_X402,
       note: "Funciona para verificações, tokens, carteiras e mudanças, e para as ferramentas do servidor MCP. Se o Tadashi não puder responder, nada é cobrado. Se a conexão cair, a mesma requisição com o mesmo pagamento recebe a mesma resposta por 10 minutos, sem pagar de novo.",
+    },
+    {
+      id: "pages",
+      title: "Programas que leem as páginas",
+      body: ["Ler as páginas é grátis, também para programas, até {free.program} páginas por dia. Depois, a página responde 402 com o preço da mesma verificação em forma de dados."],
+      list: [
+        "Pague {call.price} no próprio endereço da página com x402 e receba o que a API responde, lido naquele momento.",
+        "Envie a sua chave da API para esse mesmo endereço e conta como uma chamada do seu plano.",
+        "Ou espere: as páginas grátis recomeçam todos os dias às 00:00 UTC. Ninguém fica bloqueado para sempre.",
+      ],
+      note: "Pessoas, buscadores e assistentes de IA que apontam para a página não pagam. Esta documentação é sempre grátis. Uma pessoa numa conexão muito usada pode ver um botão Continuar uma vez por dia.",
     },
     {
       id: "not",

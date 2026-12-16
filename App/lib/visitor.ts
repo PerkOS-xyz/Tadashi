@@ -1,10 +1,11 @@
 import "server-only";
 // Who is opening a page: a person, or a program that opens it again and again. A person gets prices read now. A
 // repeated or automatic visit gets the same page from the saved copy (lib/shared-cache.ts, "saved"), with the time it
-// was read. Nobody is turned away, and opening a page many times stops costing calls. Programs that need fresh data
-// have the API, with a key or paying per call (lib/x402).
+// was read, so opening a page many times stops costing calls. How many pages a day are free is lib/door.ts; programs that
+// need fresh data have the API, with a key or paying per call (lib/x402).
 import { headers } from "next/headers";
 import { cache } from "react";
+import { visitorKind } from "@/lib/access/door";
 import { clientKey, visitorHash } from "@/lib/rate";
 import type { Pace } from "@/lib/shared-cache";
 import { kv, redisConfigured } from "@/lib/stores/redis";
@@ -15,10 +16,8 @@ const WINDOW_SECONDS = 600;
 /** How long it stays that way after the last time it went over. */
 const STAYS_SECONDS = 3600;
 
-const PROGRAM = /bot\b|bot\/|crawl|spider|slurp|scan|monitor|sitewatch|uptime|headless|phantomjs|puppeteer|playwright|selenium|curl|wget|python|httpx|aiohttp|scrapy|okhttp|go-http|java\/|axios|node|undici|libwww|ruby|perl|postman|insomnia|rize-catches/i;
-
-/** A client that says it is a program, or doesn't say what it is. */
-export const saysProgram = (userAgent: string | null) => !userAgent || userAgent.length < 20 || PROGRAM.test(userAgent);
+/** A client that says it is a program (a search engine too), or doesn't say what it is. */
+export const saysProgram = (userAgent: string | null) => visitorKind(userAgent) !== "person";
 
 /** Counts this page view and says how to serve it. If the count can't be kept, the visit is served as a person's. */
 export async function paceOf(h: Headers): Promise<Pace> {

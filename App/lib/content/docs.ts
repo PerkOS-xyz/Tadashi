@@ -7,6 +7,7 @@ import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 import { JA_DOCS } from "@/lib/content/docs-ja";
 import { PT_DOCS } from "@/lib/content/docs-pt";
 import { SAMPLE_RECEIPT, TRY_IT, CODE_FIRST, CODE_CHECK, CODE_TOKENS, CODE_WALLET, CODE_CHANGES, CODE_WEBHOOK, CODE_USAGE, CODE_PAY, CODE_X402, CODE_ERROR, ASK_KEY, OPENAPI_URL, CONTACT_EMAIL } from "@/lib/content/doc-constants";
+import { FREE_PAGES } from "@/lib/free-pages";
 import { PRICE_USD } from "@/lib/x402/price";
 
 export interface DocLink { href: string; label: string }
@@ -487,7 +488,7 @@ const terms: Record<"en" | "es", Doc> = {
         body: [
           "There are no accounts and no advertising trackers. The app saves your language in a cookie and a few preferences in your browser.",
           "We count visits and steps, such as \"a check was sealed\", as daily totals. Those counts hold no cookies, no network addresses and no wallet addresses.",
-          "To stop abuse, the server uses your network address for a few minutes to limit the number of requests. The companies that host the app and connect wallets receive the technical data any website receives, such as your network address.",
+          "To stop abuse, the server uses your network address to limit the number of requests. It keeps only a code made from it, for a day at most. If many pages are opened from your connection and you press Continue, a cookie with a random number remembers it for a day. The companies that host the app and connect wallets receive the technical data any website receives, such as your network address.",
           "What we keep is what you choose to create: your receipts and, if you take a free API key, the wallet address it belongs to and how many calls it makes.",
         ],
       },
@@ -625,7 +626,7 @@ const terms: Record<"en" | "es", Doc> = {
         body: [
           "No hay cuentas ni rastreadores de publicidad. La app guarda tu idioma en una cookie y unas pocas preferencias en tu navegador.",
           "Contamos visitas y pasos, como \"se selló una revisión\", en totales por día. Esos conteos no llevan cookies, direcciones de red ni direcciones de wallet.",
-          "Para frenar abusos, el servidor usa tu dirección de red durante unos minutos para limitar la cantidad de pedidos. Las empresas que alojan la app y conectan las wallets reciben los datos técnicos que recibe cualquier sitio web, como tu dirección de red.",
+          "Para frenar abusos, el servidor usa tu dirección de red para limitar la cantidad de pedidos. Solo guarda un código hecho a partir de ella, un día como máximo. Si se abren muchas páginas desde tu conexión y tocas Continuar, una cookie con un número al azar lo recuerda por un día. Las empresas que alojan la app y conectan las wallets reciben los datos técnicos que recibe cualquier sitio web, como tu dirección de red.",
           "Lo que guardamos es lo que tú decides crear: tus recibos y, si obtienes una clave gratis de la API, la dirección de la wallet a la que pertenece y cuántas llamadas hace.",
         ],
       },
@@ -838,6 +839,17 @@ const developers: Record<"en" | "es", Doc> = {
         note: "It works for checks, tokens, wallets and changes, and for the tools of the MCP server. If Tadashi can't answer, nothing is charged. If the connection drops, the same request with the same payment gets the same answer for 10 minutes, without paying again.",
       },
       {
+        id: "pages",
+        title: "Programs that read the pages",
+        body: ["The pages are free to read, for programs too, up to {free.program} pages a day. After that the page answers 402 with the price of the same check as data."],
+        list: [
+          "Pay {call.price} at the page's own address with x402 and you get what the API answers, read at that moment.",
+          "Send your API key to the same address and it counts as one call of your plan.",
+          "Or wait: the free pages start again every day at 00:00 UTC. Nobody is blocked for good.",
+        ],
+        note: "People, search engines and AI assistants that link to the page don't pay. This documentation is always free. A person on a very busy connection may see a Continue button once a day.",
+      },
+      {
         id: "not",
         title: "What the API is not",
         list: [
@@ -1018,6 +1030,17 @@ const developers: Record<"en" | "es", Doc> = {
         note: "Sirve para revisiones, tokens, wallets y cambios, y para las herramientas del servidor MCP. Si Tadashi no puede responder, no se cobra nada. Si se corta la conexión, la misma petición con el mismo pago recibe la misma respuesta durante 10 minutos, sin pagar otra vez.",
       },
       {
+        id: "pages",
+        title: "Programas que leen las páginas",
+        body: ["Leer las páginas es gratis, también para programas, hasta {free.program} páginas al día. Después, la página responde 402 con el precio de la misma revisión en forma de datos."],
+        list: [
+          "Paga {call.price} en la misma dirección de la página con x402 y recibes lo que responde la API, leído en ese momento.",
+          "Envía tu clave de la API a esa misma dirección y cuenta como una llamada de tu plan.",
+          "O espera: las páginas gratis empiezan de nuevo cada día a las 00:00 UTC. Nadie queda bloqueado para siempre.",
+        ],
+        note: "Las personas, los buscadores y los asistentes de IA que enlazan a la página no pagan. Esta documentación siempre es gratis. Una persona en una conexión con mucho uso puede ver un botón de Continuar una vez al día.",
+      },
+      {
         id: "not",
         title: "Lo que la API no es",
         list: [
@@ -1059,6 +1082,7 @@ const FACTS: [string, string][] = [
     [`{${id}.minute}`, String(PLANS[id].perMinute)],
   ]),
   ["{call.price}", `$${PRICE_USD}`],
+  ["{free.program}", String(FREE_PAGES.program)],
   ["{stocks}", String(SOLANA_STOCKS.length)],
   ["{tokens}", String(SOLANA_STOCKS.reduce((n, s) => n + s.versions.length, 0))],
 ];

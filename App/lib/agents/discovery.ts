@@ -3,6 +3,7 @@
 // /.well-known/ (app/api/well-known). No secrets, nothing per user.
 import { createHash } from "node:crypto";
 import { PLANS } from "@/lib/api/plans";
+import { FREE_PAGES } from "@/lib/free-pages";
 import { PRICE_USD } from "@/lib/x402/price";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
@@ -148,7 +149,7 @@ Both take a Tadashi API key: \`Authorization: Bearer tds_…\`. An agent with a 
 - Tadashi reads and explains; it never buys, sells or signs. Buying happens in the person's own wallet.
 - Buying through Tadashi isn't offered in some countries (including the US, the UK, Canada and Australia); the checks are information.
 
-Human pages: ${ORIGIN}/en (also /es, /pt, /ja). Each stock: ${ORIGIN}/en/s/NVDA?amount=500. Pages answer in Markdown when asked with \`Accept: text/markdown\`.
+Human pages: ${ORIGIN}/en (also /es, /pt, /ja). Each stock: ${ORIGIN}/en/s/NVDA?amount=500. Pages answer in Markdown when asked with \`Accept: text/markdown\`. A program reads ${FREE_PAGES.program} pages a day for free; after that a page answers 402 with the price (or takes the API key), until 00:00 UTC.
 `;
 }
 

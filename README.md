@@ -270,6 +270,23 @@ The page is free and open, so a program can open it thousands of times a day. Th
 
 Only a salted hash of an address is kept, and only while its window lasts. Programs that need fresh data have the API.
 
+### Programs that read the pages
+
+Nobody is blocked, and nobody reads without end for free. `App/proxy.ts` asks the door (`App/lib/door.ts`) before a page with data is rendered:
+
+| Who | Free each day (UTC) | After that |
+|---|---|---|
+| A program | 100 pages | `402` with the x402 price. Paying at the page's own address, or sending an API key, gets what the API answers for that page |
+| A person | 300 per browser | A page with one button. Pressing it gives a signed pass for another 300 |
+| A search engine or an AI assistant that links back | 2,000 per address | `429` until tomorrow, never a price |
+
+- The documentation is always free: it is where a program learns how to pay. Links the browser prepares in advance are not counted.
+- A person never waits for the count. If it can't be kept, the page is served.
+- What a visitor says it is can be false, so browsers have a limit too, and so does each connection (3,000) whatever names it uses.
+- The routes behind the pages (`/api/market`, `/api/tokens`, `/api/stock/{rwaId}`, `/api/series`, `/api/flow`) answer Tadashi's pages only. Anyone else is sent to the API (`App/lib/access/own-pages.ts`).
+- Each `402` of the API and the MCP server describes the call with x402's `bazaar` extension (`App/lib/x402/catalog.ts`), which is how the catalogs of paid services list it after a payment.
+- The counting (`App/lib/access/door.ts`, `App/lib/access/pass.ts`) has no imports from the app, so other PerkOS products use the same files.
+
 ## How CoinGecko API is used
 
 CoinGecko is where Tadashi learns which tokens exist for each stock and what they trade at. Every block that shows this data says "Data by CoinGecko API".
@@ -373,7 +390,7 @@ Without the optional ones, the check still works; saving receipts and connecting
 
 | Route | What it returns |
 |---|---|
-| `GET /api/stock/{rwaId}` | Solana tokens of a stock and the close reference (e.g. `/api/stock/nvidia`) |
+| `GET /api/stock/{rwaId}` | Solana tokens of a stock and the close reference (e.g. `/api/stock/nvidia`), for Tadashi's own pages; programs are sent to `/api/v1/check` |
 | `GET /api/holdings?owner=<address>` | Stock tokens a wallet holds, valued, with what each issuer can do, plus its USDC |
 | `POST /api/receipts` | `{ ticker, amount, trade? }` → a stored, hashed, anchored receipt. With a partner key (`x-tadashi-key`) it also returns a short summary, used by the X bot; free text is understood in English, Spanish, Portuguese and Japanese, and a wallet address in it returns that wallet's state (same summary shape, no receipt) with a link to the dashboard on that wallet |
 | `POST /api/buy/execute` | Sends a swap your wallet has signed through Jupiter |
