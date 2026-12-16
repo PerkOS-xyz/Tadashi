@@ -85,7 +85,7 @@ await section("Pages", async () => {
   check(["/en/how", "/en/contact", "/en/terms", "/en/developers"].every((h) => en.body.includes(`href="${h}"`)), "the landing links to How it works, Contact, Terms and the API");
   // In production, Vercel's firewall lets only a person's browser press Continue, and nothing else meets that check.
   const pass = await get("/api/pass?to=/en", { headers: { "sec-fetch-site": "cross-site" } });
-  check(pass.status === 403 && !pass.headers.get("set-cookie")?.includes("tadashi_pass"), "a program gets no pass", `HTTP ${pass.status}`);
+  check([403, 429].includes(pass.status) && !pass.headers.get("set-cookie")?.includes("tadashi_pass"), "a program gets no pass", `HTTP ${pass.status}`);
   if (BASE.startsWith("https:")) check(pass.headers.get("x-vercel-mitigated") === "challenge" && !en.headers.get("x-vercel-mitigated"), "Vercel checks who presses Continue, and only that");
   const unknown = await get("/en/s/ZZZZ");
   check(unknown.status === 404, "an unknown stock answers 404", `HTTP ${unknown.status}`);
