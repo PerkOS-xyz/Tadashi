@@ -102,7 +102,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
               <p className="text-xs uppercase tracking-wider text-mute">{t.footerDataTitle}</p>
               <ul className="mt-3 space-y-2 text-mute">
                 <li>CoinGecko · {t.footerDataPrices}</li>
-                <li>Jupiter · {t.footerDataQuotes}</li>
+                <li>Powered by Jupiter · {t.footerDataQuotes}</li>
                 <li>Solana · {t.footerDataChain}</li>
               </ul>
             </div>
