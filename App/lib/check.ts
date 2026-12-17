@@ -1,6 +1,5 @@
 import "server-only";
 // The check: for a USD amount, what each Solana version really costs per share, all-in.
-import { coingecko } from "@/lib/adapters/coingecko";
 import { jupiterQuotes } from "@/lib/adapters/jupiter";
 import { compareOnce, controlsOnce } from "@/lib/compare";
 import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/core/inputs";
@@ -29,26 +28,18 @@ export async function getCheck(ticker: string, amountUsd: number, now: Date, pac
   const ref = compare.reference?.priceUsd ?? null;
   const rows = await Promise.all(
     compare.versions.map(async (v) => {
-      const [quote, controls, spark] = await Promise.all([
+      const [quote, controls] = await Promise.all([
         jupiterQuotes.quoteUsdc(v.mint as string, amountUsd, pace).catch(
           (): SwapQuote => ({ mint: v.mint as string, amountUsd, available: false, shares: null, costPerShareUsd: null, priceImpactPct: null, route: [], reason: "error" }),
         ),
         controlsOnce(v.mint as string).catch(() => null),
-        coingecko
-          .tokenHistory(v.coinId, 1)
-          .then((pts) => {
-            if (pts.length <= 48) return pts;
-            const step = (pts.length - 1) / 47;
-            return Array.from({ length: 48 }, (_, i) => pts[Math.round(i * step)]);
-          })
-          .catch(() => [] as [number, number][]),
       ]);
       // A quote isn't enough: if new holders start frozen or transfers are paused, a normal wallet can't receive it.
       const blocked = controls?.frozenByDefault ? "issuer-approval" : controls?.paused ? "paused" : null;
       // And if the token's rules could not be read right now, we don't know: it is never counted as "can be bought".
       const unread = controls === null;
       const q = blocked || unread ? { ...quote, available: false } : quote;
-      return { ...v, quote: q, controls, blocked, unread, spark, costGapPct: ref && q.available && q.costPerShareUsd ? (q.costPerShareUsd / ref - 1) * 100 : null };
+      return { ...v, quote: q, controls, blocked, unread, costGapPct: ref && q.available && q.costPerShareUsd ? (q.costPerShareUsd / ref - 1) * 100 : null };
     }),
   );
   const buyable = rows.filter((r) => r.quote.available && r.quote.costPerShareUsd);

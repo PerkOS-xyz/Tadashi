@@ -1,7 +1,7 @@
 import "server-only";
 // Builds a StockSnapshot from any TokenizedStockSource.
 import { cacheLife } from "next/cache";
-import { jupiter } from "@/lib/adapters/jupiter";
+import { coveredVolumes, jupiter } from "@/lib/adapters/jupiter";
 import { ownClose } from "@/lib/api/check";
 import type { CloseReference, StockSnapshot, TokenizedStockSource } from "@/lib/core/types";
 import type { RegistryStock } from "@/lib/registry/solana-versions";
@@ -45,13 +45,14 @@ async function closeReference(sourceName: string, rwaId: string, closeUnix: numb
 /**
  * The same snapshot without CoinGecko: Tadashi's registry, Jupiter's prices and Tadashi's own close sample.
  * Used when CoinGecko can't answer (an outage, or a key that ran out), so a check never depends on one data provider.
- * No 24-hour volume here: a token counts as tradable when Jupiter sees enough liquidity for it.
+ * The 24-hour volume is Jupiter's too, or empty if it doesn't answer. A token counts as tradable by its liquidity.
  */
 export async function ownSnapshot(stock: RegistryStock, now: Date): Promise<StockSnapshot> {
   // Without listed prices (Jupiter's price API rate-limited too), the snapshot still stands: the check's own quotes
   // are what say whether and at what cost a token can be bought.
-  const [prices, close] = await Promise.all([
+  const [prices, volumes, close] = await Promise.all([
     jupiter.prices(stock.versions.map((v) => v.mint)).catch(() => new Map<string, { usdPrice?: number; liquidityUsd?: number }>()),
+    coveredVolumes().catch(() => ({}) as Record<string, number>),
     ownClose(stock.ticker, now).catch(() => null),
   ]);
   const { status } = marketState(now);
@@ -68,12 +69,12 @@ export async function ownSnapshot(stock: RegistryStock, now: Date): Promise<Stoc
         issuer: v.issuer,
         mint: v.mint,
         priceUsd,
-        volume24hUsd: null,
-        tradable: (p?.liquidityUsd ?? 0) >= MIN_VOLUME_USD,
+        volume24hUsd: volumes[v.mint] ?? null,
+        tradable: priceUsd != null && (p?.liquidityUsd ?? 0) >= MIN_VOLUME_USD,
         gapPct: reference && priceUsd ? (priceUsd / reference.priceUsd - 1) * 100 : null,
       };
     })
-    .sort((a, b) => Number(b.tradable) - Number(a.tradable));
+    .sort((a, b) => Number(b.tradable) - Number(a.tradable) || (b.volume24hUsd ?? 0) - (a.volume24hUsd ?? 0));
   return { rwaId: stock.rwaId, name: stock.name, symbol: stock.ticker, market: status, reference, solanaVersions, source: "Tadashi", asOf: now.toISOString() };
 }
 

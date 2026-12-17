@@ -18,7 +18,7 @@ vi.mock("@/lib/adapters/jupiter", () => ({
   },
 }));
 vi.mock("@/lib/adapters/solana-rpc", () => ({ solanaRpc: { controls: async (mint: string) => controls.get(mint) ?? null } }));
-vi.mock("@/lib/adapters/coingecko", () => ({ coingecko: { name: "mock", tokenHistory: async () => [] } }));
+vi.mock("@/lib/adapters/coingecko", () => ({ coingecko: { name: "mock" } }));
 vi.mock("@/lib/compare", async () => {
   const { solanaRpc } = await import("@/lib/adapters/solana-rpc");
   const m = {

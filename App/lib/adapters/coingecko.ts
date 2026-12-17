@@ -31,14 +31,13 @@ async function cg<T>(path: string): Promise<T> {
 // Every read goes through a cache all server instances share (Redis): CoinGecko is called once per period for the whole
 // app, so its monthly credits don't depend on traffic. Each instance also keeps a value for a minute ("use cache").
 //   versions and their prices: 5 min · the stock's token list: 1 day · 24 h charts: 10 min · longer charts: 1 h
-//   one token's 24 h history: 30 min · a past price: kept (it doesn't change)
+//   a past price: kept (it doesn't change)
 const MIN = 60, HOUR = 3600, DAY = 86_400;
 const P = {
   rwa: { fresh: DAY, keep: 7 * DAY },
   markets: { fresh: 5 * MIN, keep: 30 * MIN },
   history1: { fresh: 10 * MIN, keep: 6 * HOUR },
   historyLong: { fresh: HOUR, keep: 2 * DAY },
-  tokenHistory: { fresh: 30 * MIN, keep: 6 * HOUR },
   priceAt: { fresh: 30 * DAY, keep: 30 * DAY },
   trades: { fresh: 5 * MIN, keep: 30 * MIN },
 } satisfies Record<string, Policy>;
@@ -93,16 +92,6 @@ async function history(rwaId: string, days: 1 | 7 | 30 | 90): Promise<[number, n
   return d.tokenized_prices ?? [];
 }
 
-/** Price history of one tokenized version (5-minute points for 1 day). */
-async function tokenHistory(coinId: string, days: 1 | 7): Promise<[number, number][]> {
-  "use cache";
-  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
-  const d = await once(`tokenhistory:${coinId}:${days}`, P.tokenHistory, () =>
-    cg<{ prices?: [number, number][] }>(`coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=${days}`),
-  );
-  return d.prices ?? [];
-}
-
 export interface DexTrade { kind?: string; volume_in_usd?: string; block_timestamp?: string; tx_hash?: string }
 
 /** The latest trades of a token on Solana's exchanges: a "what is moving" strip, not a ticker, so every 5 minutes is enough. */
@@ -126,4 +115,4 @@ export async function coingeckoPing(): Promise<number> {
   }
 }
 
-export const coingecko: TokenizedStockSource = { name: "coingecko", listVersions, priceAt, history, tokenHistory };
+export const coingecko: TokenizedStockSource = { name: "coingecko", listVersions, priceAt, history };

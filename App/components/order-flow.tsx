@@ -2,6 +2,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 
+interface Flow { trades: Trade[]; source: "CoinGecko" | "GeckoTerminal" }
 interface Trade { id: string; symbol: string; ticker: string; side: "buy" | "sell"; usd: number; at: string }
 
 function ago(iso: string, now: number, lang: string) {
@@ -12,11 +13,12 @@ function ago(iso: string, now: number, lang: string) {
 }
 
 /**
- * Live order flow: the latest real trades of stock tokens on Solana DEXs (CoinGecko onchain data), refreshed
- * every 20 seconds. New trades slide in; every one links to its transaction.
+ * Order flow: the latest real trades of stock tokens on Solana DEXs, asked for every minute. From CoinGecko they are
+ * live; the kept ones (GeckoTerminal) can be half an hour old, so they are called recent. Each links to its transaction.
  */
-export function OrderFlow({ lang, initial, labels }: { lang: string; initial: Trade[]; labels: { title: string; source: string; buy: string; sell: string } }) {
-  const [trades, setTrades] = useState(initial.slice(0, 8));
+export function OrderFlow({ lang, initial, labels }: { lang: string; initial: Flow; labels: { live: string; recent: string; source: string; buy: string; sell: string } }) {
+  const [trades, setTrades] = useState(initial.trades.slice(0, 8));
+  const [source, setSource] = useState(initial.source);
   // The clock starts in the browser only, so server and client render the same first frame.
   const [now, setNow] = useState<number | null>(null);
   const reduce = useReducedMotion();
@@ -25,7 +27,10 @@ export function OrderFlow({ lang, initial, labels }: { lang: string; initial: Tr
     const load = async () => {
       const res = await fetch("/api/flow").catch(() => null);
       const body = res?.ok ? await res.json() : null;
-      if (Array.isArray(body?.trades) && body.trades.length) setTrades(body.trades.slice(0, 8));
+      if (Array.isArray(body?.trades) && body.trades.length) {
+        setTrades(body.trades.slice(0, 8));
+        setSource(body.source);
+      }
       setNow(Date.now());
     };
     // Every minute, and only while the page is in front: a tab left open in the background costs no API calls.
@@ -43,12 +48,12 @@ export function OrderFlow({ lang, initial, labels }: { lang: string; initial: Tr
     <div className="flex flex-col overflow-hidden rounded-xl border border-line bg-panel/70 backdrop-blur sm:flex-row sm:items-stretch">
       <div className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3 sm:border-b-0 sm:border-r">
         <span className="relative flex h-2.5 w-2.5" aria-hidden>
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sol-green opacity-60" />
+          {source === "CoinGecko" && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sol-green opacity-60" />}
           <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-sol-green" />
         </span>
         <span className="leading-tight">
-          <span className="block text-sm font-medium">{labels.title}</span>
-          <span className="num block text-[10px] uppercase tracking-[0.16em] text-mute">{labels.source}</span>
+          <span className="block text-sm font-medium">{source === "CoinGecko" ? labels.live : labels.recent}</span>
+          <span className="num block text-[10px] uppercase tracking-[0.16em] text-mute">{labels.source} · {source}</span>
         </span>
       </div>
       <ul className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-2 py-2 sm:py-0">

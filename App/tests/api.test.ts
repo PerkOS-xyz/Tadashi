@@ -52,7 +52,7 @@ vi.mock("@/lib/adapters/solana-rpc", () => ({
   mintUnits: async () => ({ decimals: 8, multiplier: 1 }),
   rawBalances: async () => new Map(),
 }));
-vi.mock("@/lib/adapters/coingecko", () => ({ coingecko: { name: "mock", tokenHistory: async () => [] } }));
+vi.mock("@/lib/adapters/coingecko", () => ({ coingecko: { name: "mock" } }));
 
 const NVDA = SOLANA_STOCKS.find((s) => s.ticker === "NVDA")!;
 const [X, ONDO, BACKPACK, SECURITIZE] = NVDA.versions.map((v) => v.mint);

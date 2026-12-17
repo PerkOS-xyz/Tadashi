@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // working from Tadashi's own sources: the registry, Jupiter's prices and Tadashi's own close sample.
 let coingeckoDown = true;
 let jupiterDown = false;
+let volumes: Record<string, number> = {};
 const jupiterPrices = new Map<string, { usdPrice: number | null; usdPricePrescaled: null; multiplier: null; liquidityUsd: number | null }>();
 let close: { priceUsd: number; closeAt: string; sampleSize: number } | null = null;
 
@@ -14,10 +15,10 @@ vi.mock("@/lib/adapters/coingecko", () => ({
     listVersions: async () => (coingeckoDown ? fail() : { name: "Nvidia", symbol: "NVDA", versions: [] }),
     priceAt: async () => (coingeckoDown ? fail() : null),
     history: async () => (coingeckoDown ? fail() : [[1, 100], [2, 101]]),
-    tokenHistory: async () => (coingeckoDown ? fail() : []),
   },
 }));
 vi.mock("@/lib/adapters/jupiter", () => ({
+  coveredVolumes: async () => { if (jupiterDown) throw new Error("Jupiter 429"); return volumes; },
   jupiter: { name: "mock", prices: async (mints: string[]) => { if (jupiterDown) throw new Error("Jupiter 429"); return new Map(mints.map((m) => [m, jupiterPrices.get(m)])); } },
 }));
 vi.mock("@/lib/api/check", () => ({ ownClose: async () => close }));
@@ -33,6 +34,7 @@ const price = (usdPrice: number | null, liquidityUsd: number | null = 1_000_000)
 beforeEach(() => {
   coingeckoDown = true;
   jupiterDown = false;
+  volumes = {};
   jupiterPrices.clear();
   close = { priceUsd: 123.74, closeAt: "2026-12-14T21:00:00.000Z", sampleSize: 3 };
 });
@@ -40,7 +42,7 @@ beforeEach(() => {
 describe("the check without CoinGecko (lib/snapshot.ts ownSnapshot)", () => {
   it("lists the stock's tokens from Tadashi's registry, with Jupiter's prices and Tadashi's own close", async () => {
     const [x, ondo, backpack, securitize] = NVDA.versions.map((v) => v.mint);
-    jupiterPrices.set(x, price(124.01)).set(ondo, price(123.53)).set(backpack, price(124.11, 20_000));
+    jupiterPrices.set(x, price(124.01)).set(ondo, price(123.53)).set(backpack, price(124.11, 20_000)).set(securitize, price(null));
     const snap = await ownSnapshot(NVDA, NOW);
     expect(snap).toMatchObject({ rwaId: "nvidia", name: "Nvidia", symbol: "NVDA", market: "closed", source: "Tadashi" });
     expect(snap.reference).toEqual({ closeAt: "2026-12-14T21:00:00.000Z", priceUsd: 123.74, method: "median-of-tokens-at-close", sampleSize: 3 });
@@ -51,6 +53,14 @@ describe("the check without CoinGecko (lib/snapshot.ts ownSnapshot)", () => {
     // Not enough liquidity on Jupiter, or no Jupiter price at all: not tradable, and no made-up gap.
     expect(byMint.get(backpack)).toMatchObject({ tradable: false });
     expect(byMint.get(securitize)).toMatchObject({ priceUsd: null, tradable: false, gapPct: null });
+  });
+
+  it("carries Jupiter's 24 h volume, and leaves unknown volume empty instead of zero", async () => {
+    const [x, ondo] = NVDA.versions.map((v) => v.mint);
+    volumes = { [x]: 5_000 };
+    const byMint = new Map((await ownSnapshot(NVDA, NOW)).solanaVersions.map((v) => [v.mint, v.volume24hUsd]));
+    expect(byMint.get(x)).toBe(5_000);
+    expect(byMint.get(ondo)).toBeNull();
   });
 
   it("without Tadashi's own close sample, it says nothing about the gap instead of inventing a close", async () => {

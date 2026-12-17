@@ -16,7 +16,7 @@ const EVERY: Record<Kept, number> = { "1h": 29 * MIN, "1d": 6 * HOUR };
 const KEEP_S: Record<Kept, number> = { "1h": 7 * 86_400, "1d": 14 * 86_400 };
 const POOL_EVERY = 7 * DAY;
 // The free tier refuses quickly when called often (and Vercel's addresses are shared): one call every 15 seconds.
-const GAP_MS = 15_000;
+export const GAP_MS = 15_000;
 
 interface Stored<T> { at: number; data: T }
 
@@ -25,6 +25,9 @@ async function read<T>(key: string): Promise<Stored<T> | null> {
   if (!raw) return null;
   try { return JSON.parse(raw) as Stored<T>; } catch { return null; }
 }
+
+/** The pool the charts found for a stock, if they have. */
+export const poolOf = async (ticker: string) => (await read<{ pool: string; mint: string }>(KEY(ticker, "pool")))?.data ?? null;
 
 /** Kept history for a chart range; empty if the cron hasn't stored it yet. */
 export async function storedSeries(ticker: string, days: 1 | 7 | 30 | 90): Promise<[number, number][]> {

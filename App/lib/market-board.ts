@@ -2,6 +2,7 @@ import "server-only";
 // The market board: every tracked stock with its price, move, sparkline and the lowest total cost at $500.
 import { coingecko } from "@/lib/adapters/coingecko";
 import { storedSeries } from "@/lib/chart-store";
+import { ownSeries } from "@/lib/own-history";
 import { jupiter } from "@/lib/adapters/jupiter";
 import { marketState, nextOpen } from "@/lib/market/nyse";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
@@ -20,11 +21,20 @@ function median(xs: number[]): number | null {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-/** CoinGecko's history first; when it has none (no credits, down), the history the charts cron keeps (GeckoTerminal). */
+// GeckoTerminal's kept history is read again every 30 minutes (by the hour) or 6 hours (by the day): older than this, it stopped.
+const STOPPED_MS = { hourly: 3 * 3_600_000, daily: 48 * 3_600_000 };
+
+/**
+ * CoinGecko's history first; when it has none (no credits, down), the history the charts cron keeps (GeckoTerminal);
+ * and if that one stopped too, the prices Tadashi keeps itself (lib/own-history.ts).
+ */
 async function history(rwaId: string, ticker: string, days: 1 | 7 | 30 | 90): Promise<[number, number][]> {
   const cg = await coingecko.history(rwaId, days).catch(() => [] as [number, number][]);
   if (cg.length > 1) return cg;
-  return storedSeries(ticker, days).catch(() => [] as [number, number][]);
+  const kept = await storedSeries(ticker, days).catch(() => [] as [number, number][]);
+  if (kept.length > 1 && Date.now() - kept[kept.length - 1][0] < (days === 90 ? STOPPED_MS.daily : STOPPED_MS.hourly)) return kept;
+  const own = await ownSeries(ticker, days).catch(() => [] as [number, number][]);
+  return own.length > 1 ? own : kept;
 }
 
 export interface BoardRow {

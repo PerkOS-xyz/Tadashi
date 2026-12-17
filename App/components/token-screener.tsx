@@ -19,7 +19,7 @@ const ISSUER_COLOR: Record<string, string> = {
 };
 const colorOf = (issuer: string) => ISSUER_COLOR[issuer] ?? "#B98CFF";
 
-export function TokenScreener({ lang, rows, query }: { lang: Lang; rows: TokenRow[]; query: string }) {
+export function TokenScreener({ lang, rows, sources, query }: { lang: Lang; rows: TokenRow[]; sources: string[]; query: string }) {
   const t = dict(lang);
   const reduce = useReducedMotion();
   const [issuer, setIssuer] = useState<string | null>(null);
@@ -236,6 +236,7 @@ export function TokenScreener({ lang, rows, query }: { lang: Lang; rows: TokenRo
         </table>
         {!shown.length && <p className="px-4 py-6 text-sm text-mute">{t.dashNoMatch(query)}</p>}
       </div>
+      {sources.length > 0 && <p className="mt-2 text-xs text-mute">{t.screenerSource(sources.join(" · "))}</p>}
     </section>
   );
 }

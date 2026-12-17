@@ -74,6 +74,24 @@ async function coveredPrices(): Promise<Record<string, JupPrice | null>> {
   });
 }
 
+/**
+ * What traded in 24 hours, in dollars, of every token Tadashi covers: one request for the whole app every five minutes.
+ * Jupiter's count includes its market makers, so it is not the same number CoinGecko gives. A token Jupiter has no
+ * figure for is left out: unknown is not zero.
+ */
+export async function coveredVolumes(): Promise<Record<string, number>> {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  return shared(kv, "tadashi:jup:volumes", { fresh: 300, keep: 1800, waitMs: 3000, retry: 120 }, async () => {
+    const res = await jupFetch(`${BASE}/tokens/v2/search?query=${COVERED.join(",")}`);
+    if (!res.ok) throw new Error(`Jupiter tokens ${res.status}`);
+    const rows = (await res.json()) as { id: string; stats24h?: { buyVolume?: number; sellVolume?: number } }[];
+    const out: Record<string, number> = {};
+    for (const { id, stats24h: s } of rows) if (isCovered.has(id) && (s?.buyVolume != null || s?.sellVolume != null)) out[id] = (s.buyVolume ?? 0) + (s.sellVolume ?? 0);
+    return out;
+  });
+}
+
 export const jupiter: SolanaPriceSource = {
   name: "jupiter-price-v3",
   async prices(mints) {

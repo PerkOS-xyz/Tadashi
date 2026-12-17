@@ -4,7 +4,7 @@ import { coingecko } from "@/lib/adapters/coingecko";
 import { solanaRpc } from "@/lib/adapters/solana-rpc";
 import { marketState } from "@/lib/market/nyse";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
-import { getStockSnapshot } from "@/lib/snapshot";
+import { getStockSnapshot, ownSnapshot } from "@/lib/snapshot";
 
 export type Access = "open" | "issuer-approval" | "paused" | "unknown";
 
@@ -29,9 +29,10 @@ export interface TokenRow {
 export async function getTokenBoard(now: Date) {
   const per = await Promise.all(
     SOLANA_STOCKS.map(async (stock) => {
-      const snap = await getStockSnapshot(coingecko, stock.rwaId, now).catch(() => null);
+      // CoinGecko first; when it can't answer, Jupiter's prices and volume against Tadashi's own close.
+      const snap = await getStockSnapshot(coingecko, stock.rwaId, now).catch(() => ownSnapshot(stock, now)).catch(() => null);
       const total = snap?.solanaVersions.reduce((s, v) => s + (v.volume24hUsd ?? 0), 0) ?? 0;
-      return Promise.all(
+      const rows = await Promise.all(
         stock.versions.map(async (reg): Promise<TokenRow> => {
           const v = snap?.solanaVersions.find((x) => x.mint === reg.mint);
           const c = await solanaRpc.controls(reg.mint).catch(() => null);
@@ -51,9 +52,13 @@ export async function getTokenBoard(now: Date) {
           };
         }),
       );
+      return { rows, source: snap?.source ?? null };
     }),
   );
-  return { asOf: now.toISOString(), market: marketState(now).status, rows: per.flat() };
+  const used = new Set(per.map((p) => p.source));
+  /** Who gave the prices and volumes, as the page names them. */
+  const sources = [...(used.has("CoinGecko") ? ["CoinGecko"] : []), ...(used.has("Tadashi") ? ["Jupiter Price API"] : [])];
+  return { asOf: now.toISOString(), market: marketState(now).status, sources, rows: per.flatMap((p) => p.rows) };
 }
 
 export type TokenBoard = Awaited<ReturnType<typeof getTokenBoard>>;

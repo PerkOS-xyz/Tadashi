@@ -12,7 +12,7 @@ vi.mock("@/lib/stores/redis", () => ({
     setNx: async (k: string, v: string) => (store.has(k) ? false : (store.set(k, v), true)),
   },
 }));
-const { jupiter } = await import("@/lib/adapters/jupiter");
+const { coveredVolumes, jupiter } = await import("@/lib/adapters/jupiter");
 const { SOLANA_STOCKS } = await import("@/lib/registry/solana-versions");
 const mints = (t: string) => SOLANA_STOCKS.find((s) => s.ticker === t)!.versions.map((v) => v.mint);
 
@@ -36,5 +36,13 @@ describe("Jupiter prices", () => {
   it("a token outside the list is asked for on its own", async () => {
     await jupiter.prices(["So11111111111111111111111111111111111111112"]);
     expect(urls[0]).toContain("ids=So11111111111111111111111111111111111111112");
+  });
+
+  it("24 h volume is bought plus sold, in one request for everyone; a token without a figure is left out", async () => {
+    const [a, b] = mints("NVDA");
+    vi.stubGlobal("fetch", async (u: string) => { urls.push(u); return Response.json([{ id: a, stats24h: { buyVolume: 10, sellVolume: 5 } }, { id: b }, { id: "other", stats24h: { buyVolume: 9 } }]); });
+    expect(await coveredVolumes()).toEqual({ [a]: 15 });
+    await coveredVolumes();
+    expect(urls).toHaveLength(1);
   });
 });

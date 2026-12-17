@@ -179,7 +179,7 @@ function Inner({ lang, tickers }: { lang: Lang; tickers: string[] }) {
     : [];
   const explore =
     view === "expert" ? (
-      tokens ? <TokenScreener lang={lang} rows={tokens.rows} query={q} /> : <div className="skeleton mt-10 h-96 rounded-xl" />
+      tokens ? <TokenScreener lang={lang} rows={tokens.rows} sources={tokens.sources ?? []} query={q} /> : <div className="skeleton mt-10 h-96 rounded-xl" />
     ) : (
       <>
         {movers.length > 0 && (

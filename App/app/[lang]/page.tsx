@@ -121,7 +121,6 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         <Suspense fallback={<div className="skeleton h-14 rounded-xl" />}>
           <Flow lang={lang} />
         </Suspense>
-        <p className="mt-2 text-xs text-mute">{t.dataBy}</p>
       </div>
 
       <section className="relative mt-14">
@@ -151,8 +150,9 @@ async function Flow({ lang }: { lang: Lang }) {
   await connection();
   const t = dict(lang);
   // This page reads only saved data; counting the visit is what lets the stock pages know a program is going round.
-  const [trades] = await Promise.all([getOrderFlow().catch(() => []), visitPace()]);
-  return <OrderFlow lang={lang} initial={trades} labels={{ title: t.flowTitle, source: t.flowSource, buy: t.flowBuy, sell: t.flowSell }} />;
+  const [flow] = await Promise.all([getOrderFlow().catch(() => null), visitPace()]);
+  if (!flow?.trades.length) return null; // no strip rather than an empty one
+  return <OrderFlow lang={lang} initial={flow} labels={{ live: t.flowTitle, recent: t.flowRecent, source: t.flowSource, buy: t.flowBuy, sell: t.flowSell }} />;
 }
 
 async function Grid({ lang }: { lang: Lang }) {
