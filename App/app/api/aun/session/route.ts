@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { cookieHeader, sessionValue, sessionWallet, verifySignIn } from "@/lib/aun/session";
 import { within } from "@/lib/rate";
+import { kv, redisConfigured } from "@/lib/stores/redis";
+import { signedOnce } from "@/lib/wallet-message";
 
 /** Which wallet is signed in to Aun in this browser (null if none). */
 export async function GET(req: Request) {
@@ -17,6 +19,8 @@ export async function POST(req: Request) {
   const message = typeof input?.message === "string" ? input.message.slice(0, 400) : "";
   const signature = typeof input?.signature === "string" ? input.signature.slice(0, 200) : "";
   if (!verifySignIn(address, message, signature)) return Response.json({ error: "bad-signature" }, { status: 401 });
+  // A signature signs in once: someone who saw it can't repeat it.
+  if (redisConfigured() && !(await kv.setNx(`tadashi:aunsig:${signedOnce(address, message)}`, "1", 660).catch(() => true))) return Response.json({ error: "bad-signature" }, { status: 401 });
   const value = sessionValue(address);
   if (!value) return Response.json({ error: "sessions-off" }, { status: 503 });
   return Response.json({ wallet: address }, { headers: { "set-cookie": cookieHeader(value), "cache-control": "no-store" } });

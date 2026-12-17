@@ -47,6 +47,16 @@ describe("what agents read to find Tadashi", () => {
   });
 });
 
+describe("MCP batches", () => {
+  it("answers a few messages in order and refuses a flood", async () => {
+    const ping = (id: number) => ({ jsonrpc: "2.0", id, method: "ping" });
+    const few = await rpc([ping(1), ping(2)]);
+    expect(((await few.json()) as { id: number }[]).map((r) => r.id)).toEqual([1, 2]);
+    expect((await rpc(Array.from({ length: 11 }, (_, i) => ping(i)))).status).toBe(400);
+    expect((await rpc([])).status).toBe(400);
+  });
+});
+
 describe("robots.txt", () => {
   it("lets AI search and answer but not train, and still points to the sitemap and the agent files", async () => {
     const { GET } = await import("@/app/robots.txt/route");

@@ -9,7 +9,7 @@ import { claimMessage } from "@/lib/agents/claim-message";
 import { ORIGIN } from "@/lib/agents/discovery";
 import { keyRedisKey, type KeyRecord } from "@/lib/api/keys";
 import { GUEST_PLAN, GUEST_SECONDS, KEY_PREFIX } from "@/lib/api/plans";
-import { mintForWallet, walletHasKey } from "@/lib/api/self-serve";
+import { mintForWallet, oneAtATime, walletHasKey } from "@/lib/api/self-serve";
 import { kv } from "@/lib/stores/redis";
 import { verifyWalletMessage } from "@/lib/wallet-message";
 
@@ -169,7 +169,9 @@ export async function pollClaim(token: string, now = new Date()): Promise<TokenA
   const once = `tadashi:agentdone:${reg.id}`;
   if (!(await kv.setNx(once, "1", GUEST_SECONDS))) return { ok: false, error: "invalid_grant" };
   try {
-    const made = await mintForWallet(wallet, now, { id: reg.id, name: `agent ${reg.label}` });
+    const got = await oneAtATime(wallet, async () => ({ made: await mintForWallet(wallet, now, { id: reg.id, name: `agent ${reg.label}` }) }));
+    if (!got) { await kv.del(once); return { ok: false, error: "slow_down" }; } // the wallet is changing its key this second
+    const { made } = got;
     if (!made) return { ok: false, error: "invalid_grant" }; // the wallet took its key some other way in the meantime
     await Promise.all([claimKey(token), regKey(reg.id), ...(reg.guestKey ? [reg.guestKey] : [])].map((k) => kv.del(k).catch(() => {})));
     return { ok: true, access_token: made.key, plan: made.plan.id, callsPerMonth: made.plan.perMonth, callsPerMinute: made.plan.perMinute };

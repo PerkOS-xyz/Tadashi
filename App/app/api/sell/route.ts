@@ -3,7 +3,7 @@ import { sellOrder } from "@/lib/adapters/jupiter";
 import { mintUnits, solanaRpc } from "@/lib/adapters/solana-rpc";
 import { buyBlocked, countryOf } from "@/lib/geo";
 import { isSolanaAddress } from "@/lib/holdings";
-import { within } from "@/lib/rate";
+import { ration, within } from "@/lib/rate";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 
 /**
@@ -23,6 +23,8 @@ export async function POST(req: Request) {
   if (!SOLANA_STOCKS.some((s) => s.versions.some((v) => v.mint === mint)) || !isSolanaAddress(wallet) || !Number.isFinite(amount) || amount <= 0 || amount > 1e9) {
     return Response.json({ error: "invalid input" }, { status: 400 });
   }
+  // Asking for an order needs no signature: many addresses together must not use up Jupiter's allowance for everyone else.
+  if (!(await ration("swap-orders", 60))) return Response.json({ error: "busy, try again in a minute" }, { status: 503, headers: { "retry-after": "60" } });
   const [units, controls] = await Promise.all([mintUnits(mint), solanaRpc.controls(mint).catch(() => null)]);
   if (controls?.paused) return Response.json({ error: "paused" }, { status: 409 });
   if (!units) return Response.json({ error: "unread" }, { status: 502 });

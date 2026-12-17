@@ -44,12 +44,13 @@ export const redisReceipts: ReceiptStore = {
   },
 };
 
+// Count and expiry in one step: a counter left without an end would keep its visitor out for good.
+const COUNT = "local n = redis.call('INCR', KEYS[1]) if n == 1 or redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end return n";
+
 /** Small key-value helpers on the same Redis, for counters, locks and cached responses. */
 export const kv = {
   async incr(key: string, ttlSeconds: number): Promise<number> {
-    const n = Number(await cmd(["INCR", key]));
-    if (n === 1) await cmd(["EXPIRE", key, ttlSeconds]);
-    return n;
+    return Number(await cmd(["EVAL", COUNT, 1, key, ttlSeconds]));
   },
   /** Takes one back (a call that failed on our side is not counted). */
   async decr(key: string): Promise<void> {

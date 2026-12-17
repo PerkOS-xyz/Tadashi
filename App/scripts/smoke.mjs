@@ -87,6 +87,7 @@ await section("Pages", async () => {
   const pass = await get("/api/pass?to=/en", { headers: { "sec-fetch-site": "cross-site" } });
   check([403, 429].includes(pass.status) && !pass.headers.get("set-cookie")?.includes("tadashi_pass"), "a program gets no pass", `HTTP ${pass.status}`);
   if (BASE.startsWith("https:")) check(pass.headers.get("x-vercel-mitigated") === "challenge" && !en.headers.get("x-vercel-mitigated"), "Vercel checks who presses Continue, and only that");
+  check(en.headers.get("x-frame-options") === "DENY" && en.headers.get("content-security-policy")?.includes("frame-ancestors 'none'"), "no other site can put Tadashi inside its own page");
   const unknown = await get("/en/s/ZZZZ");
   check(unknown.status === 404, "an unknown stock answers 404", `HTTP ${unknown.status}`);
 });

@@ -1,7 +1,18 @@
 import type { NextConfig } from "next";
 
+/**
+ * Every address: never inside someone else's frame (a hidden frame over the buy button is how clickjacking gets a wallet
+ * signature), no MIME sniffing, no full addresses sent to other sites. The microphone is for Aun, on Tadashi's own pages.
+ */
+const SECURITY_HEADERS = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(), payment=()" },
+];
+
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   // Share images read their fonts and background art from assets/ at request time.
   outputFileTracingIncludes: {
@@ -28,6 +39,7 @@ const nextConfig: NextConfig = {
       '</auth.md>; rel="describedby"; type="text/markdown"',
     ].join(", ");
     return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
       { source: "/", headers: [{ key: "Link", value: link }, { key: "Vary", value: "Accept" }] },
       { source: "/:lang(en|es|pt|ja)", headers: [{ key: "Link", value: link }, { key: "Vary", value: "Accept" }] },
       { source: "/:lang(en|es|pt|ja)/:path*", headers: [{ key: "Vary", value: "Accept" }] },

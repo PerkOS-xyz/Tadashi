@@ -2,7 +2,7 @@ import "server-only";
 // Telegram alerts: a person opens t.me/<bot>?start=<id> from the dashboard, and the bot then writes when an issuer
 // changes the rules of what they hold or follow, plus a short summary every Monday before the US market opens.
 // Off until the bot exists: TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_NAME and TELEGRAM_WEBHOOK_SECRET are set on the server.
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { Lang } from "@/lib/i18n";
 import type { MintChange } from "@/lib/mint-watch";
 import { mintChangeText } from "@/lib/mint-watch-text";
@@ -28,7 +28,8 @@ export const telegramConfigured = () => Boolean(process.env.TELEGRAM_BOT_TOKEN &
 export const botLink = (id: string) => `https://t.me/${process.env.TELEGRAM_BOT_NAME}?start=${id}`;
 export const webhookSecretOk = (req: Request) => {
   const want = process.env.TELEGRAM_WEBHOOK_SECRET ?? "";
-  return want.length >= 16 && req.headers.get("x-telegram-bot-api-secret-token") === want;
+  const a = Buffer.from(req.headers.get("x-telegram-bot-api-secret-token") ?? ""), b = Buffer.from(want);
+  return want.length >= 16 && a.length === b.length && timingSafeEqual(a, b);
 };
 
 export async function sendMessage(chatId: number, text: string): Promise<boolean> {

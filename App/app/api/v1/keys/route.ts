@@ -4,10 +4,11 @@ import { PLANS } from "@/lib/api/plans";
 import { within, clientKey } from "@/lib/rate";
 import { redisConfigured } from "@/lib/stores/redis";
 
-const STATUS = { "bad-signature": 401, "already-used": 409, "key-exists": 409, "key-disabled": 403, "daily-limit": 429 } as const;
+const STATUS = { "bad-signature": 401, "already-used": 409, "busy": 409, "key-exists": 409, "key-disabled": 403, "daily-limit": 429 } as const;
 const MESSAGES = {
   "bad-signature": "The signature doesn't match the wallet and message, or it is older than 5 minutes.",
   "already-used": "That signature was already used. Sign a new message.",
+  "busy": "Another request for this wallet's key is being answered. Wait a moment and sign again.",
   "key-exists": "This wallet already has a key. Sign the replace message and send replace: true for a new one; the old one stops working.",
   "key-disabled": "This wallet's key has been switched off. Write to contact@perkos.xyz.",
   "daily-limit": "Too many new keys today from here. Try again tomorrow, or write to contact@perkos.xyz.",

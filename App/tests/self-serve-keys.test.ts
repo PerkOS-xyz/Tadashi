@@ -92,6 +92,31 @@ describe("free API keys, one per wallet", () => {
     expect(await selfServeKey({ ...base, message: create, signature: w.sign(create) }, now)).toMatchObject({ code: "already-used" });
   });
 
+  it("the same signature written another way is still the same signature", async () => {
+    const w = newWallet();
+    const a = got(await ask(w));
+    const now = new Date((tick += 1000));
+    const message = keyMessage(w.address, now.toISOString(), true);
+    const signature = w.sign(message);
+    const send = (s: string) => selfServeKey({ address: w.address, message, signature: s, replace: true, ip: "1" }, now);
+    const b = got(await send(signature));
+    for (const other of [signature.replace(/=+$/, ""), signature.replace(/\+/g, "-").replace(/\//g, "_"), ` ${signature}`]) expect((await send(other)).ok, other).toBe(false);
+    expect(await findKey(a.key)).toBeNull();
+    expect(await findKey(b.key)).not.toBeNull();
+  });
+
+  it("two replacements at once leave a single working key", async () => {
+    const w = newWallet();
+    const a = got(await ask(w));
+    const both = await Promise.all([ask(w, { replace: true }), ask(w, { replace: true })]);
+    const made = both.flatMap((r) => (r.ok ? [r.key] : []));
+    expect(made).toHaveLength(1);
+    expect(both.find((r) => !r.ok)).toMatchObject({ code: "busy" });
+    expect(await findKey(a.key)).toBeNull();
+    expect([...store.keys()].filter((k) => k.startsWith("tadashi:apikey:"))).toHaveLength(1);
+    got(await ask(w, { replace: true })); // and the wallet isn't left locked
+  });
+
   it("one network address gets a few new keys a day, and the address itself isn't stored", async () => {
     for (let i = 0; i < PER_ADDRESS_A_DAY; i++) got(await ask(newWallet(), { ip: "203.0.113.7" }));
     expect(await ask(newWallet(), { ip: "203.0.113.7" })).toMatchObject({ ok: false, code: "daily-limit" });

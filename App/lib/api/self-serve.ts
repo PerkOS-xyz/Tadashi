@@ -7,7 +7,7 @@ import { freshKey, keyRedisKey, saveKey, type KeyRecord } from "@/lib/api/keys";
 import { keyMessage } from "@/lib/api/key-message";
 import { KEY_PREFIX, PLANS } from "@/lib/api/plans";
 import { kv } from "@/lib/stores/redis";
-import { verifyWalletMessage } from "@/lib/wallet-message";
+import { signedOnce, verifyWalletMessage } from "@/lib/wallet-message";
 
 /** New keys one network address can get in a day: someone could make many wallets. */
 export const PER_ADDRESS_A_DAY = 3;
@@ -20,14 +20,32 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export type SelfServe =
   | { ok: true; key: string; record: KeyRecord; replaced: boolean }
-  | { ok: false; code: "bad-signature" | "already-used" | "key-exists" | "key-disabled" | "daily-limit"; id?: string };
+  | { ok: false; code: "bad-signature" | "already-used" | "busy" | "key-exists" | "key-disabled" | "daily-limit"; id?: string };
+
+/**
+ * One change to a wallet's key at a time, across every server: two requests at once would each make a key, and the one
+ * nobody points to would keep working after being replaced. Null: another change is going on.
+ */
+export async function oneAtATime<T>(wallet: string, work: () => Promise<T>): Promise<T | null> {
+  const lock = `tadashi:keylock:${wallet}`;
+  const mine = randomBytes(8).toString("hex");
+  if (!(await kv.setNx(lock, mine, 60))) return null;
+  try {
+    return await work();
+  } finally {
+    if ((await kv.get(lock).catch(() => null)) === mine) await kv.del(lock).catch(() => {});
+  }
+}
 
 export async function selfServeKey(input: { address: string; message: string; signature: string; replace: boolean; ip: string }, now = new Date()): Promise<SelfServe> {
-  const { address, message, signature, replace, ip } = input;
+  const { address, message, signature, replace } = input;
   if (!verifyWalletMessage(address, message, signature, (t) => keyMessage(address, t, replace), now.getTime())) return { ok: false, code: "bad-signature" };
   // A signature works once: someone who saw it can't repeat it.
-  if (!(await kv.setNx(`tadashi:keysig:${sha(signature)}`, "1", 660))) return { ok: false, code: "already-used" };
+  if (!(await kv.setNx(`tadashi:keysig:${signedOnce(address, message)}`, "1", 660))) return { ok: false, code: "already-used" };
+  return (await oneAtATime(address, () => giveKey(address, replace, input.ip, now))) ?? { ok: false, code: "busy" };
+}
 
+async function giveKey(address: string, replace: boolean, ip: string, now: Date): Promise<SelfServe> {
   const oldRedisKey = await kv.get(walletKey(address));
   const old = oldRedisKey ? await freshKey(oldRedisKey) : null;
   if (old?.disabled) return { ok: false, code: "key-disabled", id: old.id };
@@ -60,7 +78,7 @@ export async function walletHasKey(wallet: string): Promise<boolean> {
   return at ? (await freshKey(at)) !== null : false;
 }
 
-/** Makes the wallet's Trial key. Null: it has one. Who may ask is decided by the caller. */
+/** Makes the wallet's Trial key. Null: it has one. Who may ask is decided by the caller, who calls it inside `oneAtATime`. */
 export async function mintForWallet(wallet: string, now: Date, who: { id?: string; name?: string } = {}) {
   const raw = KEY_PREFIX + randomBytes(20).toString("hex");
   const redisKey = keyRedisKey(raw);

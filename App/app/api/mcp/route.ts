@@ -120,6 +120,8 @@ async function handle(msg: Rpc, c: Caller) {
   }
 }
 
+const MAX_BATCH = 10;
+
 export async function POST(req: Request) {
   await connection();
   const fwd: Record<string, string> = {};
@@ -129,7 +131,10 @@ export async function POST(req: Request) {
   if (body === undefined) return Response.json(fail(null, -32700, "Parse error"), { status: 400, headers: CORS });
   const headers = { ...CORS, "cache-control": "no-store", "mcp-protocol-version": MCP_PROTOCOL };
   if (Array.isArray(body)) {
-    const out = (await Promise.all(body.map((m) => handle(m, c)))).filter(Boolean);
+    // One request must not turn into hundreds of reads at once: few messages, one after another.
+    if (!body.length || body.length > MAX_BATCH) return Response.json(fail(null, -32600, `Send between 1 and ${MAX_BATCH} messages in a batch`), { status: 400, headers });
+    const out: unknown[] = [];
+    for (const m of body) { const r = await handle(m, c); if (r) out.push(r); }
     return out.length ? Response.json(out, { headers }) : new Response(null, { status: 202, headers });
   }
   const out = await handle(body, c);

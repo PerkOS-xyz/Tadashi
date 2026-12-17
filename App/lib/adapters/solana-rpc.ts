@@ -161,7 +161,8 @@ export async function rawBalances(owner: string, mints: Set<string>): Promise<Ma
 }
 
 /**
- * Checks a buy on chain: the transaction succeeded, `wallet` signed it, and its balance of `mint` went up.
+ * Checks a buy on chain: the transaction succeeded, `wallet` signed it, its balance of `mint` went up and its USDC went
+ * down (Tadashi's buys are paid in USDC), so moving tokens between two wallets doesn't pass for a purchase.
  * Returns the amount received (raw units), or null if any of that is not true.
  */
 export async function verifyBuy(signature: string, wallet: string, mint: string): Promise<bigint | null> {
@@ -170,10 +171,12 @@ export async function verifyBuy(signature: string, wallet: string, mint: string)
   if (!tx || tx.meta?.err) return null;
   const keys = tx.transaction?.message?.accountKeys as { pubkey: string; signer: boolean }[] | undefined;
   if (!keys?.some((k) => k.pubkey === wallet && k.signer)) return null;
-  const bal = (list: { owner?: string; mint: string; uiTokenAmount: { amount: string } }[] | undefined) =>
-    (list ?? []).filter((b) => b.owner === wallet && b.mint === mint).reduce((s, b) => s + BigInt(b.uiTokenAmount.amount), BigInt(0));
+  const bal = (list: { owner?: string; mint: string; uiTokenAmount: { amount: string } }[] | undefined, of = mint) =>
+    (list ?? []).filter((b) => b.owner === wallet && b.mint === of).reduce((s, b) => s + BigInt(b.uiTokenAmount.amount), BigInt(0));
   const gained = bal(tx.meta?.postTokenBalances) - bal(tx.meta?.preTokenBalances);
-  return gained > BigInt(0) ? gained : null;
+  const usdc = (list: Parameters<typeof bal>[0]) => bal(list, USDC_MINT_ADDRESS);
+  const paid = usdc(tx.meta?.preTokenBalances) - usdc(tx.meta?.postTokenBalances);
+  return gained > BigInt(0) && paid > BigInt(0) ? gained : null;
 }
 
 

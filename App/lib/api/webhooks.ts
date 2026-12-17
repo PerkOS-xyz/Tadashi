@@ -4,7 +4,8 @@ import "server-only";
 // GET /api/v1/changes?since= is the way to catch up. Kept in Redis next to the keys.
 import { createHmac, randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { request } from "node:https";
+import { BlockList, isIP, type LookupFunction } from "node:net";
 import { freshKey, planInForce } from "@/lib/api/keys";
 import type { MintChange } from "@/lib/mint-watch";
 import { kv } from "@/lib/stores/redis";
@@ -35,20 +36,44 @@ export function checkUrl(raw: unknown): string | null {
   return u.toString();
 }
 
-/** A private, loopback, link-local or shared address: never called. */
+// One list per kind: in a shared one, "::ffff:0:0/96" would match every plain IPv4 address.
+const NOT_PUBLIC = { 4: new BlockList(), 6: new BlockList() };
+for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]] as const) NOT_PUBLIC[4].addSubnet(net, bits, "ipv4");
+// Every IPv4 written as IPv6 is refused too: a public host has no reason to answer with one.
+for (const [net, bits] of [["::", 96], ["::ffff:0:0", 96], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["2002::", 16], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8]] as const) NOT_PUBLIC[6].addSubnet(net, bits, "ipv6");
+
+/** A private, loopback, link-local or shared address (or not an address at all): never called. */
 export function privateIp(ip: string): boolean {
-  if (isIP(ip) === 4) {
-    const [a, b] = ip.split(".").map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
-  }
-  const v = ip.toLowerCase();
-  return v === "::" || v === "::1" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe8") || v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb") || (v.startsWith("::ffff:") && privateIp(v.slice(7)));
+  const kind = isIP(ip);
+  return kind === 4 ? NOT_PUBLIC[4].check(ip, "ipv4") : kind === 6 ? NOT_PUBLIC[6].check(ip, "ipv6") : true;
 }
 
-/** Every address the host name resolves to is public. */
-async function publicHost(host: string): Promise<boolean> {
-  const all = await lookup(host, { all: true }).catch(() => []);
-  return all.length > 0 && all.every((a) => !privateIp(a.address));
+type Resolve = (host: string) => Promise<{ address: string; family: number }[]>;
+/**
+ * The name lookup of the connection itself: it only ever hands over public addresses. Looking the name up first and
+ * connecting after would not do, because a name can answer something else the second time.
+ */
+export const publicLookup = (resolve: Resolve = (host) => lookup(host, { all: true })): LookupFunction => (host, options, done) => {
+  resolve(host).then(
+    (all) => {
+      if (!all.length || all.some((a) => privateIp(a.address))) return done(new Error("not a public address"), "", 0);
+      if (options.all) return done(null, all as never);
+      done(null, all[0].address, all[0].family);
+    },
+    (err) => done(err as Error, "", 0),
+  );
+};
+
+/** Sends the POST and returns the status. Redirects are not followed and the answer's body is not read. */
+function post(url: string, headers: Record<string, string>, body: string): Promise<number | null> {
+  return new Promise((ok, no) => {
+    const req = request(url, { method: "POST", headers: { ...headers, "content-length": String(Buffer.byteLength(body)) }, lookup: publicLookup(), agent: false, signal: AbortSignal.timeout(5000) }, (res) => {
+      ok(res.statusCode ?? null);
+      res.destroy();
+    });
+    req.on("error", no);
+    req.end(body);
+  });
 }
 
 export const sign = (secret: string, body: string) => `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
@@ -73,15 +98,7 @@ export async function deliver(r: WebhookRecord, event: string, payload: object, 
   const body = JSON.stringify({ event, at: now.toISOString(), ...payload });
   let status: number | null = null;
   try {
-    if (!(await publicHost(new URL(r.url).hostname))) throw new Error("not a public address");
-    const res = await fetch(r.url, {
-      method: "POST",
-      redirect: "manual",
-      signal: AbortSignal.timeout(5000),
-      headers: { "content-type": "application/json", "user-agent": "Tadashi-Webhooks/1", "x-tadashi-event": event, "x-tadashi-signature": sign(r.secret, body) },
-      body,
-    });
-    status = res.status;
+    status = await post(r.url, { "content-type": "application/json", "user-agent": "Tadashi-Webhooks/1", "x-tadashi-event": event, "x-tadashi-signature": sign(r.secret, body) }, body);
   } catch {
     status = null;
   }

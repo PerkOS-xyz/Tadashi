@@ -12,10 +12,13 @@ export function clientKey(req: Request | Headers): string {
   return (fwd.split(",")[0] || h.get("x-real-ip") || "local").trim();
 }
 
+/** What an address is mixed with before it is hashed. Private, so nobody can work the address back from a hash. */
+export const addressSalt = () => process.env.TADASHI_EVENT_SALT || createHash("sha256").update(`tadashi-address-salt:${process.env.CRON_SECRET ?? ""}`).digest("hex");
+
 /** A visitor as the counters see them. IPv6 by its /64: one connection owns that whole block. */
 export function visitorHash(ip: string): string {
   const id = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;
-  return createHash("sha256").update(`${id}:${process.env.TADASHI_EVENT_SALT ?? "tadashi"}`).digest("hex").slice(0, 16);
+  return createHash("sha256").update(`${id}:${addressSalt()}`).digest("hex").slice(0, 16);
 }
 
 /** The brake of this server instance alone: what is left when Redis doesn't answer. */

@@ -9,6 +9,8 @@ const MINTS = new Set(SOLANA_STOCKS.flatMap((s) => s.versions.map((v) => v.mint)
 /** How far back: the latest transactions of each token account, and at most this many in all. */
 const PER_ACCOUNT = 50;
 const MAX_TX = 150;
+/** One wallet can hold any number of accounts for the same token: each is a read, so only this many are looked at. */
+const MAX_ACCOUNTS = 40;
 
 export async function walletHistory(owner: string): Promise<{ rows: HistoryRow[]; transactions: number; capped: boolean }> {
   const accounts: string[] = [];
@@ -17,7 +19,7 @@ export async function walletHistory(owner: string): Promise<{ rows: HistoryRow[]
     for (const a of r.value ?? []) if (MINTS.has(a.account?.data?.parsed?.info?.mint ?? "")) accounts.push(a.pubkey);
   }
   const sigs = new Map<string, number>();
-  for (const acc of accounts) {
+  for (const acc of accounts.slice(0, MAX_ACCOUNTS)) {
     const list = await rpcRead<{ signature: string; slot: number; err: unknown }[]>("getSignaturesForAddress", [acc, { limit: PER_ACCOUNT }]).catch(() => []);
     for (const s of list) if (!s.err) sigs.set(s.signature, s.slot);
   }
@@ -28,5 +30,5 @@ export async function walletHistory(owner: string): Promise<{ rows: HistoryRow[]
     const txs = await Promise.all(take.slice(i, i + 4).map((s) => rpcRead<ParsedTx>("getTransaction", [s, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]).catch(() => null)));
     for (const tx of txs) rows.push(...rowsFromTx(tx, owner));
   }
-  return { rows, transactions: take.length, capped: ordered.length > MAX_TX };
+  return { rows, transactions: take.length, capped: ordered.length > MAX_TX || accounts.length > MAX_ACCOUNTS };
 }

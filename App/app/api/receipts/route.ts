@@ -30,6 +30,10 @@ interface Input {
 
 const IDEM_TTL = 7 * 86_400;
 const ANCHORS_PER_DAY = Math.max(1, Number(process.env.ANCHORS_PER_DAY) || 400);
+/** Anchors kept apart for receipts of a real buy, so made-up checks can't use them all. */
+const BUY_ANCHORS_PER_DAY = 200;
+/** Receipts are kept for good and anyone can ask for one: far above real use, and a wall against filling the storage. */
+const RECEIPTS_PER_DAY = 1000;
 
 /**
  * Makes a receipt. The caller names what to check (ticker + amount, or free text); the server recomputes every
@@ -110,6 +114,8 @@ export async function POST(req: Request) {
       trade = { signature, wallet, mint };
     }
 
+    if (!partner && !(await ration("receipts-day", RECEIPTS_PER_DAY, 86_400))) return Response.json({ error: "too many receipts today, try again tomorrow" }, { status: 429 });
+
     const now = new Date();
     const check = await getCheck(stock.ticker, Math.round(amount), now);
     if (!check) {
@@ -121,7 +127,8 @@ export async function POST(req: Request) {
     await redisReceipts.save(receipt);
     let anchored = false;
     // Each anchor costs a little SOL. People stay far below this many a day; past it a receipt is still sealed and kept.
-    if (anchorEnabled() && (partner || (await ration("anchors", ANCHORS_PER_DAY, 86_400)))) {
+    const mayAnchor = async () => partner || (await ration(trade ? "anchors-buy" : "anchors", trade ? BUY_ANCHORS_PER_DAY : ANCHORS_PER_DAY, 86_400));
+    if (anchorEnabled() && (await mayAnchor())) {
       try {
         const a = await solanaMemo.anchor(`tadashi:${receipt.root}`);
         await redisReceipts.setAnchor(receipt.id, { network: solanaMemo.network, ...a });

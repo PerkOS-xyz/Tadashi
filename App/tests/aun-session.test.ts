@@ -2,8 +2,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { PublicKey } from "@solana/web3.js";
 
+const used = new Set<string>();
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/stores/redis", () => ({ redisConfigured: () => true, kv: { incr: async () => 1 } }));
+vi.mock("@/lib/stores/redis", () => ({ redisConfigured: () => true, kv: { incr: async () => 1, setNx: async (k: string) => (used.has(k) ? false : (used.add(k), true)) } }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
 
 const { verifySignIn, sessionValue, sessionWallet } = await import("@/lib/aun/session");
@@ -28,6 +29,16 @@ describe("Aun sign-in", () => {
     const old = signInMessage(address, new Date(now - 10 * 60_000).toISOString());
     expect(verifySignIn(address, old, sign(old), now)).toBe(false);
     expect(verifySignIn(address, msg, "AAAA", now)).toBe(false);
+  });
+
+  it("a signature signs in once, however it is written", async () => {
+    const { POST } = await import("@/app/api/aun/session/route");
+    const message = signInMessage(address, new Date().toISOString());
+    const signature = sign(message);
+    const send = (s: string) => POST(new Request("https://www.tadashi.app/api/aun/session", { method: "POST", body: JSON.stringify({ address, message, signature: s }) }));
+    expect((await send(signature)).status).toBe(200);
+    expect((await send(signature)).status).toBe(401);
+    expect((await send(signature.replace(/=+$/, ""))).status).toBe(401);
   });
 
   it("a session cookie names its wallet for 7 days and can't be forged or moved to another wallet", () => {

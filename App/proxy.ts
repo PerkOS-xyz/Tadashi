@@ -16,7 +16,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   }
   // A stock Tadashi doesn't track: the same "not covered" page, with a real 404 (a streamed page can't set it later).
   const stock = /^\/(?:en|es|pt|ja)\/s\/([^/]+)\/?$/.exec(pathname);
-  if (stock && !TICKERS.has(decodeURIComponent(stock[1]).toUpperCase())) return NextResponse.rewrite(request.nextUrl, { status: 404 });
+  if (stock && !TICKERS.has(stock[1].toUpperCase())) return NextResponse.rewrite(request.nextUrl, { status: 404 });
   if (LANGS.some((l) => pathname === `/${l}` || pathname.startsWith(`/${l}/`))) {
     // Past the day's free pages: the price for a program, one click for a person (lib/door.ts).
     const instead = await pageDoor(request, (work) => event.waitUntil(work));

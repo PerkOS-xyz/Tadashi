@@ -5,7 +5,7 @@ import { MAX_AMOUNT, MIN_AMOUNT } from "@/lib/check";
 import { stockByTicker } from "@/lib/compare";
 import { buyBlocked, countryOf } from "@/lib/geo";
 import { isSolanaAddress } from "@/lib/holdings";
-import { within } from "@/lib/rate";
+import { ration, within } from "@/lib/rate";
 
 /**
  * Prepares a buy: a Jupiter Ultra order (USDC → the chosen version) for the user's wallet to sign.
@@ -24,6 +24,8 @@ export async function POST(req: Request) {
   if (!stock || !stock.versions.some((v) => v.mint === mint) || !isSolanaAddress(wallet) || !Number.isFinite(amount) || amount < MIN_AMOUNT || amount > MAX_AMOUNT) {
     return Response.json({ error: "invalid input" }, { status: 400 });
   }
+  // Asking for an order needs no signature: many addresses together must not use up Jupiter's allowance for everyone else.
+  if (!(await ration("swap-orders", 60))) return Response.json({ error: "busy, try again in a minute" }, { status: 503, headers: { "retry-after": "60" } });
   const controls = await solanaRpc.controls(mint).catch(() => null);
   if (controls?.frozenByDefault || controls?.paused) return Response.json({ error: "not-buyable" }, { status: 409 });
 

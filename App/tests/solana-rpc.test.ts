@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const { rpcRead, solanaRpc } = await import("@/lib/adapters/solana-rpc");
+const { rpcRead, solanaRpc, USDC_MINT_ADDRESS, verifyBuy } = await import("@/lib/adapters/solana-rpc");
 
 const mint = (extensions: unknown[], freezeAuthority: string | null = "Fr33ze") => ({ result: { value: { data: { parsed: { info: { decimals: 8, freezeAuthority, extensions } } } } } });
 
@@ -78,5 +78,14 @@ describe("reading Solana (lib/adapters/solana-rpc.ts)", () => {
   it("when no node answers, the read fails loudly instead of saying the token has no rules", async () => {
     answers = { [MAIN]: [() => json({ error: { code: 429 } }), () => json({ error: { code: 429 } })], [BACKUP]: [() => json({}, 429), () => json({}, 429)] };
     await expect(solanaRpc.controls("mint-unread")).rejects.toThrow();
+  });
+
+  it("a purchase is tokens in and USDC out; tokens that only moved between wallets don't count", async () => {
+    const row = (mint: string, amount: number, owner = "Buyer") => ({ owner, mint, uiTokenAmount: { amount: String(amount) } });
+    const tx = (pre: object[], post: object[], signer = "Buyer") => () => json({ result: { meta: { err: null, preTokenBalances: pre, postTokenBalances: post }, transaction: { message: { accountKeys: [{ pubkey: signer, signer: true }] } } } });
+    const check = async (t: () => Response) => { answers = { [MAIN]: [t] }; return verifyBuy("sig", "Buyer", "NVDAx"); };
+    expect(await check(tx([row(USDC_MINT_ADDRESS, 100)], [row(USDC_MINT_ADDRESS, 40), row("NVDAx", 7)]))).toBe(BigInt(7));
+    expect(await check(tx([row(USDC_MINT_ADDRESS, 100)], [row(USDC_MINT_ADDRESS, 100), row("NVDAx", 7)]))).toBeNull();
+    expect(await check(tx([row(USDC_MINT_ADDRESS, 100)], [row(USDC_MINT_ADDRESS, 40), row("NVDAx", 7)], "Other"))).toBeNull();
   });
 });
