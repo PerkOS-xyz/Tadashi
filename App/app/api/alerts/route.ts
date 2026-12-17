@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { parseFollowed } from "@/lib/follow";
 import { isSolanaAddress } from "@/lib/holdings";
 import { isLang } from "@/lib/i18n";
-import { within } from "@/lib/rate";
+import { ration, within } from "@/lib/rate";
 import { SOLANA_STOCKS } from "@/lib/registry/solana-versions";
 import { botLink, newSubId, saveSub, telegramConfigured } from "@/lib/telegram";
 import { getHoldings } from "@/lib/holdings";
@@ -22,6 +22,7 @@ export async function POST(req: Request) {
   const tickers = parseFollowed(JSON.stringify(Array.isArray(input?.tickers) ? input.tickers : []));
   const owner = typeof input?.owner === "string" && isSolanaAddress(input.owner) ? input.owner : null;
   if (!tickers.length && !owner) return Response.json({ error: "nothing to watch" }, { status: 400 });
+  if (owner && !(await ration("wallet-reads", 120))) return Response.json({ error: "busy, try again in a minute" }, { status: 503, headers: { "retry-after": "60" } });
   const held = owner ? ((await getHoldings(owner, new Date()).catch(() => null))?.holdings ?? []).map((h) => h.mint) : [];
   const mints = [...new Set([...SOLANA_STOCKS.filter((s) => tickers.includes(s.ticker)).flatMap((s) => s.versions.map((v) => v.mint)), ...held])];
   const id = newSubId();

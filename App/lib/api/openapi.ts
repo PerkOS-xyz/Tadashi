@@ -237,7 +237,7 @@ export function openApiSpec() {
             "After paying: Tadashi reads this key's payments on Solana and switches the plan on. A payment is counted once. Paying a multiple of the price pays for that many periods. " +
             "Time left on the same plan is kept; a payment for a different plan starts that plan now. When the paid time ends, the key works with the Trial limits until the next payment. Not counted as a call.",
           security: [{ bearer: [] }],
-          requestBody: { required: true, ...json({ type: "object", required: ["plan"], properties: { plan: { type: "string", enum: PLAN_IDS.filter((id) => PLANS[id].priceUsd > 0) } } }) },
+          requestBody: { required: true, ...json({ type: "object", required: ["plan"], properties: { plan: { type: "string", enum: PLAN_IDS.filter((id) => PLANS[id].priceUsd > 0) }, signature: { type: "string", description: "Optional: the payment's transaction signature on Solana, to look at that one only." } } }) },
           responses: {
             "200": {
               description: "What was counted. `credited` is empty when no new payment was found.",

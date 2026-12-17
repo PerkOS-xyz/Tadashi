@@ -240,7 +240,7 @@ curl -H "Authorization: Bearer tds_your_key" "https://www.tadashi.app/api/v1/che
 | `GET/PUT/POST/DELETE /api/v1/webhook` | Starter and Pro: one https address that gets a POST, signed with HMAC-SHA256, when the hourly watch sees a rule change. PUT sets it and returns its secret once, POST sends a test. Not counted |
 | `GET /api/v1/usage` | The key's plan and the calls used this month and per day. Not counted |
 | `GET /api/v1/billing` | How to pay for a plan: the treasury address, the price in USDC, the key's payment reference and a Solana Pay link per plan. Not counted |
-| `POST /api/v1/billing/confirm` | `{ plan }` → reads the key's payments on Solana and switches the plan on. Not counted |
+| `POST /api/v1/billing/confirm` | `{ plan, signature? }` → reads the key's payments on Solana and switches the plan on. Not counted |
 
 - **Built only from what Tadashi reads itself.** The token list is Tadashi's registry, the rules come from each mint on Solana, the price from a Jupiter quote, and the estimated close from the samples Tadashi takes at the NYSE close (`App/lib/api/close.ts`). No CoinGecko data is passed on; a unit test follows the imports of every API route to keep it that way.
 - **Same rules as the page.** A test runs the page's check and the API's check on the same quotes and rules and compares the answers. One difference, on purpose: the API's quote leaves out Tadashi's buy fee, because the caller's users don't buy on tadashi.app.

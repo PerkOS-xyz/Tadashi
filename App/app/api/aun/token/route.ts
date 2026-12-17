@@ -10,6 +10,8 @@ export async function POST(req: Request) {
   if (!(await within(req, "aun-token", 12))) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
   const wallet = sessionWallet(req);
   if (!wallet) return signInNeeded();
+  // New wallets cost nothing to make: what one address can use in a day stays well under the day's budget for everyone.
+  if (!(await within(req, "aun-token-day", 40, 86_400))) return overBudget();
   if (!(await withinBudget(wallet, "ear", 60))) return overBudget();
   const token = await scribeToken();
   return token ? Response.json({ token }, { headers: { "cache-control": "no-store" } }) : Response.json({ error: "ElevenLabs didn't answer" }, { status: 502 });

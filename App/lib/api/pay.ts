@@ -39,7 +39,7 @@ export function solanaPayUrl(o: { recipient: string; amountUsd: number; referenc
 }
 
 interface TokenBalance { mint?: string; owner?: string; uiTokenAmount?: { amount?: string } }
-export interface ParsedTx { blockTime?: number | null; meta?: { err?: unknown; preTokenBalances?: TokenBalance[]; postTokenBalances?: TokenBalance[] } | null }
+export interface ParsedTx { blockTime?: number | null; transaction?: { message?: { accountKeys?: ({ pubkey: string } | string)[] } }; meta?: { err?: unknown; preTokenBalances?: TokenBalance[]; postTokenBalances?: TokenBalance[] } | null }
 
 /**
  * How much of `mint` the wallet `owner` received in a transaction, in the token's smallest unit: its balance after
@@ -74,20 +74,35 @@ export function extendPaidUntil(current: string | undefined, samePlan: boolean, 
 export type RpcRead = <T>(method: string, params: unknown[]) => Promise<T>;
 export interface ChainPayment { signature: string; raw: bigint; blockTime: number | null }
 
+const FULL = { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "finalized" };
+
 /**
  * The finalized transactions that carry `reference` and in which `treasury` received `mint`, oldest first.
  * Reads Solana through `read`; a node that doesn't answer makes it throw, never return "no payments".
+ * Anyone can put a reference they have seen on transactions of their own that pay nothing. Those come after the payment
+ * they copied it from, so reading from the oldest finds the payment first; `more` says some were left unread.
  */
-export async function chainPayments(read: RpcRead, reference: string, treasury: string, o: { mint?: string; limit?: number; skip?: (signature: string) => Promise<boolean> } = {}): Promise<ChainPayment[]> {
+export async function chainPayments(read: RpcRead, reference: string, treasury: string, o: { mint?: string; limit?: number; reads?: number; skip?: (signature: string) => Promise<boolean> } = {}): Promise<{ payments: ChainPayment[]; more: boolean }> {
   const mint = o.mint ?? USDC_MAINNET;
-  const sigs = await read<{ signature: string; err: unknown }[]>("getSignaturesForAddress", [reference, { limit: o.limit ?? 25, commitment: "finalized" }]);
+  const sigs = await read<{ signature: string; err: unknown }[]>("getSignaturesForAddress", [reference, { limit: o.limit ?? 1000, commitment: "finalized" }]);
   const out: ChainPayment[] = [];
-  for (const s of (sigs ?? []).filter((x) => !x.err)) {
+  let reads = 0;
+  for (const s of (sigs ?? []).filter((x) => !x.err).reverse()) {
     // A payment already counted is not read again.
     if (await o.skip?.(s.signature)) continue;
-    const tx = await read<ParsedTx | null>("getTransaction", [s.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "finalized" }]);
+    if (reads++ >= (o.reads ?? 40)) return { payments: out, more: true };
+    const tx = await read<ParsedTx | null>("getTransaction", [s.signature, FULL]);
     const raw = tokenReceived(tx, treasury, mint);
     if (raw > BigInt(0)) out.push({ signature: s.signature, raw, blockTime: tx?.blockTime ?? null });
   }
-  return out.reverse();
+  return { payments: out, more: false };
+}
+
+/** The payment in one transaction the customer names, only if it carries `reference`: nobody can claim another key's. */
+export async function paymentIn(read: RpcRead, signature: string, reference: string, treasury: string, mint = USDC_MAINNET): Promise<ChainPayment | null> {
+  const tx = await read<ParsedTx | null>("getTransaction", [signature, FULL]);
+  const keys = (tx?.transaction?.message?.accountKeys ?? []).map((k) => (typeof k === "string" ? k : k.pubkey));
+  if (!keys.includes(reference)) return null;
+  const raw = tokenReceived(tx, treasury, mint);
+  return raw > BigInt(0) ? { signature, raw, blockTime: tx?.blockTime ?? null } : null;
 }

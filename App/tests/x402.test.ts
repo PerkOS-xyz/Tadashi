@@ -86,6 +86,14 @@ describe("a paid call", () => {
     expect([worked, f.settled]).toEqual([1, 1]);
   });
 
+  it("a payment sent again after its answer was forgotten doesn't buy another one", async () => {
+    const f = fac();
+    await payPerCall(pay(1), R, answer, f);
+    for (const k of store.keys()) if (k.startsWith("tadashi:x402:pay:")) store.delete(k);
+    expect((await payPerCall(pay(1), R, answer, f)).status).toBe(402);
+    expect(list).toHaveLength(1);
+  });
+
   it("two calls at once with one payment work out one answer", async () => {
     const f = fac();
     const [a, b] = await Promise.all([payPerCall(pay(1), R, answer, f), payPerCall(pay(1), R, answer, f)]);

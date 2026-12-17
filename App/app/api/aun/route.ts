@@ -16,6 +16,8 @@ export async function POST(req: Request) {
   // Only for a wallet signed in to Aun (one signature, 7 days); its own hourly budget on top.
   const wallet = sessionWallet(req);
   if (!wallet) return signInNeeded();
+  // New wallets cost nothing to make: what one address can use in a day stays well under the day's budget for everyone.
+  if (!(await within(req, "aun-day", 80, 86_400))) return overBudget();
   if (!(await withinBudget(wallet, "ask", 60))) return overBudget();
   const input = (await req.json().catch(() => null)) as { text?: unknown; lang?: unknown; ticker?: unknown; amount?: unknown; owner?: unknown; history?: unknown } | null;
   const text = typeof input?.text === "string" ? input.text.slice(0, 300) : "";

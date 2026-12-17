@@ -90,7 +90,7 @@ export async function payPerCall(req: Request, r: Requirements, answer: () => Pr
     const was = raw ? (JSON.parse(raw) as Kept) : null;
     if (was && was.url !== url) return challenge(req, r, "That payment was used for another call. Sign a new one.");
     if (was?.state === "settled") return deliver(was.body, was.settlement!);
-    if (was?.state === "pending") return settle(was.body);
+    if (was?.state === "pending") return settle(was.body, true);
     if (was?.state === "used") return challenge(req, r, "That payment was already used. Sign a new one.");
     return json("in-progress", "This payment is being processed. Ask again in a moment with the same payment.", 409, { "retry-after": "2" });
   }
@@ -121,9 +121,9 @@ export async function payPerCall(req: Request, r: Requirements, answer: () => Pr
     await kv.del(key);
     return out;
   }
-  return settle(out.body);
+  return settle(out.body, false);
 
-  async function settle(body: unknown): Promise<Response> {
+  async function settle(body: unknown, waiting: boolean): Promise<Response> {
     let s: Settlement;
     try {
       s = await facilitator.settle(payment!, r);
@@ -143,7 +143,8 @@ export async function payPerCall(req: Request, r: Requirements, answer: () => Pr
     // The money already arrived here, so a Redis that doesn't answer must not keep the answer from whoever paid.
     const mark = `tadashi:api:paid:${s.transaction}`;
     const first = await kv.setNxForever(mark, `x402 ${id}`).catch(() => true);
-    if (!first && (await kv.get(mark).catch(() => null)) !== `x402 ${id}`) {
+    // Marked already, by this same payment: fine while its answer waits to be handed over, a repeat if it starts anew.
+    if (!first && (!waiting || (await kv.get(mark).catch(() => null)) !== `x402 ${id}`)) {
       await keep({ state: "used", url }, USED_SECONDS);
       return challenge(req, r, "That payment was already used. Sign a new one.");
     }

@@ -11,7 +11,7 @@ vi.mock("@/lib/stores/redis", () => ({
     decr: async (k: string) => { store.set(k, String(Number(store.get(k) ?? 0) - 1)); },
     get: async (k: string) => store.get(k) ?? null,
     set: async (k: string, v: string) => { store.set(k, v); },
-    setForever: async (k: string, v: string) => { store.set(k, v); },
+    setForever: async (k: string, v: string) => { if (saveFails) throw new Error("Redis 500"); store.set(k, v); },
     setNx: async (k: string, v: string) => (store.has(k) ? false : (store.set(k, v), true)),
     setNxForever: async (k: string, v: string) => (store.has(k) ? false : (store.set(k, v), true)),
     del: async (k: string) => { store.delete(k); },
@@ -27,6 +27,7 @@ const OTHER = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
 
 interface ChainTx { signature: string; reference: string; to: string; usdc: number; mint?: string; failed?: boolean; before?: number }
 let chain: ChainTx[] = [];
+let saveFails = false;
 let rpcDown = false;
 let transactionsRead = 0;
 const units = (n: number) => String(Math.round(n * 1e6));
@@ -42,7 +43,7 @@ vi.mock("@/lib/adapters/solana-rpc", () => ({
       const row = (amount: number) => ({ accountIndex: 2, mint: t.mint ?? USDC, owner: t.to, uiTokenAmount: { amount: units(amount), decimals: 6 } });
       const payer = (amount: number) => ({ accountIndex: 1, mint: t.mint ?? USDC, owner: "payer", uiTokenAmount: { amount: units(amount), decimals: 6 } });
       const before = t.before ?? 1000;
-      return { blockTime: 1797280000, meta: { err: t.failed ? { InstructionError: [0, "Custom"] } : null, preTokenBalances: [payer(5000), row(before)], postTokenBalances: [payer(5000 - t.usdc), row(before + t.usdc)] } };
+      return { blockTime: 1797280000, transaction: { message: { accountKeys: [{ pubkey: "payer" }, { pubkey: t.reference }] } }, meta: { err: t.failed ? { InstructionError: [0, "Custom"] } : null, preTokenBalances: [payer(5000), row(before)], postTokenBalances: [payer(5000 - t.usdc), row(before + t.usdc)] } };
     }
     throw new Error(`unexpected ${method}`);
   },
@@ -78,6 +79,7 @@ beforeEach(() => {
   lists.clear();
   chain = [];
   rpcDown = false;
+  saveFails = false;
   transactionsRead = 0;
   process.env.TADASHI_TREASURY_WALLET = TREASURY;
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
@@ -158,9 +160,9 @@ describe("the pieces of a payment (lib/api/pay.ts)", () => {
     pay("k_a", "sig3", 149);
     pay("k_a", "sig4", 49, { to: OTHER });
     pay("k_b", "sig5", 49);
-    const found = await chainPayments(rpcRead, payReference("k_a"), TREASURY);
+    const { payments: found } = await chainPayments(rpcRead, payReference("k_a"), TREASURY);
     expect(found.map((p) => [p.signature, toUsd(p.raw)])).toEqual([["sig1", 49], ["sig3", 149]]);
-    expect((await chainPayments(rpcRead, payReference("k_a"), TREASURY, { skip: async (s) => s === "sig1" })).map((p) => p.signature)).toEqual(["sig3"]);
+    expect((await chainPayments(rpcRead, payReference("k_a"), TREASURY, { skip: async (s) => s === "sig1" })).payments.map((p) => p.signature)).toEqual(["sig3"]);
     rpcDown = true;
     await expect(chainPayments(rpcRead, payReference("k_a"), TREASURY)).rejects.toThrow();
   });
@@ -302,6 +304,37 @@ describe("paying for a plan (lib/api/billing.ts)", () => {
     // The lock is released: once Solana answers, the same payment is counted.
     rpcDown = false;
     expect((await confirmPayment(await ctxOf(k.raw), "starter")).credited).toHaveLength(1);
+  });
+
+  it("finds the payment however many empty transactions someone else puts on its reference afterwards", async () => {
+    const k = addKey("trial");
+    pay(k.id, "sigA", 49);
+    for (let i = 0; i < 60; i++) pay(k.id, `junk${i}`, 0);
+    expect((await confirmPayment(await ctxOf(k.raw), "starter")).credited).toHaveLength(1);
+    // The next month's payment is behind them: the customer is told to name it, and then it counts, once.
+    pay(k.id, "sigB", 49);
+    const lost = await confirmPayment(await ctxOf(k.raw), "starter");
+    expect(lost.credited).toEqual([]);
+    expect(lost.message).toContain("signature");
+    expect((await confirmPayment(await ctxOf(k.raw), "starter", "sigB")).credited).toHaveLength(1);
+    expect((await confirmPayment(await ctxOf(k.raw), "starter", "sigB")).credited).toEqual([]);
+  });
+
+  it("naming another key's payment doesn't claim it", async () => {
+    const k = addKey("trial"), other = addKey("trial");
+    pay(other.id, "sigO", 49);
+    expect((await confirmPayment(await ctxOf(k.raw), "starter", "sigO")).credited).toEqual([]);
+    expect((await confirmPayment(await ctxOf(other.raw), "starter", "sigO")).credited).toHaveLength(1);
+  });
+
+  it("if the plan can't be saved, the payment isn't used up", async () => {
+    const k = addKey("trial");
+    pay(k.id, "sigA", 49);
+    const ctx = await ctxOf(k.raw);
+    saveFails = true;
+    await expect(confirmPayment(ctx, "starter")).rejects.toThrow();
+    saveFails = false;
+    expect((await confirmPayment(ctx, "starter")).credited).toHaveLength(1);
   });
 
   it("runs one confirmation at a time per key", async () => {

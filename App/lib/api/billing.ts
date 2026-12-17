@@ -4,7 +4,7 @@ import "server-only";
 import { rpcRead } from "@/lib/adapters/solana-rpc";
 import { ApiError, type ApiContext } from "@/lib/api/gate";
 import { freshKey, paidTimeOver, saveKey, type KeyRecord } from "@/lib/api/keys";
-import { chainPayments, DAYS_PER_PAYMENT, extendPaidUntil, monthsFor, payReference, solanaPayUrl, toUsd, USDC_MAINNET } from "@/lib/api/pay";
+import { chainPayments, DAYS_PER_PAYMENT, extendPaidUntil, monthsFor, paymentIn, payReference, solanaPayUrl, toUsd, USDC_MAINNET } from "@/lib/api/pay";
 import { PLAN_IDS, PLANS, type PlanId } from "@/lib/api/plans";
 import { treasuryWallet } from "@/lib/api/treasury";
 import { kv } from "@/lib/stores/redis";
@@ -58,14 +58,17 @@ export function billingInfo({ key, plan, now }: ApiContext) {
 }
 
 /** Reads this key's payments on Solana and switches on the plan they cover. A payment is counted once, forever. */
-export async function confirmPayment({ key, now, redisKey }: ApiContext, planId: PlanId) {
+export async function confirmPayment({ key, now, redisKey }: ApiContext, planId: PlanId, signature?: string) {
   const treasury = treasuryWallet();
   if (!treasury) throw new ApiError("payments-off");
   const plan = PLANS[planId];
   const lock = `tadashi:api:billing-lock:${key.id}`;
   if (!(await kv.setNx(lock, "1", 30))) throw new ApiError("busy", "A confirmation for this key is already running. Try again in a few seconds.", 5);
   try {
-    const found = await chainPayments(rpcRead, payReference(key.id), treasury, { skip: async (sig) => Boolean(await kv.get(paidKey(sig))) });
+    const counted = async (sig: string) => Boolean(await kv.get(paidKey(sig)));
+    const reference = payReference(key.id);
+    const named = signature && !(await counted(signature)) ? await paymentIn(rpcRead, signature, reference, treasury) : null;
+    const { payments: found, more } = signature ? { payments: named ? [named] : [], more: false } : await chainPayments(rpcRead, reference, treasury, { skip: counted });
     const credited: { signature: string; amountUsd: number; months: number }[] = [];
     const unmatched: { signature: string; amountUsd: number; why: string }[] = [];
     let record = (await freshKey(redisKey)) ?? key;
@@ -81,7 +84,13 @@ export async function confirmPayment({ key, now, redisKey }: ApiContext, planId:
       // The signature is taken first: two confirmations at once can never count the same payment twice.
       if (!(await kv.setNxForever(paidKey(p.signature), JSON.stringify(entry)))) continue;
       record = { ...record, plan: planId, paidUntil };
-      await saveKey(redisKey, record);
+      try {
+        await saveKey(redisKey, record);
+      } catch (err) {
+        // Not switched on, so not counted either: the next confirmation finds the payment again.
+        await kv.del(paidKey(p.signature)).catch(() => {});
+        throw err;
+      }
       await kv.push(PAYMENTS_LIST, JSON.stringify(entry));
       credited.push({ signature: p.signature, amountUsd, months });
     }
@@ -93,6 +102,10 @@ export async function confirmPayment({ key, now, redisKey }: ApiContext, planId:
         ? `${plan.name} is on until ${record.paidUntil}.`
         : unmatched.length
           ? "A payment was found, but it doesn't cover this plan. Nothing was counted."
+          : more
+            ? "No new payment among the oldest transactions with this key's reference, and there are more than can be read at once. Send the payment's transaction signature too: {\"plan\": \"" + planId + "\", \"signature\": \"...\"}."
+          : signature
+            ? "That transaction is not a new finalized payment with this key's reference. Solana takes about 15 seconds to finalize a payment; then try again."
           : "No new payment with this key's reference was found. Solana takes about 15 seconds to finalize a payment; then try again.",
     };
   } finally {
