@@ -36,6 +36,7 @@ beforeEach(() => {
 describe("the budget", () => {
   it("keeps a tenth of the plan aside, and a day is a thirtieth of the month unless set", () => {
     expect(m.budgetOf("coingecko")).toEqual({ unit: "credits", month: 450_000, day: 15_000 });
+    expect(m.budgetOf("elevenlabs")).toEqual({ unit: "characters", month: 40_000, day: 5_000 });
     process.env.COINGECKO_MONTHLY_CREDITS = "100000";
     expect(m.budgetOf("coingecko")).toEqual({ unit: "credits", month: 90_000, day: 3_000 });
     process.env.COINGECKO_DAILY_CREDITS = "5000";

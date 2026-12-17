@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   if (!(await within(req, "aun-speak", 20))) return Response.json({ error: "too many requests, wait a minute" }, { status: 429 });
   const wallet = sessionWallet(req);
   if (!wallet) return signInNeeded();
-  // New wallets cost nothing to make: what one address can use in a day stays well under the day's budget for everyone.
+  // New wallets cost nothing to make: one address has its own ceiling for the day, on top of the budget everyone shares (lib/meter.ts).
   if (!(await within(req, "aun-speak-day", 40, 86_400))) return overBudget();
   if (!(await withinBudget(wallet, "speak", 120))) return overBudget();
   const input = (await req.json().catch(() => null)) as { text?: unknown; lang?: unknown } | null;

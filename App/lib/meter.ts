@@ -25,7 +25,8 @@ export function budgetOf(s: Billed): Budget {
   // Millionths of a dollar, from the tokens each answer reports.
   if (s === "claude") return plan("microUSD", (env("CLAUDE_MONTHLY_USD") ?? 30) * 1e6, (env("CLAUDE_DAILY_USD") ?? 2) * 1e6);
   // Characters spoken; each use of the microphone counts as 200 (lib/aun/eleven.ts).
-  return plan("characters", env("ELEVENLABS_MONTHLY_CHARS") ?? 400_000, env("ELEVENLABS_DAILY_CHARS") ?? 40_000);
+  // The Starter plan has 40,000 credits a month. Over it, Aun speaks with the browser's own voice.
+  return plan("characters", env("ELEVENLABS_MONTHLY_CHARS") ?? 40_000, env("ELEVENLABS_DAILY_CHARS") ?? 5_000);
 }
 export const BILLED: Billed[] = ["coingecko", "claude", "elevenlabs"];
 
