@@ -304,7 +304,7 @@ CoinGecko is where Tadashi learns which tokens exist for each stock and what the
 
 All calls run on the server (`App/lib/adapters/coingecko.ts`, `App/lib/order-flow.ts`) with responses cached; the key never reaches the browser. The checks, the labels and the estimated close are Tadashi's own calculations, not CoinGecko ratings.
 
-**When CoinGecko can't answer** (an outage, or a key that ran out), the check keeps working from Tadashi's own sources: the token list from its registry, each token's price from Jupiter, and the estimated close from the samples Tadashi takes at the NYSE close (`ownSnapshot` in `App/lib/snapshot.ts`). The stock list shows each stock at the median of its tokens on Jupiter, and the chart says it isn't available instead of waiting. Only the price history and the 24-hour moves need CoinGecko.
+**When CoinGecko can't answer** (an outage, or a key that ran out), the check keeps working from Tadashi's own sources: the token list from its registry, each token's price from Jupiter, and the estimated close from the samples Tadashi takes at the NYSE close (`ownSnapshot` in `App/lib/snapshot.ts`). The stock list shows each stock at the median of its tokens on Jupiter, and the chart says it isn't available instead of waiting. Only the price history and the 24-hour moves need CoinGecko. `/api/health` then says `on-backup`, and reports a fault only if Tadashi's own prices stopped too.
 
 ## How Solana is used
 
@@ -450,6 +450,7 @@ npm run smoke       # read-only smoke test of the live site
 | `issuers.test.ts` | Every issuer has the same five answers in every language, with https sources, and no advice or ranking words |
 | `shares.test.ts` | "1 token tracks 1 share" and the dividends added to balances, from the mint's multiplier, in both languages and in the API |
 | `without-coingecko.test.ts` | With CoinGecko down: the check is built from the registry, Jupiter's prices and Tadashi's own close; no close rather than a made-up one; the stock list priced from Jupiter; the chart gets no points instead of an error |
+| `coingecko-health.test.ts` | CoinGecko down is a fault in the health check only when the backup prices stopped too |
 | `api-billing.test.ts` | Paying for a plan in USDC: the payment reference of each key, the Solana Pay link, what the treasury received read from the balances before and after, whole payments only (a cent short is not a payment), 30 days per payment added to the time left, a payment is never counted twice, payments to another wallet, in another token, failed or with another key's reference are ignored, nothing changes when Solana doesn't answer, the Trial limits apply when the paid time is over |
 | `api.test.ts` | The paid API: a call without a key or with a switched-off key is refused; the limits per minute and per month; refused and failed calls are not counted; each customer is counted apart; the estimated close from Tadashi's own samples (and no close rather than a wrong one); the API's check agrees with the page's check; an unread mint is never "no powers"; recent checks are reused and new ones share a budget; the OpenAPI file matches the routes; no API route imports a market-data provider |
 

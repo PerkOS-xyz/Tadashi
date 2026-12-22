@@ -60,3 +60,9 @@ export async function ownSeries(ticker: string, days: 1 | 7 | 30 | 90, now = Dat
   if (points.length < 2) return [];
   return points[points.length - 1][0] - points[0][0] >= days * DAY * 0.8 ? points : [];
 }
+
+/** How many stocks have a price of their own from the last `withinMs`, out of all of them: is the backup running? */
+export async function ownFresh(withinMs: number, now = Date.now()): Promise<{ fresh: number; of: number }> {
+  const last = await Promise.all(SOLANA_STOCKS.map(async (s) => (await read(s.ticker, "15m")).at(-1)?.[0] ?? 0));
+  return { fresh: last.filter((t) => now - t <= withinMs).length, of: SOLANA_STOCKS.length };
+}

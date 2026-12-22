@@ -12,6 +12,7 @@ import { feeFallbacksThisHour, tadashiFee } from "@/lib/fees";
 import { budgetStates, OverBudget } from "@/lib/meter";
 import { kv } from "@/lib/stores/redis";
 import { marketState } from "@/lib/market/nyse";
+import { ownFresh } from "@/lib/own-history";
 import { lastStockPriceRun, stockPriceConfigured } from "@/lib/stock-price/store";
 
 type Level = "ok" | "warn" | "down";
@@ -21,6 +22,7 @@ const LOW_SOL = 0.01; // about 2,000 anchors left
 const EMPTY_SOL = 0.0001;
 const ERRORS_WARN_PER_HOUR = 20;
 const COINGECKO_KEY_ENDS = "2026-12-31";
+const OWN_FRESH_MS = 50 * 60_000; // the charts cron keeps a price every 15 minutes: three missed in a row
 
 type Result = { level: Level; code: string; [k: string]: unknown };
 
@@ -42,6 +44,15 @@ export async function recordServerError(routePath: string, routeType: string) {
   await kv.set("tadashi:errors:last", JSON.stringify({ at: new Date().toISOString(), routePath, routeType }), 7 * 86_400).catch(() => {});
 }
 
+/**
+ * CoinGecko isn't answering. Everything it gives has a backup (Jupiter, GeckoTerminal, Tadashi's own prices), so that
+ * alone is not a fault: it is one when the backup stopped too, and then there is nothing left to show.
+ */
+export function backedUp(why: string, own: { fresh: number; of: number }): Result {
+  const working = own.fresh * 2 >= own.of;
+  return { level: working ? "ok" : "down", code: working ? "on-backup" : why, why, backup: `${own.fresh}/${own.of}` };
+}
+
 /** Backups are made at 04:27 UTC and copied at 04:50: over 30 hours old means one was missed, here or on the way. */
 export function backupState(newest: number, now: number): Result {
   if (!newest) return { level: "warn", code: "never-copied" };
@@ -57,13 +68,12 @@ export async function runHealth() {
       return (await kv.get("tadashi:health:ping")) ? { level: "ok", code: "ok" } : { level: "down", code: "no-read" };
     }),
     timed(async () => {
-      if (!process.env.COINGECKO_API_KEY) return { level: "down", code: "no-key" };
-      // One ping every 5 minutes for the whole app: health is read by monitors and the smoke test often.
-      const status = await shared(kv, "tadashi:cg:ping", { fresh: 300, keep: 600, waitMs: 3000 }, coingeckoPing).catch((e) => { if (e instanceof OverBudget) return -1; throw e; });
       const daysLeft = Math.ceil((Date.parse(`${COINGECKO_KEY_ENDS}T23:59:59Z`) - Date.now()) / 86_400_000);
-      if (status === -1) return { level: "warn", code: "our-budget", daysLeft }; // stopped by Tadashi itself, see budgets
-      if (status !== 200) return { level: "down", code: `http-${status}`, daysLeft };
-      return { level: daysLeft <= 7 ? "warn" : "ok", code: daysLeft <= 7 ? "key-ending" : "ok", daysLeft };
+      // One ping every 5 minutes for the whole app: health is read by monitors and the smoke test often.
+      const code = !process.env.COINGECKO_API_KEY ? "no-key" : await shared(kv, "tadashi:cg:ping", { fresh: 300, keep: 600, waitMs: 3000 }, coingeckoPing)
+        .then((status) => (status === 200 ? "ok" : `http-${status}`), (e) => (e instanceof OverBudget ? "our-budget" : "error"));
+      if (code === "ok") return { level: "ok", code, daysLeft };
+      return { ...backedUp(code, await ownFresh(OWN_FRESH_MS)), daysLeft };
     }),
     timed(async () => {
       const r = await jupiterPing();
